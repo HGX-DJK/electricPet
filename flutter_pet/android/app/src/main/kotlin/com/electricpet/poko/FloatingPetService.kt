@@ -394,6 +394,7 @@ class FloatingPetService : Service() {
     private var foodWindowView: View? = null
     private var foodWindowParams: WindowManager.LayoutParams? = null
     private var isFoodGameActive: Boolean = false
+    private var foodAwayAnimator: ValueAnimator? = null
 
     // 惯性滑行动画
     private var flingAnimator: ValueAnimator? = null
@@ -3267,27 +3268,41 @@ class FloatingPetService : Service() {
 
     /** 小鱼干飘走后自动移除 */
     private fun animateFoodAway(fish: View, fParams: WindowManager.LayoutParams) {
+        foodAwayAnimator?.cancel()
         val startY = fParams.y
         val lift = (36 * resources.displayMetrics.density).toInt()
-        ValueAnimator.ofFloat(0f, 1f).apply {
+        var cancelled = false
+        foodAwayAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 420
             interpolator = DecelerateInterpolator(1.6f)
-            addUpdateListener { anim ->
-                val f = anim.animatedValue as Float
+            addUpdateListener { a ->
+                val f = a.animatedValue as Float
                 fParams.y = (startY - lift * f).toInt()
                 try {
                     windowManager?.updateViewLayout(fish, fParams)
                 } catch (_: Exception) {}
             }
             addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+
                 override fun onAnimationEnd(animation: Animator) {
-                    removeFoodWindow()
+                    if (foodAwayAnimator === animation) {
+                        foodAwayAnimator = null
+                    }
+                    if (!cancelled) {
+                        removeFoodWindow()
+                    }
                 }
             })
-        }.start()
+        }
+        foodAwayAnimator?.start()
     }
 
     private fun removeFoodWindow() {
+        foodAwayAnimator?.cancel()
+        foodAwayAnimator = null
         val fish = foodWindowView ?: return
         try {
             windowManager?.removeView(fish)

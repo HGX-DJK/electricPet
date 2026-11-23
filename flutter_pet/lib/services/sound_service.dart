@@ -18,6 +18,14 @@ class SoundService {
     _soundEnabled = value;
     if (!_soundEnabled) {
       stopPurr();
+      if (_ambientMode != 'none' || _ambientPlayer != null) {
+        stopAmbient();
+      }
+      if (_sfxPlayer != null) {
+        try {
+          _sfxPlayer?.stop();
+        } catch (_) {}
+      }
     }
   }
 
@@ -99,8 +107,10 @@ class SoundService {
   /// 停止环境白噪音
   static Future<void> stopAmbient() async {
     _ambientMode = 'none';
+    final player = _ambientPlayer;
+    if (player == null) return;
     try {
-      await ambientPlayer.stop();
+      await player.stop();
     } catch (_) {}
   }
 

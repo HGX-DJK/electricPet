@@ -39,22 +39,73 @@ def get_bundle_resource(relative_path):
         return alt_target
     return target
 
+def get_windows_desktop_dir():
+    """读取真实 Windows 桌面目录（兼容 OneDrive 桌面同步或用户将桌面重定向到其他盘符）"""
+    try:
+        shell_key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, shell_key) as key:
+            raw_path, _ = winreg.QueryValueEx(key, "Desktop")
+            expanded = os.path.expandvars(str(raw_path)).strip()
+            if expanded and os.path.isdir(expanded):
+                return expanded
+    except Exception:
+        pass
+    user_profile = os.environ.get("USERPROFILE", os.path.expanduser("~"))
+    return os.path.join(user_profile, "Desktop")
+
+
+def _ps_quote(value):
+    """安全转义 PowerShell 单引号字符串"""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def _vbs_quote(value):
+    """安全转义 VBScript 双引号字符串"""
+    return '"' + str(value).replace('"', '""') + '"'
+
+
 def create_windows_shortcut(target_path, shortcut_path, working_dir, icon_path=None, description=""):
-    """使用 Windows 原生 WScript.Shell 脚本创建快捷方式"""
+    """创建 Windows 快捷方式：优先使用 PowerShell COM（UTF-8 无编码坑、脱离已弃用的 VBScript），失败回退 cscript"""
     os.makedirs(os.path.dirname(shortcut_path), exist_ok=True)
+    has_icon = bool(icon_path and os.path.exists(icon_path))
+
+    # 1. 优先 PowerShell WScript.Shell COM（兼容 Win11 24H2+ 停用 VBScript 及多语言路径）
+    ps_lines = [
+        "$ws = New-Object -ComObject WScript.Shell",
+        f"$lnk = $ws.CreateShortcut({_ps_quote(shortcut_path)})",
+        f"$lnk.TargetPath = {_ps_quote(target_path)}",
+        f"$lnk.WorkingDirectory = {_ps_quote(working_dir)}",
+        f"$lnk.Description = {_ps_quote(description)}",
+    ]
+    if has_icon:
+        ps_lines.append(f"$lnk.IconLocation = {_ps_quote(f'{icon_path},0')}")
+    ps_lines.append("$lnk.Save()")
+    try:
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "; ".join(ps_lines)],
+            check=True,
+            capture_output=True,
+            creationflags=creationflags,
+        )
+        return
+    except Exception:
+        pass
+
+    # 2. 兜底回退原生 cscript + VBS（转义引号并使用 UTF-16 LE 避免非 GBK 字符损坏）
     vbs_path = os.path.join(tempfile.gettempdir(), f"mk_lnk_{os.getpid()}_{id(shortcut_path)}.vbs")
-    icon_line = f'oLink.IconLocation = "{icon_path},0"' if icon_path and os.path.exists(icon_path) else ""
+    icon_line = f'oLink.IconLocation = {_vbs_quote(f"{icon_path},0")}' if has_icon else ""
     vbs_content = f'''Set oWS = WScript.CreateObject("WScript.Shell")
-sLinkFile = "{shortcut_path}"
+sLinkFile = {_vbs_quote(shortcut_path)}
 Set oLink = oWS.CreateShortcut(sLinkFile)
-oLink.TargetPath = "{target_path}"
-oLink.WorkingDirectory = "{working_dir}"
-oLink.Description = "{description}"
+oLink.TargetPath = {_vbs_quote(target_path)}
+oLink.WorkingDirectory = {_vbs_quote(working_dir)}
+oLink.Description = {_vbs_quote(description)}
 {icon_line}
 oLink.Save
 '''
     try:
-        with open(vbs_path, "w", encoding="gbk", errors="replace") as f:
+        with open(vbs_path, "w", encoding="utf-16", errors="replace") as f:
             f.write(vbs_content)
         subprocess.run(["cscript", "//nologo", vbs_path], check=True, capture_output=True)
     finally:
@@ -118,11 +169,15 @@ def do_core_install(target_dir, create_desktop, create_startmenu, autostart, lau
     os.makedirs(target_dir, exist_ok=True)
 
     if status_cb: status_cb("正在解压程序核心文件与运行环境...", 15)
+    abs_target_dir = os.path.abspath(target_dir)
     with zipfile.ZipFile(payload_zip, "r") as zf:
         file_list = zf.infolist()
         total = len(file_list)
         for idx, item in enumerate(file_list):
-            zf.extract(item, target_dir)
+            dest_path = os.path.abspath(os.path.join(abs_target_dir, item.filename))
+            if os.path.commonpath([abs_target_dir, dest_path]) != abs_target_dir:
+                raise ValueError(f"压缩包包含非法越界路径: {item.filename}")
+            zf.extract(item, abs_target_dir)
             if idx % 8 == 0 or idx == total - 1:
                 pct = 15 + int((idx + 1) / total * 65)
                 if progress_cb: progress_cb(pct)
@@ -141,6 +196,10 @@ def do_core_install(target_dir, create_desktop, create_startmenu, autostart, lau
         "echo [1/4] 正在关闭萌宠后台运行进程...\r\n"
         "taskkill /F /IM DesktopPet.exe >nul 2>nul\r\n"
         "echo [2/4] 正在清理桌面与开始菜单快捷方式...\r\n"
+        "for /f \"usebackq delims=\" %%D in (`powershell -NoProfile -Command \"[Environment]::GetFolderPath('Desktop')\" 2^>nul`) do set \"REAL_DESKTOP=%%D\"\r\n"
+        "if not defined REAL_DESKTOP set \"REAL_DESKTOP=%USERPROFILE%\\Desktop\"\r\n"
+        "del /f /q \"%REAL_DESKTOP%\\*波可*.lnk\" >nul 2>nul\r\n"
+        "del /f /q \"%REAL_DESKTOP%\\*DesktopPet*.lnk\" >nul 2>nul\r\n"
         "del /f /q \"%USERPROFILE%\\Desktop\\*波可*.lnk\" >nul 2>nul\r\n"
         "del /f /q \"%USERPROFILE%\\Desktop\\*DesktopPet*.lnk\" >nul 2>nul\r\n"
         "del /f /q \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\*波可*.lnk\" >nul 2>nul\r\n"
@@ -172,7 +231,7 @@ def do_core_install(target_dir, create_desktop, create_startmenu, autostart, lau
     # 快捷方式
     if create_desktop:
         if status_cb: status_cb("正在生成桌面专属快捷方式...", 85)
-        desktop_dir = os.path.join(user_profile, "Desktop")
+        desktop_dir = get_windows_desktop_dir()
         desktop_lnk = os.path.join(desktop_dir, "桌面萌宠 · 波可.lnk")
         create_windows_shortcut(target_exe, desktop_lnk, target_dir, target_ico, "桌面萌宠 · 波可")
 

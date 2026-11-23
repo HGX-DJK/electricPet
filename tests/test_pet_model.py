@@ -372,6 +372,34 @@ class TestSystemMonitor(unittest.TestCase):
         second = get_system_stats()
         self.assertEqual(first, second, "0.8s 节流窗口内应直接命中缓存")
 
+    def test_get_tick_count64_restype_is_64bit_unsigned(self):
+        """Windows GetTickCount64 必须配置 c_ulonglong，避免开机 24.85 天后符号溢出变负。"""
+        import ctypes
+        import sys
+        from pet.system_monitor import system_monitor
+
+        if sys.platform == "win32" and system_monitor._kernel32 is not None:
+            self.assertEqual(
+                system_monitor._kernel32.GetTickCount64.restype,
+                ctypes.c_ulonglong,
+            )
+
+
+class TestSoundManagerLazySynthesis(unittest.TestCase):
+    """音效按需懒合成与 RIFF/WAVE 输出校验（纯标准库，无 Qt 依赖）。"""
+
+    def test_lazy_synthesis_produces_valid_wav_and_caches(self):
+        from pet.audio import sound_manager
+
+        wav = sound_manager._get_or_generate("click")
+        self.assertIsNotNone(wav)
+        self.assertTrue(wav.startswith(b"RIFF"))
+        self.assertIn(b"WAVE", wav[:16])
+        # 二次命中同一对象
+        self.assertIs(sound_manager._get_or_generate("click"), wav)
+        # 未知音效安全返回 None
+        self.assertIsNone(sound_manager._get_or_generate("nonexistent_sfx"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

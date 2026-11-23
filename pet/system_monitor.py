@@ -44,6 +44,12 @@ class SystemHardwareMonitor:
     def _init_monitor(self):
         self.is_windows = (sys.platform == "win32")
         self._kernel32 = getattr(ctypes, "windll", None).kernel32 if (self.is_windows and hasattr(ctypes, "windll")) else None
+        if self._kernel32 is not None:
+            # GetTickCount64 返回无符号 64 位毫秒数 (ULONGLONG)；ctypes 默认 c_int 会在 24.85 天后符号溢出变负
+            try:
+                self._kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+            except Exception:
+                pass
         self._last_idle_time = 0
         self._last_kernel_time = 0
         self._last_user_time = 0

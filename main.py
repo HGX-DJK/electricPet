@@ -117,9 +117,12 @@ def main():
     def _on_instance_message():
         client = instance_server.nextPendingConnection()
         if client:
+            client.disconnected.connect(client.deleteLater)
+
             def _handle_read():
                 msg = client.readAll().data().decode("utf-8", errors="ignore").strip()
                 if "WAKE_UP" in msg:
+                    client.disconnectFromServer()
                     if getattr(window, "is_boss_hidden", False):
                         return  # 老板键隐身中，静默忽略唤醒请求
                     if not window.isVisible():

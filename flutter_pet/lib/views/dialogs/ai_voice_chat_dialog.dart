@@ -127,6 +127,8 @@ class _AiVoiceChatDialogState extends State<AiVoiceChatDialog> with SingleTicker
     _waveAnimController.dispose();
     _maxRecordTimer?.cancel();
     _maxRecordTimer = null;
+    _micHoldTimer?.cancel();
+    _micHoldTimer = null;
     // 关闭面板时掐断小奶音, 避免弹窗已消失仍在后台说话
     _ai.stopVoice();
     try {

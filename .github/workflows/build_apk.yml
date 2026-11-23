@@ -8,6 +8,7 @@ name: Build Android APK (波可桌面萌宠)
 on:
   push:
     branches: [ main, master ]
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -59,7 +60,7 @@ jobs:
       - name: Run Flutter Analyze
         run: |
           cd flutter_pet
-          flutter analyze --no-fatal-infos
+          flutter analyze
 
       - name: Run Flutter Tests
         run: |
@@ -79,7 +80,7 @@ jobs:
       - name: Build Release APK
         run: |
           cd flutter_pet
-          flutter build apk --release --no-tree-shake-icons
+          flutter build apk --release
 
       # 上报 APK 体积。
       # ⚠️ 此前 CI 只上传产物、从不报体积，导致「开 R8 能省多少」「拆包能省多少」

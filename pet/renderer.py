@@ -236,7 +236,87 @@ def _build_path(moves):
             p.cubicTo(*args)
         elif op == "Q":
             p.quadTo(*args)
+        elif op == "CLOSE":
+            p.closeSubpath()
     return p
+
+
+_CAT_TAIL_PATH = _build_path([
+    ("M", (0, 0)),
+    ("C", (24, 10, 32, -26, 20, -36)),
+    ("C", (12, -40, 4, -20, 0, -10)),
+])
+_CAT_FLUFF_L_PATH = _build_path([
+    ("M", (-32, -33)),
+    ("C", (-28, -40, -25, -41, -22, -37)),
+    ("C", (-21, -34, -26, -32, -30, -32)),
+    ("CLOSE", ()),
+])
+_CAT_FLUFF_R_PATH = _build_path([
+    ("M", (32, -33)),
+    ("C", (28, -40, 25, -41, 22, -37)),
+    ("C", (21, -34, 26, -32, 30, -32)),
+    ("CLOSE", ()),
+])
+_CAT_BODY_RECT = QRectF(-52, -48, 104, 100)
+_CAT_SPOT_PATH = _build_path([
+    ("M", (15, -45)),
+    ("C", (45, -42, 52, -15, 45, 10)),
+    ("C", (32, 0, 20, -20, 15, -45)),
+])
+
+_PAW_GEOM_CACHE = {}
+_EYE_STATIC_CACHE = {}
+
+
+def _get_paw_geom(w, h, lx, ly, pad_w, pad_h):
+    key = (w, h, lx, ly, pad_w, pad_h)
+    geom = _PAW_GEOM_CACHE.get(key)
+    if geom is None:
+        paw_rect = QRectF(0.0, 0.0, w, h)
+        pad_rect = QRectF(lx, ly, pad_w, pad_h)
+        pad_hl_rect = QRectF(lx + pad_w * 0.22, ly + pad_h * 0.16, pad_w * 0.34, pad_h * 0.28)
+        toe_r = min(pad_w, pad_h) * 0.44
+        toe_items = []
+        for tox, toy in (
+            (-pad_w * 0.36, -pad_h * 0.36),
+            (0.0, -pad_h * 0.52),
+            (pad_w * 0.36, -pad_h * 0.36),
+        ):
+            tx = lx + pad_w * 0.5 + tox - toe_r * 0.5
+            ty = ly + pad_h * 0.5 + toy - toe_r * 0.5
+            toe_items.append((
+                QRectF(tx, ty, toe_r, toe_r),
+                QRectF(tx + toe_r * 0.22, ty + toe_r * 0.2, toe_r * 0.36, toe_r * 0.36),
+                (tx + toe_r * 0.4, ty + toe_r * 0.35, toe_r),
+            ))
+        geom = (paw_rect, pad_rect, pad_hl_rect, tuple(toe_items))
+        if len(_PAW_GEOM_CACHE) < _CACHE_LIMIT:
+            _PAW_GEOM_CACHE[key] = geom
+    return geom
+
+
+def _get_eye_static_geom(ex, eye_w, eye_h):
+    key = (ex, eye_w, eye_h)
+    geom = _EYE_STATIC_CACHE.get(key)
+    if geom is None:
+        eye_rect = QRectF(ex - eye_w / 2.0, -15, eye_w, eye_h)
+        chord_rect = QRectF(ex - eye_w / 2.0, -15, eye_w, eye_h * 0.48)
+        tear_path = _build_path([
+            ("M", (ex - eye_w * 0.36, 5.0)),
+            ("Q", (ex, 7.2, ex + eye_w * 0.36, 5.0)),
+        ])
+        pupil_w0 = eye_w * 0.58
+        pupil_h0 = eye_h * 0.65
+        pupil_rect0 = QRectF(ex - pupil_w0 / 2.0, -13.0, pupil_w0, pupil_h0)
+        iris_glow0 = QPainterPath()
+        iris_glow0.addEllipse(QRectF(ex - eye_w / 2.0 + 2, -5.0, eye_w - 4, 9))
+        hl1_0 = QRectF(ex - 6.5, -13.0, 6.5, 9.0)
+        hl2_0 = QRectF(ex + 1.5, -4.5, 3.8, 3.8)
+        hl3_0 = QRectF(ex - 4.0, 1.0, 2.5, 2.5)
+        geom = (eye_rect, chord_rect, tear_path, pupil_rect0, iris_glow0, hl1_0, hl2_0, hl3_0)
+        _EYE_STATIC_CACHE[key] = geom
+    return geom
 
 
 _BELLY_RECT = QRectF(-30, 2, 60, 44)
@@ -881,8 +961,8 @@ class PetRenderer:
         painter.translate(shadow_cx, 44 - (0.0 if is_spin else breath_offset * 0.3) + 10.0)
         painter.scale(shadow_s, shadow_s)
         painter.setBrush(_grad_brush(QRadialGradient, (0, 0, 48), [
-            (0.0, QColor(0, 0, 0, ambient_alpha)),
-            (0.55, QColor(0, 0, 0, int(ambient_alpha * 0.42))),
+            (0.0, _color(0, 0, 0, ambient_alpha)),
+            (0.55, _color(0, 0, 0, int(ambient_alpha * 0.42))),
             (1.0, _color(0, 0, 0, 0)),
         ]))
         painter.setPen(Qt.PenStyle.NoPen)
@@ -897,8 +977,8 @@ class PetRenderer:
             painter.translate(shadow_cx, 47 - (0.0 if is_spin else breath_offset * 0.2) + 4.5)
             painter.scale(contact_s, contact_s)
             painter.setBrush(_grad_brush(QRadialGradient, (0, 0, 36), [
-                (0.0, QColor(0, 0, 0, contact_alpha)),
-                (0.65, QColor(0, 0, 0, int(contact_alpha * 0.3))),
+                (0.0, _color(0, 0, 0, contact_alpha)),
+                (0.65, _color(0, 0, 0, int(contact_alpha * 0.3))),
                 (1.0, _color(0, 0, 0, 0)),
             ]))
             painter.setPen(Qt.PenStyle.NoPen)
@@ -1330,16 +1410,12 @@ class PetRenderer:
                 painter.save()
                 painter.translate(tail_x, 25)
                 painter.rotate(tail_angle)
-                tail_path = QPainterPath()
-                tail_path.moveTo(0, 0)
-                tail_path.cubicTo(24, 10, 32, -26, 20, -36)
-                tail_path.cubicTo(12, -40, 4, -20, 0, -10)
                 painter.setBrush(_grad_brush(QLinearGradient, (0, 0, 25, -30), [
                     (0.0, _color(palette["tail_l"])),
                     (1.0, _color(palette["tail_d"])),
                 ]))
                 painter.setPen(_pen(palette["outline"], 3.2))
-                painter.drawPath(tail_path)
+                painter.drawPath(_CAT_TAIL_PATH)
                 painter.restore()
 
         # 2. 立体双耳 (外耳圆润柔和轮廓 + 内耳凹陷立体阴影 + 耳内萌绒毛，带 3D 轨道视差 + 偶发机敏抖耳)
@@ -1388,11 +1464,14 @@ class PetRenderer:
         painter.drawPath(left_inner)
 
         # 左耳内软绒毛
-        fluff_l = QPainterPath()
-        fluff_l.moveTo(-32 + ear_shift, -33)
-        fluff_l.cubicTo(-28 + ear_shift, -40, -25 + ear_shift, -41, -22 + ear_shift, -37)
-        fluff_l.cubicTo(-21 + ear_shift, -34, -26 + ear_shift, -32, -30 + ear_shift, -32)
-        fluff_l.closeSubpath()
+        if ear_shift == 0.0:
+            fluff_l = _CAT_FLUFF_L_PATH
+        else:
+            fluff_l = QPainterPath()
+            fluff_l.moveTo(-32 + ear_shift, -33)
+            fluff_l.cubicTo(-28 + ear_shift, -40, -25 + ear_shift, -41, -22 + ear_shift, -37)
+            fluff_l.cubicTo(-21 + ear_shift, -34, -26 + ear_shift, -32, -30 + ear_shift, -32)
+            fluff_l.closeSubpath()
         painter.setBrush(_solid_brush(255, 255, 255, 185))
         painter.drawPath(fluff_l)
 
@@ -1423,16 +1502,18 @@ class PetRenderer:
         painter.drawPath(right_inner)
 
         # 右耳内软绒毛
-        fluff_r = QPainterPath()
-        fluff_r.moveTo(32 + ear_shift, -33)
-        fluff_r.cubicTo(28 + ear_shift, -40, 25 + ear_shift, -41, 22 + ear_shift, -37)
-        fluff_r.cubicTo(21 + ear_shift, -34, 26 + ear_shift, -32, 30 + ear_shift, -32)
-        fluff_r.closeSubpath()
+        if ear_shift == 0.0:
+            fluff_r = _CAT_FLUFF_R_PATH
+        else:
+            fluff_r = QPainterPath()
+            fluff_r.moveTo(32 + ear_shift, -33)
+            fluff_r.cubicTo(28 + ear_shift, -40, 25 + ear_shift, -41, 22 + ear_shift, -37)
+            fluff_r.cubicTo(21 + ear_shift, -34, 26 + ear_shift, -32, 30 + ear_shift, -32)
+            fluff_r.closeSubpath()
         painter.setBrush(_solid_brush(255, 255, 255, 185))
         painter.drawPath(fluff_r)
 
         # 3. 3D 球形漫反射身体 (Spherical Lighting Volume)
-        body_rect = QRectF(-52, -48, 104, 100)
         painter.setBrush(_grad_brush(QRadialGradient, (-18, -20, 75, -18, -20), [
             (0.0, _color(palette["body_hl"])),
             (0.35, _color(palette["body_light"])),
@@ -1441,15 +1522,18 @@ class PetRenderer:
             (1.0, _color(palette["body_shadow"])),
         ]))
         painter.setPen(_pen(palette["outline"], 3.5))
-        painter.drawEllipse(body_rect)
+        painter.drawEllipse(_CAT_BODY_RECT)
 
         # 4. 特色三花/斑纹 (贴合球体曲面的弧线渐变)
         if palette["spot_t"]:
-            spot_path = QPainterPath()
             spot_shift = sin_a * 15.0 if is_spin_front else 0.0
-            spot_path.moveTo(15 + spot_shift, -45)
-            spot_path.cubicTo(45 + spot_shift, -42, 52 + spot_shift, -15, 45 + spot_shift, 10)
-            spot_path.cubicTo(32 + spot_shift, 0, 20 + spot_shift, -20, 15 + spot_shift, -45)
+            if spot_shift == 0.0:
+                spot_path = _CAT_SPOT_PATH
+            else:
+                spot_path = QPainterPath()
+                spot_path.moveTo(15 + spot_shift, -45)
+                spot_path.cubicTo(45 + spot_shift, -42, 52 + spot_shift, -15, 45 + spot_shift, 10)
+                spot_path.cubicTo(32 + spot_shift, 0, 20 + spot_shift, -20, 15 + spot_shift, -45)
             painter.setBrush(_grad_brush(QLinearGradient, (20 + spot_shift, -40, 48 + spot_shift, 5), [
                 (0.0, palette["spot_t"]),
                 (1.0, palette["spot_b"]),
@@ -1678,9 +1762,9 @@ class PetRenderer:
             #   画面为什么一模一样：这里只加了一层**纯平移**，
             #   设备坐标逐点等价，渐变中心/半径也完全一致。
             lx, ly = pad_x - x, pad_y - y  # 掌心肉垫相对爪子原点的偏移（恒定）
+            paw_rect, pad_rect, pad_hl_rect, toe_items = _get_paw_geom(w, h, lx, ly, pad_w, pad_h)
             painter.translate(x, y)
 
-            paw_rect = QRectF(0.0, 0.0, w, h)
             painter.setBrush(_grad_brush(QRadialGradient, (w * 0.4, h * 0.35, max(w, h)), [
                 (0.0, paw_col_t),
                 (0.7, paw_col_b),
@@ -1690,7 +1774,6 @@ class PetRenderer:
             painter.drawEllipse(paw_rect)
 
             # 3D 粉嫩果冻主掌心肉垫 (Palm Pad)
-            pad_rect = QRectF(lx, ly, pad_w, pad_h)
             painter.setBrush(_grad_brush(QRadialGradient, (lx + pad_w * 0.45, ly + pad_h * 0.35, max(pad_w, pad_h)), [
                 (0.0, _color("#FFB2B2")),
                 (0.75, _color("#FF768C")),
@@ -1700,22 +1783,13 @@ class PetRenderer:
             painter.drawEllipse(pad_rect)
             # 主掌心高光
             painter.setBrush(_solid_brush(255, 255, 255, 210))
-            painter.drawEllipse(QRectF(lx + pad_w * 0.22, ly + pad_h * 0.16, pad_w * 0.34, pad_h * 0.28))
+            painter.drawEllipse(pad_hl_rect)
 
             # 3 颗萌萌趾尖肉垫 (3 Cute Toe Beans)
-            toe_r = min(pad_w, pad_h) * 0.44
-            toe_offsets = [
-                (-pad_w * 0.36, -pad_h * 0.36),
-                (0.0, -pad_h * 0.52),
-                (pad_w * 0.36, -pad_h * 0.36)
-            ]
-            for tox, toy in toe_offsets:
-                tx = lx + pad_w * 0.5 + tox - toe_r * 0.5
-                ty = ly + pad_h * 0.5 + toy - toe_r * 0.5
-                t_rect = QRectF(tx, ty, toe_r, toe_r)
+            for t_rect, t_hl_rect, t_grad_geom in toe_items:
                 painter.setBrush(_grad_brush(
                     QRadialGradient,
-                    (tx + toe_r * 0.4, ty + toe_r * 0.35, toe_r),
+                    t_grad_geom,
                     [
                         (0.0, _color("#FFB8B8")),
                         (0.8, _color("#FF768C")),
@@ -1724,7 +1798,7 @@ class PetRenderer:
                 ))
                 painter.drawEllipse(t_rect)
                 painter.setBrush(_solid_brush(255, 255, 255, 225))
-                painter.drawEllipse(QRectF(tx + toe_r * 0.22, ty + toe_r * 0.2, toe_r * 0.36, toe_r * 0.36))
+                painter.drawEllipse(t_hl_rect)
 
             painter.translate(-x, -y)  # 还原平移（不用 save/restore：保持画笔状态与原实现完全一致）
 
@@ -2940,8 +3014,13 @@ class PetRenderer:
         pupil_ratio_w = 0.58 + dil * 0.28
         pupil_ratio_h = 0.65 + dil * 0.23
 
-        for ex, col in [(-19, col_l), (19, col_r)]:
-            eye_rect = QRectF(ex - eye_w / 2.0, -15, eye_w, eye_h)
+        is_zero_gaze = (gaze_ox == 0.0 and gaze_oy == 0.0)
+        is_zero_dil = (dil == 0.0)
+
+        for ex, col in ((-19, col_l), (19, col_r)):
+            eye_rect, chord_rect, tear_path, pupil_rect0, iris_glow0, hl1_0, hl2_0, hl3_0 = _get_eye_static_geom(
+                ex, eye_w, eye_h
+            )
 
             # 3D 琉璃眼眶渐变 (外轮廓眼眶保持头部原生位置)
             painter.setBrush(_grad_brush(QLinearGradient, (ex, -15, ex, 6), [
@@ -2953,15 +3032,21 @@ class PetRenderer:
             painter.drawEllipse(eye_rect)
 
             # 内部深色瞳孔 (随眼神注视焦点平滑移动，随动态放大因子平滑膨胀)
-            pupil_w, pupil_h = eye_w * pupil_ratio_w, eye_h * pupil_ratio_h
-            pupil_rect = QRectF(ex - pupil_w / 2.0 + gaze_ox, -13 + gaze_oy, pupil_w, pupil_h)
+            if is_zero_gaze and is_zero_dil:
+                pupil_rect = pupil_rect0
+            else:
+                pupil_w, pupil_h = eye_w * pupil_ratio_w, eye_h * pupil_ratio_h
+                pupil_rect = QRectF(ex - pupil_w / 2.0 + gaze_ox, -13 + gaze_oy, pupil_w, pupil_h)
             painter.setBrush(_solid_brush("#110805"))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.drawEllipse(pupil_rect)
 
             # 下眼眶琉璃月牙光泽 (Caustic Glow，随虹膜微偏)
-            iris_glow = QPainterPath()
-            iris_glow.addEllipse(QRectF(ex - eye_w / 2.0 + 2 + gaze_ox * 0.35, -5 + gaze_oy * 0.35, eye_w - 4, 9))
+            if is_zero_gaze:
+                iris_glow = iris_glow0
+            else:
+                iris_glow = QPainterPath()
+                iris_glow.addEllipse(QRectF(ex - eye_w / 2.0 + 2 + gaze_ox * 0.35, -5 + gaze_oy * 0.35, eye_w - 4, 9))
             painter.setBrush(_grad_brush(QLinearGradient, (ex, -5, ex, 5), [
                 (0.0, _color(255, 255, 255, 0)),
                 (1.0, _color(col.red(), col.green(), col.blue(), 165)),
@@ -2970,10 +3055,16 @@ class PetRenderer:
 
             # 璀璨星芒高光 (主大高光随角膜光照微偏，次高光跟随瞳孔形成真实晶状体视差)
             painter.setBrush(_solid_brush(255, 255, 255, 250))
-            painter.drawEllipse(QRectF(ex - 6.5 + gaze_ox * 0.25, -13 + gaze_oy * 0.25, 6.5, 9.0))
-            painter.drawEllipse(QRectF(ex + 1.5 + gaze_ox * 0.7, -4.5 + gaze_oy * 0.7, 3.8, 3.8))
-            painter.setBrush(_solid_brush(255, 255, 255, 180))
-            painter.drawEllipse(QRectF(ex - 4 + gaze_ox * 0.5, 1 + gaze_oy * 0.5, 2.5, 2.5))
+            if is_zero_gaze:
+                painter.drawEllipse(hl1_0)
+                painter.drawEllipse(hl2_0)
+                painter.setBrush(_solid_brush(255, 255, 255, 180))
+                painter.drawEllipse(hl3_0)
+            else:
+                painter.drawEllipse(QRectF(ex - 6.5 + gaze_ox * 0.25, -13 + gaze_oy * 0.25, 6.5, 9.0))
+                painter.drawEllipse(QRectF(ex + 1.5 + gaze_ox * 0.7, -4.5 + gaze_oy * 0.7, 3.8, 3.8))
+                painter.setBrush(_solid_brush(255, 255, 255, 180))
+                painter.drawEllipse(QRectF(ex - 4 + gaze_ox * 0.5, 1 + gaze_oy * 0.5, 2.5, 2.5))
 
             # 瞳孔放大时额外渲染萌系微闪钻石星芒 (Anime Kitten Eye Sparkle)
             if dil > 0.35:
@@ -2999,15 +3090,12 @@ class PetRenderer:
                 (1.0, _color(0, 0, 0, 0)),
             ]))
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawChord(QRectF(ex - eye_w / 2.0, -15, eye_w, eye_h * 0.48), 0, 180 * 16)
+            painter.drawChord(chord_rect, 0, 180 * 16)
 
             # 下眼睑湿润水光反射弧 (Lower Eyelid Wet Tear Film Meniscus)
             tear_pen = _pen((255, 255, 255, 160), 0.95, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
             painter.setPen(tear_pen)
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            tear_path = QPainterPath()
-            tear_path.moveTo(ex - eye_w * 0.36, 5.0)
-            tear_path.quadTo(ex, 7.2, ex + eye_w * 0.36, 5.0)
             painter.drawPath(tear_path)
 
     def _draw_standard_mouth(self, painter: QPainter):

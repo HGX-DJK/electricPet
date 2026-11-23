@@ -286,6 +286,9 @@ class MainActivity: FlutterActivity() {
                 }
                 OverlayChannel.WRITE_PUBLIC_BACKUP -> {
                     val content = call.argument<String>("content") ?: ""
+                    val rawFileName = call.argument<String>("fileName") ?: "poko_backup.json"
+                    // 仅允许单段安全文件名，禁止路径穿越
+                    val safeFileName = File(rawFileName).name.ifBlank { "poko_backup.json" }
                     val appExtDir = getExternalFilesDir(null)
                     backupExecutor.execute {
                         var written = false
@@ -302,15 +305,27 @@ class MainActivity: FlutterActivity() {
                                     if (!dir.exists()) {
                                         dir.mkdirs()
                                     }
-                                    val file = File(dir, "poko_backup.json")
-                                    file.writeText(content, Charsets.UTF_8)
+                                    val target = File(dir, safeFileName)
+                                    val tmp = File(dir, "$safeFileName.tmp")
+                                    tmp.writeText(content, Charsets.UTF_8)
+                                    if (!tmp.renameTo(target)) {
+                                        // 部分外置存储文件系统不支持跨覆盖 rename，回退直写并清理临时文件
+                                        target.writeText(content, Charsets.UTF_8)
+                                        tmp.delete()
+                                    }
                                     written = true
                                 } catch (_: Exception) {}
                             }
                         } catch (e: Exception) {
                             e.printStackTrace()
                         }
-                        mainHandler.post { result.success(written) }
+                        mainHandler.post {
+                            if (!isDestroyed && !isFinishing) {
+                                try {
+                                    result.success(written)
+                                } catch (_: Exception) {}
+                            }
+                        }
                     }
                 }
                 OverlayChannel.READ_PUBLIC_BACKUP -> {
@@ -347,7 +362,13 @@ class MainActivity: FlutterActivity() {
                         } catch (e: Exception) {
                             e.printStackTrace()
                         }
-                        mainHandler.post { result.success(bestContent) }
+                        mainHandler.post {
+                            if (!isDestroyed && !isFinishing) {
+                                try {
+                                    result.success(bestContent)
+                                } catch (_: Exception) {}
+                            }
+                        }
                     }
                 }
                 else -> result.notImplemented()

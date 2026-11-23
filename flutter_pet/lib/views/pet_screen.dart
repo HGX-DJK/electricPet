@@ -292,6 +292,29 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
   double _userScale = 1.0;
   double _baseScale = 1.0;
   double _tiltX = 0.0;
+  final ValueNotifier<double> _tiltNotifier = ValueNotifier<double>(0.0);
+
+  /// 集中托管一次性延迟定时器，dispose 时统一取消，避免页面销毁后残留悬空回调
+  final Set<Timer> _oneShotTimers = <Timer>{};
+
+  Timer _scheduleOneShot(Duration duration, VoidCallback callback) {
+    late final Timer timer;
+    timer = Timer(duration, () {
+      _oneShotTimers.remove(timer);
+      if (!mounted) return;
+      callback();
+    });
+    _oneShotTimers.add(timer);
+    return timer;
+  }
+
+  /// 统一的短促呼噜自动停止定时器（复用 _purrTimer，防止连点时旧定时器提前截断新呼噜）
+  void _scheduleStopPurr([Duration duration = const Duration(milliseconds: 1600)]) {
+    _purrTimer?.cancel();
+    _purrTimer = Timer(duration, () {
+      SoundService.stopPurr();
+    });
+  }
 
   // 画布级无遮挡换装模式 (免弹窗、零遮挡、实时全景预览)
   bool _isWardrobeMode = false;
@@ -352,15 +375,15 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     SensorService.startListening();
     SensorService.onTilt = (tilt) {
       if (!mounted) return;
-      setState(() {
-        _tiltX = tilt;
-      });
-      // 待机时受倾角微小滑步走动
+      _tiltX = tilt;
+      _tiltNotifier.value = tilt;
+      // 待机时受倾角微小滑步走动（只走局部刷新，绝不触发整树 setState）
       if (_state == 'IDLE' && !_isDragging && !_isLaserMode && !_isWardrobeMode && !widget.petModel.isSleeping) {
         if (tilt.abs() > 0.45) {
           final moveStep = tilt * 1.8;
           _petX = (_petX + moveStep).clamp(45.0, _lastScreenSize.width - 45.0);
           _facingLeft = (tilt < 0);
+          _motionTick.value++;
         }
       }
     };
@@ -412,7 +435,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     // 以前它写在 build() 里，每次重建都会 new 一个新的合并监听器，
     // AnimatedBuilder 的 didUpdateWidget 随之退订 + 重新订阅三个控制器。
     _petAnimations = Listenable.merge(
-      <Listenable>[_idleAnimController, _squishController, _focusController],
+      <Listenable>[_idleAnimController, _squishController, _focusController, _tiltNotifier],
     );
 
     // 监听 PetModel 属性变更
@@ -1245,6 +1268,11 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _squishController.dispose();
     _focusController.dispose();
     _motionTick.dispose();
+    _tiltNotifier.dispose();
+    for (final timer in _oneShotTimers) {
+      timer.cancel();
+    }
+    _oneShotTimers.clear();
     _decayTimer?.cancel();
     _dialogueTimer?.cancel();
     _particleTimer?.cancel();
@@ -1273,6 +1301,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _grassNibbleTimer?.cancel();
     _sprintTimer?.cancel();
     _bunnyKickTimer?.cancel();
+    SensorService.onTilt = null;
+    SensorService.onShake = null;
     SensorService.stopListening();
     SoundService.dispose();
     super.dispose();
@@ -1366,15 +1396,15 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         _spawnParticles(Offset(_petX, _petY - 35), emoji: '✨', count: 3);
         _showDialogueBubble('嗝~ 肚子吃得鼓囊囊的，好饱好幸福呀！😋💕', duration: const Duration(seconds: 4), speak: true);
         SoundService.startPurr();
-        Timer(const Duration(milliseconds: 1600), () => SoundService.stopPurr());
+        _scheduleStopPurr();
       } else {
         _showDialogueBubble('嗷呜一大口！吃掉了$foodName，最喜欢主人啦~ 😋💕', speak: true);
       }
 
       // 吃完零食后 40% 概率口渴主动踱步去水碗饮水 (方向四：餐后补水习惯)
       if (math.Random().nextDouble() < 0.40) {
-        Timer(const Duration(milliseconds: 1800), () {
-          if (mounted && !_isDragging && !widget.petModel.isSleeping) {
+        _scheduleOneShot(const Duration(milliseconds: 1800), () {
+          if (!_isDragging && !widget.petModel.isSleeping) {
             final floorTop = (_lastScreenSize.height * 0.33).clamp(240.0, 290.0);
             final nestY = floorTop + 130.0;
             _startWalkingTo(
@@ -1409,8 +1439,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       _windowScale = 0.88;
       _windowWeather = (_windowWeather + 1) % 4;
     });
-    Timer(PokoDuration.brisk, () {
-      if (mounted) setState(() => _windowScale = 1.0);
+    _scheduleOneShot(PokoDuration.brisk, () {
+      setState(() => _windowScale = 1.0);
     });
 
     // 0: ☀️ 暖阳晴空, 1: 🌧️ 治愈雨季, 2: 🌸 春日落樱, 3: 🌙 浪漫星空
@@ -2690,19 +2720,18 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _showDialogueBubble('凑近深吸一口~ 鲜嫩青草香气真好闻！准备下嘴啃嫩草啦~ (ฅ^ω^ฅ)🌱', duration: const Duration(seconds: 3));
 
     // Phase 2: 大口咀嚼进食动作 (伴随清脆咀嚼音效与水嫩绿叶微粒子)
-    Timer(const Duration(milliseconds: 900), () {
-      if (!mounted) return;
+    _scheduleOneShot(const Duration(milliseconds: 900), () {
       SoundService.playGrassRustle();
       _vibrate('medium');
       _playAction('EATING');
 
       // 盆栽微摇
       setState(() => _plantTilt = 0.12);
-      Timer(PokoDuration.base, () {
-        if (mounted) setState(() => _plantTilt = -0.08);
+      _scheduleOneShot(PokoDuration.base, () {
+        setState(() => _plantTilt = -0.08);
       });
-      Timer(const Duration(milliseconds: 360), () {
-        if (mounted) setState(() => _plantTilt = 0.0);
+      _scheduleOneShot(const Duration(milliseconds: 360), () {
+        setState(() => _plantTilt = 0.0);
       });
 
       _spawnParticles(Offset(_petX - 25, _petY - 20), emoji: '🌱', count: 5);
@@ -2724,7 +2753,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         _triggerBlep();
         _triggerWink();
         SoundService.startPurr();
-        Timer(const Duration(milliseconds: 1600), () => SoundService.stopPurr());
+        _scheduleStopPurr();
 
         _playAction('WASH_FACE');
         // 吃完擦嘴时不必再盯着草叶，把脸转回来
@@ -2741,8 +2770,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
           speak: true,
         );
 
-        Timer(const Duration(milliseconds: 1800), () {
-          if (mounted && _state == 'WASH_FACE') {
+        _scheduleOneShot(const Duration(milliseconds: 1800), () {
+          if (_state == 'WASH_FACE') {
             setState(() => _state = 'IDLE');
           }
         });
@@ -2756,9 +2785,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     SoundService.playScratch();
     if (widget.petModel.enableHaptics) {
       _vibrate('medium');
-      Timer(const Duration(milliseconds: 100), () {
+      _scheduleOneShot(const Duration(milliseconds: 100), () {
         _vibrate('heavy');
-        Timer(PokoDuration.quick, () {
+        _scheduleOneShot(PokoDuration.quick, () {
           _vibrate('light');
         });
       });
@@ -2871,8 +2900,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       _isLampSwitchDepressed = true;
       _isNightLampOn = !_isNightLampOn;
     });
-    Timer(PokoDuration.brisk, () {
-      if (mounted) setState(() => _isLampSwitchDepressed = false);
+    _scheduleOneShot(PokoDuration.brisk, () {
+      setState(() => _isLampSwitchDepressed = false);
     });
 
     if (_isNightLampOn) {
@@ -3087,8 +3116,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _spawnParticles(Offset(52.0, nestY + 75.0), emoji: '🫧', count: 2);
     _showDialogueBubble('吧唧吧唧~ 纯净水甘甜清冽，小猫咕嘟咕嘟喝水啦！💧(ฅ^ω^ฅ)', duration: const Duration(seconds: 3));
 
-    Timer(const Duration(milliseconds: 1200), () {
-      if (mounted && _state == 'DRINK_WATER') {
+    _scheduleOneShot(const Duration(milliseconds: 1200), () {
+      if (_state == 'DRINK_WATER') {
         _spawnParticles(Offset(45.0, nestY + 80.0), emoji: '💧', count: 3);
       }
     });
@@ -3105,7 +3134,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         _triggerBlep();
         _triggerWink();
         SoundService.startPurr();
-        Timer(const Duration(milliseconds: 1600), () => SoundService.stopPurr());
+        _scheduleStopPurr();
 
         setState(() {
           _isWaterRippling = false;
@@ -3123,8 +3152,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
           speak: true,
         );
 
-        Timer(const Duration(milliseconds: 1800), () {
-          if (mounted && _state == 'WASH_FACE') {
+        _scheduleOneShot(const Duration(milliseconds: 1800), () {
+          if (_state == 'WASH_FACE') {
             setState(() => _state = 'IDLE');
           }
         });
@@ -3200,8 +3229,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _spawnParticles(Offset(_petX, _petY - 20), emoji: '🫧', count: 3);
     _showDialogueBubble('呼呜... 睡得好香呀，揉揉睡眼惺忪的小脸蛋~ 🫧', duration: const Duration(milliseconds: 1400));
 
-    Timer(const Duration(milliseconds: 1200), () {
-      if (!mounted) return;
+    _scheduleOneShot(const Duration(milliseconds: 1200), () {
       // 阶段 2：正宗猫式大伸展
       _vibrate('medium');
       setState(() {
@@ -3211,8 +3239,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       _spawnParticles(Offset(_petX + 30, _petY - 40), emoji: '✨', count: 3);
       _showDialogueBubble('哈欠~~~ 伸个大大的猫式懒腰，小屁股翘高高，浑身舒展开啦！🥱✨', duration: const Duration(seconds: 3));
 
-      Timer(const Duration(milliseconds: 2200), () {
-        if (!mounted) return;
+      _scheduleOneShot(const Duration(milliseconds: 2200), () {
         // 阶段 3：欢喜抖毛，精神百倍
         _squishController.forward(from: 0.0);
         if (widget.petModel.isSleeping) {
@@ -3318,7 +3345,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _stopRoaming();
     if (widget.petModel.enableHaptics) {
       _vibrate('heavy');
-      Timer(PokoDuration.quick, () {
+      _scheduleOneShot(PokoDuration.quick, () {
         _vibrate('light');
       });
     }
@@ -3896,24 +3923,36 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     top: 92,
                     left: 18,
                     right: 18,
-                    child: Transform.translate(
-                      offset: Offset(_tiltX * -6.0, 0),
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _tiltNotifier,
+                      builder: (_, tilt, child) => Transform.translate(
+                        offset: Offset(tilt * -6.0, 0),
+                        child: child,
+                      ),
                       child: FairyLightsRow(isNight: isNight, onTap: _onFairyLightsTap),
                     ),
                   ),
                   Positioned(
                     top: 138,
                     left: 18,
-                    child: Transform.translate(
-                      offset: Offset(_tiltX * -8.0, 0),
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _tiltNotifier,
+                      builder: (_, tilt, child) => Transform.translate(
+                        offset: Offset(tilt * -8.0, 0),
+                        child: child,
+                      ),
                       child: PolaroidFrame(isNight: isNight, photoAngle: _photoAngle, onTap: _onPhotoTap),
                     ),
                   ),
                   Positioned(
                     top: 92,
                     left: screenSize.width / 2 - 43,
-                    child: Transform.translate(
-                      offset: Offset(_tiltX * -10.0, 0),
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _tiltNotifier,
+                      builder: (_, tilt, child) => Transform.translate(
+                        offset: Offset(tilt * -10.0, 0),
+                        child: child,
+                      ),
                       child: FrenchArchWindow(
                         isNight: isNight,
                         windowWeather: _windowWeather,
@@ -4192,8 +4231,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                                 _vibrate('heavy');
                                 _spawnParticles(Offset(_petX, _petY - 45), emoji: '💫', count: 1);
                                 _showDialogueBubble('哎呀呀~ 晃得波可晕乎乎啦，头顶都在转圈圈！(@_@)', duration: const Duration(seconds: 4));
-                                Timer(const Duration(milliseconds: 3500), () {
-                                  if (mounted && _state == 'DIZZY') {
+                                _scheduleOneShot(const Duration(milliseconds: 3500), () {
+                                  if (_state == 'DIZZY') {
                                     setState(() => _state = 'IDLE');
                                   }
                                 });

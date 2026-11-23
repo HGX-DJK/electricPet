@@ -884,7 +884,7 @@ void main() {
 
       sim.run();
 
-      final leftDockedX = 4 * 3.0;
+      const leftDockedX = 4 * 3.0;
       expect(sim.resultX, isNull,
           reason: '宠物被挪走太远，探头任务应当放弃');
       expect(sim.windowX, isNot(closeTo(leftDockedX, 1.0)),
@@ -912,8 +912,8 @@ void main() {
       sim.windowX = 1080 - 160 - 8;
       sim.run();
 
-      final rightDockedX = 1080 - 160 - 4 * 3.0;
-      final leftDockedX = 4 * 3.0;
+      const rightDockedX = 1080 - 160 - 4 * 3.0;
+      const leftDockedX = 4 * 3.0;
       expect(sim.windowX, closeTo(rightDockedX, 1.0),
           reason: '探头必须贴在**当前**所在的那一侧');
       expect(sim.windowX, isNot(closeTo(leftDockedX, 1.0)),
@@ -1059,7 +1059,7 @@ void main() {
       bool isScreenAbsolute(double rawX, double eventX, double windowX) {
         final rawOrigin = rawX - eventX;
         final xEvidence = windowX.abs();
-        final yEvidence = 100.0; // 纵向更远离边，判据更硬
+        const yEvidence = 100.0; // 纵向更远离边，判据更硬
         if (xEvidence >= yEvidence) {
           return (rawOrigin - windowX).abs() <= rawOrigin.abs();
         }
@@ -4576,7 +4576,7 @@ class _FlingVsTouchSim {
 
   /// cancel()：Android 会先回调 onAnimationCancel，再回调 onAnimationEnd
   void cancel() {
-    final cancelled = true;
+    const cancelled = true;
     onAnimationEnd(cancelled: cancelled);
   }
 

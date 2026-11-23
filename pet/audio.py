@@ -1,6 +1,7 @@
+import array
 import io
 import math
-import struct
+import sys
 import wave
 import threading
 import queue
@@ -33,46 +34,68 @@ class SoundManager:
         self.muted = False
         self.volume = 0.8
         self._sound_cache = {}
+        self._cache_lock = threading.Lock()
         self._last_play_time = {}
         self._play_lock = threading.Lock()
         self._audio_queue = queue.Queue(maxsize=16)
+        self._generators = {
+            "meow": self._generate_meow,
+            "purr": self._generate_purr,
+            "chew": self._generate_chew,
+            "pop": self._generate_pop,
+            "sparkle": self._generate_sparkle,
+            "level_up": self._generate_levelup,
+            "alarm": self._generate_alarm,
+            "click": self._generate_click,
+            "snore": self._generate_snore,
+            "yawn": self._generate_yawn,
+            "dizzy": self._generate_dizzy,
+            "dance": self._generate_dance,
+            "curious": self._generate_curious,
+            "cyber_scan": self._generate_cyber_scan,
+            "focus_chime": self._generate_focus_chime,
+        }
 
-        # 单持久守护线程，彻底避免高频频繁创建与销毁系统原生线程
+        # 单持久守护线程，彻底避免高频频繁创建与销毁系统原生线程；
+        # 音效改为按需懒合成，避免 import 阶段主线程同步阻塞。
         self._worker_thread = threading.Thread(target=self._audio_worker_loop, daemon=True)
         self._worker_thread.start()
 
-        # 预先生成常用音效缓存
+    def _get_or_generate(self, sound_name):
+        """按需获取或生成指定音效 WAV 字节并缓存（线程安全，消除冷启动同步阻塞）"""
+        with self._cache_lock:
+            cached = self._sound_cache.get(sound_name)
+        if cached is not None:
+            return cached
+        gen = self._generators.get(sound_name)
+        if gen is None:
+            return None
         try:
-            self._sound_cache["meow"] = self._generate_meow()
-            self._sound_cache["purr"] = self._generate_purr()
-            self._sound_cache["chew"] = self._generate_chew()
-            self._sound_cache["pop"] = self._generate_pop()
-            self._sound_cache["sparkle"] = self._generate_sparkle()
-            self._sound_cache["level_up"] = self._generate_levelup()
-            self._sound_cache["alarm"] = self._generate_alarm()
-            self._sound_cache["click"] = self._generate_click()
-            self._sound_cache["snore"] = self._generate_snore()
-            self._sound_cache["yawn"] = self._generate_yawn()
-            self._sound_cache["dizzy"] = self._generate_dizzy()
-            self._sound_cache["dance"] = self._generate_dance()
-            self._sound_cache["curious"] = self._generate_curious()
-            self._sound_cache["cyber_scan"] = self._generate_cyber_scan()
-            self._sound_cache["focus_chime"] = self._generate_focus_chime()
+            wav_bytes = gen()
         except Exception as e:
-            print(f"[SoundManager] Init sounds warning: {e}")
+            log_exception("Audio.Synthesize", e, min_interval=5.0)
+            return None
+        with self._cache_lock:
+            self._sound_cache[sound_name] = wav_bytes
+        return wav_bytes
 
     def _create_wav_bytes(self, samples, sample_rate=22050):
         buffer = io.BytesIO()
+        scale = 32767.0 * self.volume
+        pcm = array.array(
+            'h',
+            (
+                32767 if (v := int(s * scale)) > 32767 else (-32768 if v < -32768 else v)
+                for s in samples
+            ),
+        )
+        if sys.byteorder != 'little':
+            pcm.byteswap()
         with wave.open(buffer, 'wb') as wav_file:
             wav_file.setnchannels(1)  # 单声道
             wav_file.setsampwidth(2)  # 16-bit
             wav_file.setframerate(sample_rate)
-            raw_data = bytearray()
-            for s in samples:
-                # 钳制振幅到 16-bit 整数范围
-                val = int(max(min(s * 32767.0 * self.volume, 32767.0), -32768.0))
-                raw_data.extend(struct.pack('<h', val))
-            wav_file.writeframes(raw_data)
+            wav_file.writeframes(pcm.tobytes())
         return buffer.getvalue()
 
     def _generate_meow(self, sample_rate=22050):
@@ -329,7 +352,7 @@ class SoundManager:
                 return
             self._last_play_time[sound_name] = now
 
-        wav_bytes = self._sound_cache.get(sound_name)
+        wav_bytes = self._get_or_generate(sound_name)
         if not wav_bytes:
             return
 

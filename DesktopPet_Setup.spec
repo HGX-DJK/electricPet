@@ -24,7 +24,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=['PyQt6', 'unittest', 'pydoc', 'doctest', 'pdb'],
     noarchive=False,
     optimize=0,
 )

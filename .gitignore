@@ -89,3 +89,8 @@ $RECYCLE.BIN/
 scratch/
 test_capture*.png
 installer_preview*.png
+
+# Android release signing secrets
+flutter_pet/android/key.properties
+*.jks
+*.keystore

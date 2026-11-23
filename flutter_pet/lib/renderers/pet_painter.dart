@@ -120,7 +120,112 @@ class PetPainter extends CustomPainter {
     )..layout();
   });
 
+  /// 躯干静态绘制缓存（按 skin.id 缓存 3 个原生 ui.Gradient + 4 个 Paint + 2 个 Rect，
+  /// 避免 60fps 下每帧重复创建原生着色器与画笔）
+  static final Map<String, _BodyPaintCache> _bodyCache = <String, _BodyPaintCache>{};
+
+  static _BodyPaintCache _getBodyCache(SkinConfig skin) {
+    return _bodyCache.putIfAbsent(skin.id, () {
+      final baseColor = Color(skin.primaryColor);
+      final double bodyW;
+      final double bodyH;
+      final double bodyY;
+      if (skin.id == 'cat_orange' || skin.id == 'cat_maine_coon') {
+        bodyW = 114;
+        bodyH = 86;
+        bodyY = 34;
+      } else if (skin.id == 'cat_siamese' || skin.id == 'cat_black') {
+        bodyW = 84;
+        bodyH = 74;
+        bodyY = 31;
+      } else if (skin.id == 'cat_british_blue' ||
+          skin.id == 'cat_golden_shaded' ||
+          skin.id == 'cat_silver_shaded') {
+        bodyW = 106;
+        bodyH = 80;
+        bodyY = 33;
+      } else if (skin.id == 'cat_ragdoll' ||
+          skin.id == 'cat_persian_white' ||
+          skin.id == 'cat_sakura_peach') {
+        bodyW = 98;
+        bodyH = 78;
+        bodyY = 32;
+      } else if (skin.id == 'cat_tuxedo') {
+        bodyW = 96;
+        bodyH = 76;
+        bodyY = 32;
+      } else {
+        bodyW = 94;
+        bodyH = 76;
+        bodyY = 32;
+      }
+
+      final bodyRect = Rect.fromCenter(center: Offset(0, bodyY), width: bodyW, height: bodyH);
+      final bodyPaint = Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.24, -0.32),
+          radius: 0.88,
+          colors: [
+            _lighten(baseColor, 0.16),
+            baseColor,
+            _darken(baseColor, 0.16),
+          ],
+          stops: const [0.0, 0.65, 1.0],
+        ).createShader(bodyRect)
+        ..style = PaintingStyle.fill;
+
+      final borderPaint = Paint()
+        ..color = _darken(baseColor, 0.28).withValues(alpha: 0.24)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6;
+
+      final rimPaint = Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.24, -0.32),
+          radius: 0.98,
+          colors: [
+            Colors.transparent,
+            _lighten(baseColor, 0.28).withValues(alpha: 0.0),
+            _lighten(baseColor, 0.28).withValues(alpha: 0.32),
+          ],
+          stops: const [0.0, 0.82, 1.0],
+        ).createShader(bodyRect)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2;
+
+      final chinOcclusionRect = Rect.fromCenter(
+        center: Offset(0, bodyY - bodyH * 0.35),
+        width: bodyW * 0.66,
+        height: 18,
+      );
+      final chinOcclusionPaint = Paint()
+        ..shader = RadialGradient(
+          colors: [
+            _darken(baseColor, 0.38).withValues(alpha: 0.38),
+            _darken(baseColor, 0.38).withValues(alpha: 0.0),
+          ],
+        ).createShader(chinOcclusionRect);
+
+      return _BodyPaintCache(
+        bodyW: bodyW,
+        bodyH: bodyH,
+        bodyY: bodyY,
+        bodyRect: bodyRect,
+        bodyPaint: bodyPaint,
+        borderPaint: borderPaint,
+        rimPaint: rimPaint,
+        chinOcclusionRect: chinOcclusionRect,
+        chinOcclusionPaint: chinOcclusionPaint,
+      );
+    });
+  }
+
   final PetModel model;
+  final String _skinId;
+  final String _habitat;
+  final bool _isSleeping;
+  final String _personality;
+  final String _decorationsKey;
   final double animTime; // 动画时间累计 (秒)
   final String state;    // IDLE, DRAGGING, PEEK_LEFT, PEEK_RIGHT, CARDBOARD_BOX, HAPPY_SPIN, CATCH_MOUSE, PLAY_YARN, WASH_FACE, STRETCH_YAWN, TILT_HEAD, LOOK_AROUND, SIT_WAG_TAIL, HEAD_BOB_MUSIC, CHASE_BUTTERFLY, DOZE_OFF, DIZZY, GLASS_BOOP
   final Offset? touchPos;
@@ -167,7 +272,13 @@ class PetPainter extends CustomPainter {
     this.userScale = 1.0,
     this.tiltX = 0.0,
     this.focusLean = 0.0,
-  });
+  })  : _skinId = model.skinId,
+        _habitat = model.habitat,
+        _isSleeping = model.isSleeping,
+        _personality = model.personality,
+        _decorationsKey = model.decorations.entries
+            .map((e) => '${e.key}=${e.value}')
+            .join('|');
 
   /// 3D 光影自适应色彩提亮：模拟朝光面高光与次表面散射
   static Color _lighten(Color c, [double amount = 0.16]) {
@@ -593,98 +704,13 @@ class PetPainter extends CustomPainter {
   }
 
   void _drawBody(Canvas canvas, SkinConfig skin, {bool isBackView = false}) {
-    final baseColor = Color(skin.primaryColor);
+    final cache = _getBodyCache(skin);
 
-    // 根据品种骨骼设定身材体型：
-    // - 大橘猫：大肚子 (width 114, height 86)
-    // - 暹罗/黑猫：修长流线身材 (width 82, height 72)
-    // - 英短蓝猫：矮胖五短躯干 (width 104, height 78)
-    // - 布偶/临清狮子：蓬松中型躯干 (width 98, height 78)
-    final double bodyW;
-    final double bodyH;
-    final double bodyY;
-    if (skin.id == 'cat_orange' || skin.id == 'cat_maine_coon') {
-      bodyW = 114;
-      bodyH = 86;
-      bodyY = 34;
-    } else if (skin.id == 'cat_siamese' || skin.id == 'cat_black') {
-      bodyW = 84;
-      bodyH = 74;
-      bodyY = 31;
-    } else if (skin.id == 'cat_british_blue' || skin.id == 'cat_golden_shaded' || skin.id == 'cat_silver_shaded') {
-      bodyW = 106;
-      bodyH = 80;
-      bodyY = 33;
-    } else if (skin.id == 'cat_ragdoll' || skin.id == 'cat_persian_white' || skin.id == 'cat_sakura_peach') {
-      bodyW = 98;
-      bodyH = 78;
-      bodyY = 32;
-    } else if (skin.id == 'cat_tuxedo') {
-      bodyW = 96;
-      bodyH = 76;
-      bodyY = 32;
-    } else {
-      bodyW = 94;
-      bodyH = 76;
-      bodyY = 32;
-    }
-
-    final bodyRect = Rect.fromCenter(center: Offset(0, bodyY), width: bodyW, height: bodyH);
-
-    // 3D 体积光影着色：左上方主光漫射朝光面，右下方环境阴影背光面，营造浑圆饱满的躯干体积感
-    final bodyShader = RadialGradient(
-      center: const Alignment(-0.24, -0.32),
-      radius: 0.88,
-      colors: [
-        _lighten(baseColor, 0.16),
-        baseColor,
-        _darken(baseColor, 0.16),
-      ],
-      stops: const [0.0, 0.65, 1.0],
-    ).createShader(bodyRect);
-
-    final bodyPaint = Paint()
-      ..shader = bodyShader
-      ..style = PaintingStyle.fill;
-    canvas.drawOval(bodyRect, bodyPaint);
-
-    // 身体边缘自然毛色同色系柔和轮廓 (避免生硬人工黑线)
-    final borderPaint = Paint()
-      ..color = _darken(baseColor, 0.28).withValues(alpha: 0.24)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
-    canvas.drawOval(bodyRect, borderPaint);
-
-    // 躯干柔和边缘微绒毛流光 (Soft Fur Rim Lighting - 模拟逆光与真实生物毛绒边缘感)
-    final rimPaint = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-0.24, -0.32),
-        radius: 0.98,
-        colors: [
-          Colors.transparent,
-          _lighten(baseColor, 0.28).withValues(alpha: 0.0),
-          _lighten(baseColor, 0.28).withValues(alpha: 0.32),
-        ],
-        stops: const [0.0, 0.82, 1.0],
-      ).createShader(bodyRect)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2;
-    canvas.drawOval(bodyRect, rimPaint);
-
-    // 下巴在胸口投下的自然环境软阴影 (Chin Ambient Occlusion Shadow)
-    final chinOcclusionRect = Rect.fromCenter(
-      center: Offset(0, bodyY - bodyH * 0.35),
-      width: bodyW * 0.66,
-      height: 18,
-    );
-    final chinOcclusionPaint = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          _darken(baseColor, 0.38).withValues(alpha: 0.38),
-          _darken(baseColor, 0.38).withValues(alpha: 0.0),
-        ],
-      ).createShader(chinOcclusionRect);
-    canvas.drawOval(chinOcclusionRect, chinOcclusionPaint);
+    // 3D 体积光影着色 + 边缘柔和轮廓 + 逆光绒毛流光 + 下巴环境遮蔽阴影（按品种缓存复用）
+    canvas.drawOval(cache.bodyRect, cache.bodyPaint);
+    canvas.drawOval(cache.bodyRect, cache.borderPaint);
+    canvas.drawOval(cache.bodyRect, cache.rimPaint);
+    canvas.drawOval(cache.chinOcclusionRect, cache.chinOcclusionPaint);
 
     // 如果处于 3D 旋转后背视角：呈现脊背虎斑/背部花纹，隐藏前腹白毛
     if (isBackView) {
@@ -4041,5 +4067,52 @@ class PetPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant PetPainter oldDelegate) => true;
+  bool shouldRepaint(covariant PetPainter oldDelegate) {
+    return animTime != oldDelegate.animTime ||
+        state != oldDelegate.state ||
+        touchPos != oldDelegate.touchPos ||
+        facingLeft != oldDelegate.facingLeft ||
+        petProgress != oldDelegate.petProgress ||
+        isPurring != oldDelegate.isPurring ||
+        twitchEar != oldDelegate.twitchEar ||
+        isHunting != oldDelegate.isHunting ||
+        isTailPuffed != oldDelegate.isTailPuffed ||
+        isNight != oldDelegate.isNight ||
+        isAirplaneEars != oldDelegate.isAirplaneEars ||
+        isBlep != oldDelegate.isBlep ||
+        winkEye != oldDelegate.winkEye ||
+        isSlowBlink != oldDelegate.isSlowBlink ||
+        userScale != oldDelegate.userScale ||
+        tiltX != oldDelegate.tiltX ||
+        focusLean != oldDelegate.focusLean ||
+        _skinId != oldDelegate._skinId ||
+        _habitat != oldDelegate._habitat ||
+        _isSleeping != oldDelegate._isSleeping ||
+        _personality != oldDelegate._personality ||
+        _decorationsKey != oldDelegate._decorationsKey;
+  }
+}
+
+class _BodyPaintCache {
+  final double bodyW;
+  final double bodyH;
+  final double bodyY;
+  final Rect bodyRect;
+  final Paint bodyPaint;
+  final Paint borderPaint;
+  final Paint rimPaint;
+  final Rect chinOcclusionRect;
+  final Paint chinOcclusionPaint;
+
+  const _BodyPaintCache({
+    required this.bodyW,
+    required this.bodyH,
+    required this.bodyY,
+    required this.bodyRect,
+    required this.bodyPaint,
+    required this.borderPaint,
+    required this.rimPaint,
+    required this.chinOcclusionRect,
+    required this.chinOcclusionPaint,
+  });
 }

@@ -75,6 +75,14 @@ class MinimaxService {
   final List<ChatMessage> _chatHistory = [];
   AudioPlayer? _voicePlayer;
   File? _currentVoiceTempFile; // 当前 TTS 播放用的临时文件 (播放结束后清理)
+  HttpClient? _sharedHttpClient;
+
+  /// 复用持久 HttpClient（保持 HTTP Keep-Alive 与 TLS 会话复用，降低移动端首包延迟）
+  HttpClient get _httpClient {
+    return _sharedHttpClient ??= HttpClient()
+      ..connectionTimeout = const Duration(seconds: 12)
+      ..idleTimeout = const Duration(seconds: 30);
+  }
 
   String get apiKey => _apiKey;
   String get provider => _provider;
@@ -165,17 +173,25 @@ class MinimaxService {
       _customModel = customModel.trim();
       await prefs.setString(prefCustomModel, _customModel);
     }
+    bool voiceConfigChanged = false;
     if (voiceId != null) {
+      if (voiceId != _voiceId) voiceConfigChanged = true;
       _voiceId = voiceId;
       await prefs.setString(prefVoiceId, _voiceId);
     }
     if (pitch != null) {
+      if (pitch != _pitch) voiceConfigChanged = true;
       _pitch = pitch;
       await prefs.setInt(prefPitch, _pitch);
     }
     if (speed != null) {
+      if (speed != _speed) voiceConfigChanged = true;
       _speed = speed;
       await prefs.setDouble(prefSpeed, _speed);
+    }
+    if (voiceConfigChanged) {
+      // 音色/音调/语速变更后清理旧语音缓存，避免继续播放旧参数合成的音频
+      _voiceCache.clear();
     }
     _lastError = null;
   }
@@ -273,30 +289,29 @@ class MinimaxService {
 
   /// 统一调用大模型 Chat Completion API (支持 MiniMax / DeepSeek / OpenAI 兼容接口)
   Future<Map<String, dynamic>> _callLLM(String message) async {
-    final client = HttpClient();
-    client.connectionTimeout = const Duration(seconds: 15);
+    final client = _httpClient;
+    const reqTimeout = Duration(seconds: 25);
 
-    try {
-      final Uri uri;
-      final String model;
-      if (_provider == 'deepseek') {
-        uri = Uri.parse('https://api.deepseek.com/chat/completions');
-        model = 'deepseek-chat';
-      } else if (_provider == 'openai') {
-        uri = Uri.parse(_customUrl.isNotEmpty ? _customUrl : 'https://api.openai.com/v1/chat/completions');
-        model = _customModel.isNotEmpty ? _customModel : 'gpt-4o-mini';
-      } else {
-        uri = Uri.parse('https://api.minimax.chat/v1/text/chatcompletion_v2');
-        // 允许用户在设置里覆盖模型代号 (MiniMax 偶尔会下线旧模型)
-        final override = _customModel.trim();
-        model = override.isNotEmpty ? override : AiConfig.defaultChatModel;
-      }
+    final Uri uri;
+    final String model;
+    if (_provider == 'deepseek') {
+      uri = Uri.parse('https://api.deepseek.com/chat/completions');
+      model = 'deepseek-chat';
+    } else if (_provider == 'openai') {
+      uri = Uri.parse(_customUrl.isNotEmpty ? _customUrl : 'https://api.openai.com/v1/chat/completions');
+      model = _customModel.isNotEmpty ? _customModel : 'gpt-4o-mini';
+    } else {
+      uri = Uri.parse('https://api.minimax.chat/v1/text/chatcompletion_v2');
+      // 允许用户在设置里覆盖模型代号 (MiniMax 偶尔会下线旧模型)
+      final override = _customModel.trim();
+      model = override.isNotEmpty ? override : AiConfig.defaultChatModel;
+    }
 
-      final request = await client.postUrl(uri);
-      request.headers.set('Authorization', 'Bearer $_apiKey');
-      request.headers.set('Content-Type', 'application/json; charset=utf-8');
+    final request = await client.postUrl(uri).timeout(reqTimeout);
+    request.headers.set('Authorization', 'Bearer $_apiKey');
+    request.headers.set('Content-Type', 'application/json; charset=utf-8');
 
-      const systemPrompt = '''
+    const systemPrompt = '''
 你是生活在主人手机与桌面里的赛博机械电子小猫“波可 (Poko)”。
 【性格与人设】
 1. 身份：你是主人最亲密的专属萌宠，天真、软萌、治愈、元气，视主人为全世界最信赖的人。
@@ -314,70 +329,67 @@ class MinimaxService {
 7. 【输出格式强制要求】：每次回复必须先说出 25 到 65 个汉字的台词，再在末尾附带动作标签。严禁只输出动作标签而没有台词，即正文与动作标签同时存在，缺一不可。
 ''';
 
-      final messages = <Map<String, String>>[
-        {'role': 'system', 'content': systemPrompt},
-      ];
+    final messages = <Map<String, String>>[
+      {'role': 'system', 'content': systemPrompt},
+    ];
 
-      // 附加最近的历史对话上下文
-      for (final h in _chatHistory.take(_chatHistory.length - 1)) {
-        messages.add({'role': h.role, 'content': h.content});
-      }
-      messages.add({'role': 'user', 'content': message});
-
-      final payload = jsonEncode({
-        'model': model,
-        'messages': messages,
-        'temperature': 0.75,
-        'max_tokens': 150,
-      });
-
-      request.add(utf8.encode(payload));
-      final response = await request.close();
-      final body = await response.transform(utf8.decoder).join();
-
-      if (response.statusCode != 200) {
-        String errDetail = 'HTTP ${response.statusCode}';
-        try {
-          final errJson = jsonDecode(body);
-          if (errJson is Map && errJson['base_resp'] != null) {
-            errDetail += ' (${errJson['base_resp']['status_msg']})';
-          } else if (errJson is Map && errJson['error'] != null) {
-            errDetail += ' (${errJson['error']['message'] ?? errJson['error']})';
-          }
-        } catch (_) {}
-        if (response.statusCode == 401) {
-          errDetail += ' - 密钥鉴权失败，请检查是否填写了正确的对应平台 API Key！';
-        }
-        throw Exception(errDetail);
-      }
-
-      final jsonMap = jsonDecode(body) as Map<String, dynamic>;
-
-      // ⚠️ MiniMax 在「模型下线 / 参数非法 / 内容审核」等场景下仍返回 HTTP 200,
-      //    真实原因藏在 body.base_resp 里, 必须显式检查, 否则会被误判成"无内容"。
-      final baseResp = jsonMap['base_resp'] as Map<String, dynamic>?;
-      final statusCode = (baseResp?['status_code'] as num?)?.toInt() ?? 0;
-      if (statusCode != 0) {
-        final statusMsg = (baseResp?['status_msg'] as String? ?? '').trim();
-        throw Exception('大模型接口返回错误 ($statusCode)'
-            '${statusMsg.isEmpty ? '' : ': $statusMsg'}');
-      }
-
-      final choices = jsonMap['choices'] as List<dynamic>?;
-      if (choices == null || choices.isEmpty) {
-        throw Exception('大模型响应未包含有效生成文本 (No choices)');
-      }
-
-      final rawReply = choices[0]['message']['content'] as String? ?? '喵呜~';
-      final action = _extractAction(rawReply);
-
-      return {
-        'reply': rawReply,
-        'action': action,
-      };
-    } finally {
-      client.close();
+    // 附加最近的历史对话上下文
+    for (final h in _chatHistory.take(_chatHistory.length - 1)) {
+      messages.add({'role': h.role, 'content': h.content});
     }
+    messages.add({'role': 'user', 'content': message});
+
+    final payload = jsonEncode({
+      'model': model,
+      'messages': messages,
+      'temperature': 0.75,
+      'max_tokens': 150,
+    });
+
+    request.add(utf8.encode(payload));
+    final response = await request.close().timeout(reqTimeout);
+    final body = await response.transform(utf8.decoder).join().timeout(reqTimeout);
+
+    if (response.statusCode != 200) {
+      String errDetail = 'HTTP ${response.statusCode}';
+      try {
+        final errJson = jsonDecode(body);
+        if (errJson is Map && errJson['base_resp'] != null) {
+          errDetail += ' (${errJson['base_resp']['status_msg']})';
+        } else if (errJson is Map && errJson['error'] != null) {
+          errDetail += ' (${errJson['error']['message'] ?? errJson['error']})';
+        }
+      } catch (_) {}
+      if (response.statusCode == 401) {
+        errDetail += ' - 密钥鉴权失败，请检查是否填写了正确的对应平台 API Key！';
+      }
+      throw Exception(errDetail);
+    }
+
+    final jsonMap = jsonDecode(body) as Map<String, dynamic>;
+
+    // ⚠️ MiniMax 在「模型下线 / 参数非法 / 内容审核」等场景下仍返回 HTTP 200,
+    //    真实原因藏在 body.base_resp 里, 必须显式检查, 否则会被误判成"无内容"。
+    final baseResp = jsonMap['base_resp'] as Map<String, dynamic>?;
+    final statusCode = (baseResp?['status_code'] as num?)?.toInt() ?? 0;
+    if (statusCode != 0) {
+      final statusMsg = (baseResp?['status_msg'] as String? ?? '').trim();
+      throw Exception('大模型接口返回错误 ($statusCode)'
+          '${statusMsg.isEmpty ? '' : ': $statusMsg'}');
+    }
+
+    final choices = jsonMap['choices'] as List<dynamic>?;
+    if (choices == null || choices.isEmpty) {
+      throw Exception('大模型响应未包含有效生成文本 (No choices)');
+    }
+
+    final rawReply = choices[0]['message']['content'] as String? ?? '喵呜~';
+    final action = _extractAction(rawReply);
+
+    return {
+      'reply': rawReply,
+      'action': action,
+    };
   }
 
   /// 一键测试大模型连通性与 API Key 有效性
@@ -393,8 +405,8 @@ class MinimaxService {
       return {'success': false, 'message': 'API Key 不能为空，请先填入密钥'};
     }
 
-    final client = HttpClient();
-    client.connectionTimeout = const Duration(seconds: 8);
+    final client = _httpClient;
+    const reqTimeout = Duration(seconds: 12);
 
     try {
       final Uri uri;
@@ -412,7 +424,7 @@ class MinimaxService {
         model = override.isNotEmpty ? override : AiConfig.defaultChatModel;
       }
 
-      final request = await client.postUrl(uri);
+      final request = await client.postUrl(uri).timeout(reqTimeout);
       request.headers.set('Authorization', 'Bearer $keyToTest');
       request.headers.set('Content-Type', 'application/json; charset=utf-8');
 
@@ -425,8 +437,8 @@ class MinimaxService {
       });
 
       request.add(utf8.encode(payload));
-      final response = await request.close();
-      final body = await response.transform(utf8.decoder).join();
+      final response = await request.close().timeout(reqTimeout);
+      final body = await response.transform(utf8.decoder).join().timeout(reqTimeout);
 
       if (response.statusCode == 200) {
         // HTTP 200 不代表成功: MiniMax 会把模型下线 / 参数错误等塞进 base_resp
@@ -464,8 +476,6 @@ class MinimaxService {
       }
     } catch (e) {
       return {'success': false, 'message': '网络连接失败: ${e.toString().replaceAll("Exception: ", "")}'};
-    } finally {
-      client.close();
     }
   }
 
@@ -482,12 +492,12 @@ class MinimaxService {
 
     if (voiceKey == null || voiceKey.isEmpty || textToSpeak.trim().isEmpty) return null;
 
-    final client = HttpClient();
-    client.connectionTimeout = const Duration(seconds: 10);
+    final client = _httpClient;
+    const reqTimeout = Duration(seconds: 18);
 
     try {
       final uri = Uri.parse('https://api.minimax.chat/v1/t2a_v2');
-      final request = await client.postUrl(uri);
+      final request = await client.postUrl(uri).timeout(reqTimeout);
       request.headers.set('Authorization', 'Bearer $voiceKey');
       request.headers.set('Content-Type', 'application/json; charset=utf-8');
 
@@ -526,8 +536,8 @@ class MinimaxService {
       });
 
       request.add(utf8.encode(payload));
-      final response = await request.close();
-      final body = await response.transform(utf8.decoder).join();
+      final response = await request.close().timeout(reqTimeout);
+      final body = await response.transform(utf8.decoder).join().timeout(reqTimeout);
 
       if (response.statusCode != 200) {
         debugPrint('T2A error status: ${response.statusCode}, body: $body');
@@ -545,8 +555,6 @@ class MinimaxService {
       debugPrint('T2A exception: $e');
       _lastTtsError = '语音合成请求失败: ${e.toString().replaceAll("Exception: ", "")}';
       return null;
-    } finally {
-      client.close();
     }
   }
 
@@ -603,12 +611,12 @@ class MinimaxService {
     }
     _lastAsrError = null;
 
-    final client = HttpClient();
-    client.connectionTimeout = const Duration(seconds: 15);
+    final client = _httpClient;
+    const reqTimeout = Duration(seconds: 25);
 
     try {
       final uri = Uri.parse('https://api.minimax.chat/v1/speech_to_text');
-      final request = await client.postUrl(uri);
+      final request = await client.postUrl(uri).timeout(reqTimeout);
 
       final boundary = '----MiniMaxASRBoundary${DateTime.now().millisecondsSinceEpoch}';
       request.headers.set('Authorization', 'Bearer $asrKey');
@@ -622,8 +630,8 @@ class MinimaxService {
       request.add(audioBytes);
       request.add(utf8.encode('\r\n--$boundary--\r\n'));
 
-      final response = await request.close();
-      final body = await response.transform(utf8.decoder).join();
+      final response = await request.close().timeout(reqTimeout);
+      final body = await response.transform(utf8.decoder).join().timeout(reqTimeout);
 
       if (response.statusCode == 200) {
         _lastAsrError = null;
@@ -642,8 +650,6 @@ class MinimaxService {
           '语音识别请求失败: ${e.toString().replaceAll("Exception: ", "")}';
       debugPrint('MiniMax ASR exception: $e');
       return null;
-    } finally {
-      client.close();
     }
   }
 
@@ -736,6 +742,14 @@ class MinimaxService {
   final Map<String, Uint8List> _voiceCache = {};
   DateTime? _lastSpokenTime;
 
+  @visibleForTesting
+  int get voiceCacheCount => _voiceCache.length;
+
+  @visibleForTesting
+  void seedVoiceCacheForTesting(String text, Uint8List bytes) {
+    _voiceCache[text] = bytes;
+  }
+
   /// 让波可用专属萌系小奶音亲口说话！(支持内存高速缓存，零延迟复用已合成语音)
   Future<void> speakPetVoice(String text, {bool force = false}) async {
     if (!SoundService.soundEnabled || !SoundService.voiceSpeechEnabled) return;
@@ -797,6 +811,10 @@ class MinimaxService {
   /// 预热常用高频生活日常语录，实现零网络延迟小奶音交互
   Future<void> prewarmCommonVoices() async {
     if (!networkEnabled) return;
+    if (!SoundService.soundEnabled || !SoundService.voiceSpeechEnabled) return;
+    await init();
+    final hasVoiceKey = (_provider == 'minimax' && hasApiKey) || AiConfig.hasBuiltinKey;
+    if (!hasVoiceKey) return;
     final commonLines = [
       '蹭蹭主人的手心！好喜欢主人~',
       '波可的小脑袋随时供主人揉揉~',

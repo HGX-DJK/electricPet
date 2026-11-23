@@ -322,6 +322,7 @@ class PokoPetView(context: Context) : View(context) {
     private var idleAnimator: ValueAnimator? = null
     private var currentActionAnimator: ValueAnimator? = null
     private var squishAnimator: ValueAnimator? = null
+    private var landAnimator: ValueAnimator? = null
     private var isAnimationEnabled: Boolean = true
 
     // 粒子系统 (爱心 + 梦幻 Zzz + 金星芒)
@@ -1113,6 +1114,9 @@ class PokoPetView(context: Context) : View(context) {
      */
     private fun playSquish(happyFace: Boolean = true) {
         squishAnimator?.cancel()
+        squishAnimator = null
+
+        var cancelled = false
 
         // 阶段一：受力瞬间横向挤压膨胀、纵向压扁
         val squishDown = ValueAnimator.ofFloat(1f, 1.25f).apply {
@@ -1140,15 +1144,31 @@ class PokoPetView(context: Context) : View(context) {
         }
 
         squishDown.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationCancel(animation: Animator) {
+                cancelled = true
+            }
+
             override fun onAnimationEnd(animation: Animator) {
+                if (cancelled) return
+                squishAnimator = squishBounce
                 squishBounce.start()
             }
         })
         squishBounce.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationCancel(animation: Animator) {
+                cancelled = true
+            }
+
             override fun onAnimationEnd(animation: Animator) {
-                resetToIdleState()
+                if (squishAnimator === squishBounce) {
+                    squishAnimator = null
+                }
+                if (!cancelled) {
+                    resetToIdleState()
+                }
             }
         })
+        squishAnimator = squishDown
         squishDown.start()
     }
 
@@ -1354,6 +1374,8 @@ class PokoPetView(context: Context) : View(context) {
     }
 
     fun triggerLandingBounce() {
+        landAnimator?.cancel()
+        var cancelled = false
         val landAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 360
             interpolator = OvershootInterpolator(2.4f)
@@ -1368,11 +1390,21 @@ class PokoPetView(context: Context) : View(context) {
                 invalidate()
             }
             addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+
                 override fun onAnimationEnd(animation: Animator) {
-                    resetToIdleState()
+                    if (landAnimator === animation) {
+                        landAnimator = null
+                    }
+                    if (!cancelled) {
+                        resetToIdleState()
+                    }
                 }
             })
         }
+        landAnimator = landAnim
         landAnim.start()
         spawnHearts()
     }
@@ -1391,6 +1423,9 @@ class PokoPetView(context: Context) : View(context) {
             idleAnimator?.cancel()
             currentActionAnimator?.cancel()
             squishAnimator?.cancel()
+            squishAnimator = null
+            landAnimator?.cancel()
+            landAnimator = null
             removeCallbacks(blinkRunnable)
             removeCallbacks(autonomousActionRunnable)
             particles.clear()
@@ -2172,6 +2207,9 @@ class PokoPetView(context: Context) : View(context) {
         idleAnimator?.cancel()
         currentActionAnimator?.cancel()
         squishAnimator?.cancel()
+        squishAnimator = null
+        landAnimator?.cancel()
+        landAnimator = null
         removeCallbacks(blinkRunnable)
         removeCallbacks(autonomousActionRunnable)
     }

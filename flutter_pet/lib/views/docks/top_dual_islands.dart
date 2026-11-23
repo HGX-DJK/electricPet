@@ -546,39 +546,42 @@ class TopDualIslands extends StatelessWidget {
         const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
   }) {
     final t = context.poko(isNight);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(PokoRadius.lg),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-        child: Container(
-          constraints: minHeight != null
-              ? BoxConstraints(minHeight: minHeight)
-              : null,
-          padding: padding,
-          decoration: BoxDecoration(
-            color: t.surface.withValues(alpha: isNight ? 0.85 : 0.90),
-            borderRadius: BorderRadius.circular(PokoRadius.lg),
-            border: Border.all(
-              color: isNight
-                  ? const Color(0xFF4C4282).withValues(alpha: 0.55)
-                  : Colors.white.withValues(alpha: 0.95),
-              width: 1.2,
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(PokoRadius.lg),
+        child: BackdropFilter(
+          // 适度下调模糊半径（14 -> 10），在保持毛玻璃质感的同时显著减轻移动端每帧 GPU 模糊开销
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Container(
+            constraints: minHeight != null
+                ? BoxConstraints(minHeight: minHeight)
+                : null,
+            padding: padding,
+            decoration: BoxDecoration(
+              color: t.surface.withValues(alpha: isNight ? 0.85 : 0.90),
+              borderRadius: BorderRadius.circular(PokoRadius.lg),
+              border: Border.all(
+                color: isNight
+                    ? const Color(0xFF4C4282).withValues(alpha: 0.55)
+                    : Colors.white.withValues(alpha: 0.95),
+                width: 1.2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: t.shadow.withValues(alpha: isNight ? 0.32 : 0.08),
+                  blurRadius: 14,
+                  offset: const Offset(0, 3),
+                ),
+                BoxShadow(
+                  color: (isNight ? Colors.black : t.accent)
+                      .withValues(alpha: isNight ? 0.18 : 0.03),
+                  blurRadius: 4,
+                  offset: const Offset(0, 1),
+                ),
+              ],
             ),
-            boxShadow: [
-              BoxShadow(
-                color: t.shadow.withValues(alpha: isNight ? 0.32 : 0.08),
-                blurRadius: 14,
-                offset: const Offset(0, 3),
-              ),
-              BoxShadow(
-                color: (isNight ? Colors.black : t.accent)
-                    .withValues(alpha: isNight ? 0.18 : 0.03),
-                blurRadius: 4,
-                offset: const Offset(0, 1),
-              ),
-            ],
+            child: child,
           ),
-          child: child,
         ),
       ),
     );

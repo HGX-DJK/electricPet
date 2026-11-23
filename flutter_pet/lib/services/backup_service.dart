@@ -97,7 +97,11 @@ class BackupService {
       // 1. Android 原生通道优先写入 (不受 Scoped Storage 限制)
       if (!kIsWeb && Platform.isAndroid && customBackupDir == null) {
         try {
-          await _channel.invokeMethod<bool>('writePublicBackup', {'content': jsonContent});
+          final ok = await _channel.invokeMethod<bool>(
+            'writePublicBackup',
+            {'content': jsonContent},
+          );
+          if (ok == true) return;
         } catch (_) {}
       }
 
@@ -148,6 +152,20 @@ class BackupService {
           .replaceAll(':', '-')
           .replaceAll('.', '-');
       final fileName = 'poko_safety_backup_$stamp.json';
+
+      // 1. Android 原生通道优先写入公共目录（覆盖 Android 11+ Scoped Storage 场景）
+      if (!kIsWeb && Platform.isAndroid && customBackupDir == null) {
+        try {
+          final ok = await _channel.invokeMethod<bool>(
+            'writePublicBackup',
+            {'content': jsonContent, 'fileName': fileName},
+          );
+          if (ok == true) {
+            debugPrint('[BackupService] 覆盖前安全备份已通过原生通道写入: $fileName');
+            return true;
+          }
+        } catch (_) {}
+      }
 
       for (final dirPath in candidateBackupDirs) {
         try {
