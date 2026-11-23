@@ -802,7 +802,8 @@ class _WardrobeDialogState extends State<WardrobeDialog> with SingleTickerProvid
       itemBuilder: (context, index) {
         final item = _habitatDecos[index];
         final id = item['id']!;
-        final isSelected = (currentHabitat == id);
+        final isSelected = (currentHabitat == id) ||
+            (id == 'default' && currentHabitat == 'none');
 
         return BouncyTouchFeedback(
           scaleDown: 0.97,

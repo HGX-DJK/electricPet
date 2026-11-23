@@ -38,6 +38,88 @@ class PetPainter extends CustomPainter {
     stops: [0.0, 0.55, 1.0],
   ).createShader(const Rect.fromLTRB(-70, 16, 70, 88));
 
+  // ---------------------------------------------------------------------
+  // 静态画笔与 TextPainter 缓存（避免每帧重复构造 Paint 与重复 layout）
+  // ---------------------------------------------------------------------
+  static final Paint _kButterflyWingPaint = Paint()..color = const Color(0xFF38BDF8);
+  static final Paint _kButterflyBodyPaint = Paint()..color = const Color(0xFF0369A1);
+  static final Paint _kCardboardBackPaint = Paint()..color = const Color(0xFFB48356);
+  static final Paint _kCardboardFrontPaint = Paint()..color = const Color(0xFFC89868);
+  static final Paint _kCardboardTapePaint = Paint()..color = const Color(0x60FDE047);
+  static final Paint _kWhitePawPaint = Paint()..color = Colors.white;
+
+  static final List<TextPainter> _kMusicSinglePainters = List<TextPainter>.generate(12, (i) {
+    final alpha = ((i + 1) / 12.0).clamp(0.08, 1.0);
+    return TextPainter(
+      text: TextSpan(
+        text: '🎵',
+        style: TextStyle(fontSize: 16, color: Colors.indigo.withValues(alpha: alpha)),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+  });
+
+  static final List<TextPainter> _kMusicDoublePainters = List<TextPainter>.generate(12, (i) {
+    final alpha = ((i + 1) / 12.0).clamp(0.08, 1.0);
+    return TextPainter(
+      text: TextSpan(
+        text: '🎶',
+        style: TextStyle(fontSize: 16, color: Colors.indigo.withValues(alpha: alpha)),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+  });
+
+  static final TextPainter _kStar15Painter = TextPainter(
+    text: const TextSpan(text: '⭐', style: TextStyle(fontSize: 15)),
+    textDirection: TextDirection.ltr,
+  )..layout();
+
+  static final TextPainter _kSparkle17Painter = TextPainter(
+    text: const TextSpan(text: '✨', style: TextStyle(fontSize: 17)),
+    textDirection: TextDirection.ltr,
+  )..layout();
+
+  static final TextPainter _kSparkle12Painter = TextPainter(
+    text: const TextSpan(text: '✨', style: TextStyle(fontSize: 12)),
+    textDirection: TextDirection.ltr,
+  )..layout();
+
+  static final TextPainter _kStar17Painter = TextPainter(
+    text: const TextSpan(text: '⭐', style: TextStyle(fontSize: 17)),
+    textDirection: TextDirection.ltr,
+  )..layout();
+
+  static final TextPainter _kStar12Painter = TextPainter(
+    text: const TextSpan(text: '⭐', style: TextStyle(fontSize: 12)),
+    textDirection: TextDirection.ltr,
+  )..layout();
+
+  static final TextPainter _kBoxLabelPainter = TextPainter(
+    text: const TextSpan(
+      text: '📦 POKO BOX',
+      style: TextStyle(color: Color(0xFF78350F), fontSize: 11, fontWeight: FontWeight.bold),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+
+  /// 睡眠 Zzz 透明度分级缓存（避免 saveLayer 离屏分配与每帧 layout）
+  static final List<TextPainter> _kZzzPainters = List<TextPainter>.generate(20, (i) {
+    final alpha = ((i + 1) / 20.0).clamp(0.05, 1.0);
+    return TextPainter(
+      text: TextSpan(
+        text: 'Zzz...',
+        style: TextStyle(
+          color: const Color(0xFF6366F1).withValues(alpha: alpha),
+          fontSize: 16,
+          fontWeight: FontWeight.bold,
+          fontFamily: 'sans-serif',
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+  });
+
   final PetModel model;
   final double animTime; // 动画时间累计 (秒)
   final String state;    // IDLE, DRAGGING, PEEK_LEFT, PEEK_RIGHT, CARDBOARD_BOX, HAPPY_SPIN, CATCH_MOUSE, PLAY_YARN, WASH_FACE, STRETCH_YAWN, TILT_HEAD, LOOK_AROUND, SIT_WAG_TAIL, HEAD_BOB_MUSIC, CHASE_BUTTERFLY, DOZE_OFF, DIZZY, GLASS_BOOP
@@ -3617,7 +3699,7 @@ class PetPainter extends CustomPainter {
   /// 绘制家园小窝场景特效 (Habitat Effects)
   void _drawHabitatEffects(Canvas canvas, Size size, Offset center) {
     final habitat = model.habitat;
-    if (habitat == 'default') return;
+    if (habitat == 'default' || habitat == 'none') return;
 
     if (habitat == 'neon_matrix') {
       // 💻 暗夜霓虹极客房：赛博矩阵代码雨与全息地面
@@ -3856,15 +3938,11 @@ class PetPainter extends CustomPainter {
       canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(hCenter.dx + 48, hCenter.dy - 10), width: 14, height: 28), const Radius.circular(6)), cupPaint);
       canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(hCenter.dx + 44, hCenter.dy - 10), width: 8, height: 24), const Radius.circular(4)), padPaint);
 
-      // 飞舞的音符
+      // 飞舞的音符（使用透明度分级复用，避免每帧新建 TextPainter）
       final t = (animTime * 2.0) % 2.0;
-      final notePainter = TextPainter(
-        text: TextSpan(
-          text: t > 1.0 ? '🎶' : '🎵',
-          style: TextStyle(fontSize: 16, color: Colors.indigo.withValues(alpha: (1.0 - t / 2.0).clamp(0.0, 1.0))),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final noteAlpha = (1.0 - t / 2.0).clamp(0.0, 1.0);
+      final noteIdx = (noteAlpha * (_kMusicSinglePainters.length - 1)).round().clamp(0, _kMusicSinglePainters.length - 1);
+      final notePainter = t > 1.0 ? _kMusicDoublePainters[noteIdx] : _kMusicSinglePainters[noteIdx];
       notePainter.paint(canvas, Offset(28 + t * 12, -50 - t * 20));
     }
 
@@ -3878,12 +3956,9 @@ class PetPainter extends CustomPainter {
       canvas.translate(bfX, bfY);
 
       // 蝴蝶翅膀
-      final wingPaint = Paint()..color = const Color(0xFF38BDF8);
-      canvas.drawOval(Rect.fromCenter(center: Offset(-6 * flap, -4), width: 12 * flap, height: 16), wingPaint);
-      canvas.drawOval(Rect.fromCenter(center: Offset(6 * flap, -4), width: 12 * flap, height: 16), wingPaint);
-
-      final bodyPaint = Paint()..color = const Color(0xFF0369A1);
-      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 3, height: 12), bodyPaint);
+      canvas.drawOval(Rect.fromCenter(center: Offset(-6 * flap, -4), width: 12 * flap, height: 16), _kButterflyWingPaint);
+      canvas.drawOval(Rect.fromCenter(center: Offset(6 * flap, -4), width: 12 * flap, height: 16), _kButterflyWingPaint);
+      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 3, height: 12), _kButterflyBodyPaint);
 
       canvas.restore();
     }
@@ -3894,12 +3969,7 @@ class PetPainter extends CustomPainter {
         final angle = animTime * 6.0 + i * (2 * math.pi / 3);
         final sx = math.cos(angle) * 45.0;
         final sy = -40.0 + math.sin(angle) * 14.0;
-
-        final starPainter = TextPainter(
-          text: const TextSpan(text: '⭐', style: TextStyle(fontSize: 15)),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        starPainter.paint(canvas, Offset(sx - 7, sy - 7));
+        _kStar15Painter.paint(canvas, Offset(sx - 7, sy - 7));
       }
     }
 
@@ -3911,14 +3981,9 @@ class PetPainter extends CustomPainter {
         final sy = -14.0 + math.sin(angle) * 22.0;
         final depth = math.sin(angle);
         final starSize = depth > 0 ? 17.0 : 12.0;
-
-        final spPainter = TextPainter(
-          text: TextSpan(
-            text: i % 2 == 0 ? '✨' : '⭐',
-            style: TextStyle(fontSize: starSize),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
+        final spPainter = (i % 2 == 0)
+            ? (depth > 0 ? _kSparkle17Painter : _kSparkle12Painter)
+            : (depth > 0 ? _kStar17Painter : _kStar12Painter);
         spPainter.paint(canvas, Offset(sx - starSize / 2, sy - starSize / 2));
       }
     }
@@ -3926,24 +3991,9 @@ class PetPainter extends CustomPainter {
 
   void _drawSleepZzz(Canvas canvas) {
     final t = (animTime * 1.5) % 3.0;
-    final textPainter = TextPainter(
-      text: const TextSpan(
-        text: 'Zzz...',
-        style: TextStyle(
-          color: Color(0xFF6366F1),
-          fontSize: 16,
-          fontWeight: FontWeight.bold,
-          fontFamily: 'sans-serif',
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-
     final alpha = (1.0 - (t / 3.0)).clamp(0.0, 1.0);
-    final zPaint = Paint()..color = Color.fromRGBO(99, 102, 241, alpha);
-    canvas.saveLayer(null, zPaint);
-    textPainter.paint(canvas, Offset(25 + t * 6, -55 - t * 14));
-    canvas.restore();
+    final idx = (alpha * (_kZzzPainters.length - 1)).round().clamp(0, _kZzzPainters.length - 1);
+    _kZzzPainters[idx].paint(canvas, Offset(25 + t * 6, -55 - t * 14));
   }
 
   /// 纸箱藏猫猫模式渲染
@@ -3951,8 +4001,7 @@ class PetPainter extends CustomPainter {
     canvas.translate(center.dx, center.dy);
 
     // 1. 快递箱后盖
-    final boxBackPaint = Paint()..color = const Color(0xFFB48356);
-    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-55, -20, 110, 80), const Radius.circular(8)), boxBackPaint);
+    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-55, -20, 110, 80), const Radius.circular(8)), _kCardboardBackPaint);
 
     // 2. 探出的小脑袋与两只大眼睛
     canvas.save();
@@ -3961,27 +4010,17 @@ class PetPainter extends CustomPainter {
     canvas.restore();
 
     // 3. 快递箱前挡板 (瓦楞纸色泽)
-    final boxFrontPaint = Paint()..color = const Color(0xFFC89868);
-    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-60, 5, 120, 65), const Radius.circular(6)), boxFrontPaint);
+    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-60, 5, 120, 65), const Radius.circular(6)), _kCardboardFrontPaint);
 
     // 胶带封装
-    final tapePaint = Paint()..color = const Color(0x60FDE047);
-    canvas.drawRect(const Rect.fromLTWH(-16, 5, 32, 65), tapePaint);
+    canvas.drawRect(const Rect.fromLTWH(-16, 5, 32, 65), _kCardboardTapePaint);
 
     // 箱子印花 "📦 POKO"
-    final textPainter = TextPainter(
-      text: const TextSpan(
-        text: '📦 POKO BOX',
-        style: TextStyle(color: Color(0xFF78350F), fontSize: 11, fontWeight: FontWeight.bold),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    textPainter.paint(canvas, const Offset(-34, 38));
+    _kBoxLabelPainter.paint(canvas, const Offset(-34, 38));
 
     // 搭在箱子边沿的两只白色小猫爪
-    final pawPaint = Paint()..color = Colors.white;
-    canvas.drawOval(Rect.fromCenter(center: const Offset(-26, 8), width: 18, height: 13), pawPaint);
-    canvas.drawOval(Rect.fromCenter(center: const Offset(26, 8), width: 18, height: 13), pawPaint);
+    canvas.drawOval(Rect.fromCenter(center: const Offset(-26, 8), width: 18, height: 13), _kWhitePawPaint);
+    canvas.drawOval(Rect.fromCenter(center: const Offset(26, 8), width: 18, height: 13), _kWhitePawPaint);
   }
 
   /// 贴边探头偷看模式渲染
@@ -3998,8 +4037,7 @@ class PetPainter extends CustomPainter {
     _drawHead(canvas, skin);
 
     // 单爪扣住边缘
-    final pawPaint = Paint()..color = Colors.white;
-    canvas.drawOval(Rect.fromCenter(center: const Offset(36, 12), width: 20, height: 14), pawPaint);
+    canvas.drawOval(Rect.fromCenter(center: const Offset(36, 12), width: 20, height: 14), _kWhitePawPaint);
   }
 
   @override

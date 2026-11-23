@@ -31,6 +31,13 @@ android {
 
     buildTypes {
         release {
+            // 启用 R8 代码混淆/压缩与无用资源裁剪以显著减小 APK 体积
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")

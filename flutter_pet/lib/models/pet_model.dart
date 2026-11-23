@@ -389,7 +389,7 @@ class PetModel extends ChangeNotifier {
     final entry = MemoryEntry(
       id: 'snap_${now.millisecondsSinceEpoch}',
       title: '${now.month} 月 ${now.day} 日 · ${skin.name}',
-      note: '今天的我，是$skin.name。$state',
+      note: '今天的我，是${skin.name}。$state',
       emoji: skin.icon,
       badge: '今日纪念',
       timestamp: now.millisecondsSinceEpoch,
@@ -922,7 +922,10 @@ class PetModel extends ChangeNotifier {
     applyOfflineDecay();
     hunger = (hunger + hungerDelta).clamp(0.0, 100.0);
     mood = (mood + 10.0).clamp(0.0, 100.0);
-    intimacy = (intimacy + 5).clamp(0, 100);
+    // 早期版本亲密度上限为 100；若已通过羁绊养成突破 100，不能被桌面投喂倒扣回 100
+    if (intimacy < 100) {
+      intimacy = (intimacy + 5).clamp(0, 100);
+    }
     notifyListeners();
     await saveToDisk();
   }
@@ -1165,11 +1168,11 @@ class PetModel extends ChangeNotifier {
     energy = (data['energy'] as num?)?.toDouble() ?? energy;
     cleanliness = (data['cleanliness'] as num?)?.toDouble() ?? cleanliness;
     stateSavedAt = (data['stateSavedAt'] as num?)?.toInt() ?? stateSavedAt;
-    level = data['level'] ?? level;
+    level = (data['level'] as num?)?.toInt() ?? level;
     exp = (data['exp'] as num?)?.toDouble() ?? exp;
-    intimacy = data['intimacy'] ?? intimacy;
+    intimacy = (data['intimacy'] as num?)?.toInt() ?? intimacy;
     weight = (data['weight'] as num?)?.toDouble() ?? weight;
-    totalFedCount = data['totalFedCount'] ?? totalFedCount;
+    totalFedCount = (data['totalFedCount'] as num?)?.toInt() ?? totalFedCount;
     lastDailyClaimDay = (data['lastDailyClaimDay'] as num?)?.toInt() ?? lastDailyClaimDay;
     final rawBirth = (data['birthTime'] ?? data['birth_time']) as num?;
     if (rawBirth != null && rawBirth.toInt() > 0) {
@@ -1189,7 +1192,7 @@ class PetModel extends ChangeNotifier {
       personalityStats = Map<String, int>.from(data['personalityStats']);
     }
     habitat = data['habitat'] ?? habitat;
-    coins = data['coins'] ?? coins;
+    coins = (data['coins'] as num?)?.toInt() ?? coins;
     if (data['unlockedItems'] != null) {
       unlockedItems = List<String>.from(data['unlockedItems']);
     }
@@ -1273,10 +1276,11 @@ class PetModel extends ChangeNotifier {
   Future<void> flushSave() async => saveToDisk();
 
   Future<void> loadFromDisk() async {
+    String? raw;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
-      final raw = prefs.getString('poko_pet_data');
+      raw = prefs.getString('poko_pet_data');
       if (raw != null) {
         final data = jsonDecode(raw) as Map<String, dynamic>;
         applyDataMap(data);
@@ -1296,8 +1300,18 @@ class PetModel extends ChangeNotifier {
           timestamp: birthTime > 0 ? birthTime : DateTime.now().millisecondsSinceEpoch,
         );
       }
-    } catch (_) {
-      isFreshInstall = true;
+    } catch (e) {
+      debugPrint('[PetModel] 读取存档异常: $e');
+      if (raw != null && raw.trim().isNotEmpty) {
+        // 存档损坏时保留坏档副本，避免被后续写盘静默覆盖丢失
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('poko_pet_data_corrupted_bak', raw);
+        } catch (_) {}
+        isFreshInstall = false;
+      } else {
+        isFreshInstall = true;
+      }
     }
   }
 }

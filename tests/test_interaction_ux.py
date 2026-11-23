@@ -17,6 +17,7 @@
 
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -157,11 +158,12 @@ class TestTrayVisibility(unittest.TestCase):
 
     def setUp(self):
         _ensure_app()
-        from pet.model import PetModel
         from pet.window import PetWindow
         from pet.tray import PetTrayIcon
 
-        self.model = PetModel()
+        self.tmpdir = tempfile.mkdtemp(prefix="poko_tray_")
+        self.addCleanup(shutil.rmtree, self.tmpdir, True)
+        self.model = _make_model(self.tmpdir)
         self.window = PetWindow(self.model)
         self.tray = PetTrayIcon(self.model, self.window, QApplication.instance())
         self.addCleanup(self.window.deleteLater)
@@ -229,10 +231,11 @@ class TestWindowInteraction(unittest.TestCase):
 
     def setUp(self):
         _ensure_app()
-        from pet.model import PetModel
         from pet.window import PetWindow
 
-        self.model = PetModel()
+        self.tmpdir = tempfile.mkdtemp(prefix="poko_win_ux_")
+        self.addCleanup(shutil.rmtree, self.tmpdir, True)
+        self.model = _make_model(self.tmpdir)
         self.window = PetWindow(self.model)
         self.addCleanup(self.window.deleteLater)
 
@@ -318,11 +321,12 @@ class TestTrayExitFlush(unittest.TestCase):
 
     def setUp(self):
         _ensure_app()
-        from pet.model import PetModel
         from pet.window import PetWindow
         from pet.tray import PetTrayIcon
 
-        self.model = PetModel()
+        self.tmpdir = tempfile.mkdtemp(prefix="poko_tray_")
+        self.addCleanup(shutil.rmtree, self.tmpdir, True)
+        self.model = _make_model(self.tmpdir)
         self.window = PetWindow(self.model)
         self.tray = PetTrayIcon(self.model, self.window, QApplication.instance())
         self.addCleanup(self.window.deleteLater)

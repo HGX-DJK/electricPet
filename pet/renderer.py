@@ -207,21 +207,73 @@ class Particle:
         self.size = random.uniform(14, 22)
         self.rotation = random.uniform(-15, 15)
 
-    def update(self):
-        self.x += self.vx
-        self.y += self.vy
+    def update(self, dt=1.0 / 60.0):
+        step = max(0.1, min(3.0, dt * 60.0))
+        self.x += self.vx * step
+        self.y += self.vy * step
         if self.particle_type == "dust":
             # 尘埃减速消散并轻微膨胀
-            self.vx *= 0.88
-            self.vy *= 0.88
-            self.size += 0.35
+            drag = 0.88 ** step
+            self.vx *= drag
+            self.vy *= drag
+            self.size += 0.35 * step
         elif self.particle_type == "pawprint":
             # 脚印贴地静止，仅随时间渐隐
             self.vx = 0.0
             self.vy = 0.0
-        self.life -= self.decay
+        self.life -= self.decay * step
         self.alpha = max(0, int(self.life * 255))
         return self.life > 0
+
+
+# 静态几何常量（模块级只建一次，避免热循环内重复分配 QRectF / QPointF / QPainterPath / QPolygonF）
+def _build_path(moves):
+    p = QPainterPath()
+    for op, args in moves:
+        if op == "M":
+            p.moveTo(*args)
+        elif op == "C":
+            p.cubicTo(*args)
+        elif op == "Q":
+            p.quadTo(*args)
+    return p
+
+
+_BELLY_RECT = QRectF(-30, 2, 60, 44)
+_SPECULAR_RECT = QRectF(-15, -7, 30, 14)
+_BLUSH_ITEMS = (
+    (-33, 4, QRectF(-45, -4, 24, 16), QRectF(-35, 0, 3.5, 3.5)),
+    (33, 4, QRectF(21, -4, 24, 16), QRectF(31, 0, 3.5, 3.5)),
+)
+_WHISKER_PAD_RECTS = (QRectF(-18, 2, 17, 13), QRectF(1, 2, 17, 13))
+_WHISKER_DOT_RECTS = tuple(
+    QRectF(dx - 0.7, dy - 0.7, 1.4, 1.4)
+    for dx, dy in [(-12, 6), (-7, 5), (-11, 9), (-6, 9), (12, 6), (7, 5), (11, 9), (6, 9)]
+)
+_BROW_PATHS = (
+    _build_path([("M", (-19, -15)), ("C", (-24, -22, -28, -26, -33, -29))]),
+    _build_path([("M", (-16, -16)), ("C", (-19, -24, -22, -28, -26, -33))]),
+    _build_path([("M", (19, -15)), ("C", (24, -22, 28, -26, 33, -29))]),
+    _build_path([("M", (16, -16)), ("C", (19, -24, 22, -28, 26, -33))]),
+)
+_WHISKER_PATHS = (
+    _build_path([("M", (-18, 5)), ("C", (-35, 1, -48, 2, -60, 5))]),
+    _build_path([("M", (-19, 8)), ("C", (-36, 8, -48, 12, -62, 16))]),
+    _build_path([("M", (-18, 11)), ("C", (-34, 15, -45, 21, -56, 25))]),
+    _build_path([("M", (18, 5)), ("C", (35, 1, 48, 2, 60, 5))]),
+    _build_path([("M", (19, 8)), ("C", (36, 8, 48, 12, 62, 16))]),
+    _build_path([("M", (18, 11)), ("C", (34, 15, 45, 21, 56, 25))]),
+)
+_NOSE_POLY = QPolygonF([QPointF(-3.2, 1.8), QPointF(3.2, 1.8), QPointF(0, 5.2)])
+_NOSE_HL_RECT = QRectF(-1.6, 2.2, 1.8, 1.1)
+_NOSTRIL_LINE_L = (QPointF(-1.8, 3.2), QPointF(-0.8, 4.2))
+_NOSTRIL_LINE_R = (QPointF(1.8, 3.2), QPointF(0.8, 4.2))
+_PHILTRUM_LINE = (QPointF(0, 5.2), QPointF(0, 7.0))
+_MOUTH_PATH = _build_path([
+    ("M", (-9, 7)),
+    ("C", (-5, 11, -1, 11, 0, 7)),
+    ("C", (1, 11, 5, 11, 9, 7)),
+])
 
 # 猫咪 3D 多级光源配色表（模块级常量：以前每帧都会重建一次这份大 dict）
 _CAT_PALETTES = {
@@ -620,7 +672,7 @@ class PetRenderer:
             p.size = random.uniform(14, 20)
             self.particles.append(p)
 
-        self.particles = [p for p in self.particles if p.update()]
+        self.particles = [p for p in self.particles if p.update(delta_time)]
         if len(self.particles) > 60:
             self.particles = self.particles[-60:]
 
@@ -1410,14 +1462,13 @@ class PetRenderer:
         if is_spin_front:
             painter.translate(belly_offset_x, 0)
             painter.scale(cos_a, 1.0)
-        belly_rect = QRectF(-30, 2, 60, 44)
         painter.setBrush(_grad_brush(QRadialGradient, (0, 15, 32, 0, 8), [
             (0.0, _color(255, 255, 255, 220)),
             (0.7, _color(255, 250, 245, 170)),
             (1.0, _color(255, 235, 220, 0)),
         ]))
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawEllipse(belly_rect)
+        painter.drawEllipse(_BELLY_RECT)
         painter.restore()
 
         # 6. 3D 球体顶面光泽高光 (Specular Highlight)
@@ -1429,7 +1480,7 @@ class PetRenderer:
             (0.6, _color(255, 255, 255, 60)),
             (1.0, _color(255, 255, 255, 0)),
         ]))
-        painter.drawEllipse(QRectF(-15, -7, 30, 14))
+        painter.drawEllipse(_SPECULAR_RECT)
         painter.restore()
 
         # 7. 面部层 (腮红、胡须、五官：旋转时在正面沿 3D 球体曲面透视投射移动)
@@ -1440,50 +1491,46 @@ class PetRenderer:
 
         # 柔和羽化立体腮红 (带微光)
         blush_alpha = 190 if (self.petting_timer > 0 or self.model.stage == "BABY") else 125
-        for bx, by in [(-33, 4), (33, 4)]:
+        blush_c0 = _color(255, 110, 145, blush_alpha)
+        blush_c1 = _color(255, 140, 170, int(blush_alpha * 0.6))
+        blush_c2 = _color(255, 160, 180, 0)
+        blush_hl_brush = _solid_brush(255, 255, 255, 210)
+        for bx, by, b_rect, hl_rect in _BLUSH_ITEMS:
             painter.setBrush(_grad_brush(QRadialGradient, (bx, by, 12), [
-                (0.0, QColor(255, 110, 145, blush_alpha)),
-                (0.55, QColor(255, 140, 170, int(blush_alpha * 0.6))),
-                (1.0, _color(255, 160, 180, 0)),
+                (0.0, blush_c0),
+                (0.55, blush_c1),
+                (1.0, blush_c2),
             ]))
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(QRectF(bx - 12, by - 8, 24, 16))
-            painter.setBrush(_solid_brush(255, 255, 255, 210))
-            painter.drawEllipse(QRectF(bx - 2, by - 4, 3.5, 3.5))
+            painter.drawEllipse(b_rect)
+            painter.setBrush(blush_hl_brush)
+            painter.drawEllipse(hl_rect)
 
         # 7.1 鼓鼓饱满的包子嘴八字胡垫 (Puffy Whisker Pads)
         pad_brush = _solid_brush(255, 255, 255, 48)
         painter.setBrush(pad_brush)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawEllipse(QRectF(-18, 2, 17, 13))
-        painter.drawEllipse(QRectF(1, 2, 17, 13))
+        painter.drawEllipse(_WHISKER_PAD_RECTS[0])
+        painter.drawEllipse(_WHISKER_PAD_RECTS[1])
 
         # 灵动弧线胡须与微毛囊点
         whisk_col = _color(palette["outline"]).lighter(120)
-        dot_col = QColor(whisk_col).darker(120)
-        dot_col.setAlpha(75)
-        painter.setBrush(QBrush(dot_col))
-        for dx, dy in [(-12, 6), (-7, 5), (-11, 9), (-6, 9), (12, 6), (7, 5), (11, 9), (6, 9)]:
-            painter.drawEllipse(QRectF(dx - 0.7, dy - 0.7, 1.4, 1.4))
+        dot_col = whisk_col.darker(120)
+        painter.setBrush(_solid_brush(dot_col.red(), dot_col.green(), dot_col.blue(), 75))
+        for dot_rect in _WHISKER_DOT_RECTS:
+            painter.drawEllipse(dot_rect)
 
         # 7.2 眉上灵动感知触须 (Superciliary Vibrissae - 猫咪灵魂微触须)
-        brow_pen = QPen(whisk_col, 1.15, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
-        painter.setPen(brow_pen)
+        whisk_rgba = (whisk_col.red(), whisk_col.green(), whisk_col.blue(), whisk_col.alpha())
+        painter.setPen(_pen(whisk_rgba, 1.15, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        b_l1 = QPainterPath(); b_l1.moveTo(-19, -15); b_l1.cubicTo(-24, -22, -28, -26, -33, -29); painter.drawPath(b_l1)
-        b_l2 = QPainterPath(); b_l2.moveTo(-16, -16); b_l2.cubicTo(-19, -24, -22, -28, -26, -33); painter.drawPath(b_l2)
-        b_r1 = QPainterPath(); b_r1.moveTo(19, -15); b_r1.cubicTo(24, -22, 28, -26, 33, -29); painter.drawPath(b_r1)
-        b_r2 = QPainterPath(); b_r2.moveTo(16, -16); b_r2.cubicTo(19, -24, 22, -28, 26, -33); painter.drawPath(b_r2)
+        for bp in _BROW_PATHS:
+            painter.drawPath(bp)
 
         # 7.3 灵动自然重力悬链下垂胡须 (3 根每侧)
-        whisk_pen = QPen(whisk_col, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
-        painter.setPen(whisk_pen)
-        w_l1 = QPainterPath(); w_l1.moveTo(-18, 5); w_l1.cubicTo(-35, 1, -48, 2, -60, 5); painter.drawPath(w_l1)
-        w_l2 = QPainterPath(); w_l2.moveTo(-19, 8); w_l2.cubicTo(-36, 8, -48, 12, -62, 16); painter.drawPath(w_l2)
-        w_l3 = QPainterPath(); w_l3.moveTo(-18, 11); w_l3.cubicTo(-34, 15, -45, 21, -56, 25); painter.drawPath(w_l3)
-        w_r1 = QPainterPath(); w_r1.moveTo(18, 5); w_r1.cubicTo(35, 1, 48, 2, 60, 5); painter.drawPath(w_r1)
-        w_r2 = QPainterPath(); w_r2.moveTo(19, 8); w_r2.cubicTo(36, 8, 48, 12, 62, 16); painter.drawPath(w_r2)
-        w_r3 = QPainterPath(); w_r3.moveTo(18, 11); w_r3.cubicTo(34, 15, 45, 21, 56, 25); painter.drawPath(w_r3)
+        painter.setPen(_pen(whisk_rgba, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        for wp in _WHISKER_PATHS:
+            painter.drawPath(wp)
 
         # 眼睛与嘴巴 (支持异色瞳与全部动作面容)
         self._draw_cat_face(painter, state, skin_id)
@@ -1639,7 +1686,7 @@ class PetRenderer:
                 (0.7, paw_col_b),
                 (1.0, paw_col_b.darker(110)),
             ]))
-            painter.setPen(QPen(outline_col, 2.8))
+            painter.setPen(_pen(palette["outline"], 2.8))
             painter.drawEllipse(paw_rect)
 
             # 3D 粉嫩果冻主掌心肉垫 (Palm Pad)
@@ -2917,7 +2964,7 @@ class PetRenderer:
             iris_glow.addEllipse(QRectF(ex - eye_w / 2.0 + 2 + gaze_ox * 0.35, -5 + gaze_oy * 0.35, eye_w - 4, 9))
             painter.setBrush(_grad_brush(QLinearGradient, (ex, -5, ex, 5), [
                 (0.0, _color(255, 255, 255, 0)),
-                (1.0, QColor(col.red(), col.green(), col.blue(), 165)),
+                (1.0, _color(col.red(), col.green(), col.blue(), 165)),
             ]))
             painter.drawPath(iris_glow)
 
@@ -2965,36 +3012,31 @@ class PetRenderer:
 
     def _draw_standard_mouth(self, painter: QPainter):
         is_dark_skin = getattr(self.model, "skin_id", "") in ("cat_black", "cat_tuxedo", "dog_black")
-        nose_col = _color("#E8A0A0") if is_dark_skin else _color("#FFA5A5")
-        mouth_col = _color("#9B8E85") if is_dark_skin else _color("#543D37")
+        nose_spec = "#E8A0A0" if is_dark_skin else "#FFA5A5"
+        mouth_spec = "#9B8E85" if is_dark_skin else "#543D37"
 
         # 立体微心形鼻头与湿润反光
-        painter.setBrush(QBrush(nose_col))
+        painter.setBrush(_solid_brush(nose_spec))
         painter.setPen(Qt.PenStyle.NoPen)
-        nose = QPolygonF([QPointF(-3.2, 1.8), QPointF(3.2, 1.8), QPointF(0, 5.2)])
-        painter.drawPolygon(nose)
+        painter.drawPolygon(_NOSE_POLY)
 
         # 湿润鼻头高光
         painter.setBrush(_solid_brush(255, 255, 255, 190))
-        painter.drawEllipse(QRectF(-1.6, 2.2, 1.8, 1.1))
+        painter.drawEllipse(_NOSE_HL_RECT)
 
         # 真实双侧微弯小鼻孔 (Nares / Nostrils)
-        nostril_col = _color("#881337") if not is_dark_skin else _color("#3E2723")
-        painter.setPen(QPen(nostril_col, 0.9, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawLine(QPointF(-1.8, 3.2), QPointF(-0.8, 4.2))
-        painter.drawLine(QPointF(1.8, 3.2), QPointF(0.8, 4.2))
+        nostril_spec = "#881337" if not is_dark_skin else "#3E2723"
+        painter.setPen(_pen(nostril_spec, 0.9, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawLine(*_NOSTRIL_LINE_L)
+        painter.drawLine(*_NOSTRIL_LINE_R)
 
         # 人中垂直中缝 (Philtrum Groove)
-        painter.setPen(QPen(mouth_col, 1.3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawLine(QPointF(0, 5.2), QPointF(0, 7.0))
+        painter.setPen(_pen(mouth_spec, 1.3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawLine(*_PHILTRUM_LINE)
 
         # 治愈三瓣猫嘴
-        painter.setPen(QPen(mouth_col, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        mouth = QPainterPath()
-        mouth.moveTo(-9, 7)
-        mouth.cubicTo(-5, 11, -1, 11, 0, 7)
-        mouth.cubicTo(1, 11, 5, 11, 9, 7)
-        painter.drawPath(mouth)
+        painter.setPen(_pen(mouth_spec, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawPath(_MOUTH_PATH)
 
     # ================= 多插槽装扮渲染 =================
     def _draw_head_decorations(self, painter: QPainter, spin_info=None):

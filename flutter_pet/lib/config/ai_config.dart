@@ -1,10 +1,15 @@
 /// 全局 AI 智能体与神经语音配置中枢
-/// 将 API 密钥与参数内置写入此处，打包后 App 启动即默认激活 MiniMax 云端大模型与小奶音，无需用户手动输入！
+/// 密钥通过构建期 `--dart-define=MINIMAX_API_KEY=...` 注入，或由用户在 App 内 ⚙️ 设置页填入（保存在本机 SharedPreferences），
+/// 严禁将真实 API Key 明文提交到源码仓库。
 class AiConfig {
   /// MiniMax 官方 API 密钥 (API Key)
   /// 获取途径: https://platform.minimaxi.com/ -> 账户管理 -> 接口密钥
-  /// 将您的真实 Key（形如 eyJhbGciOi...）填入此处引号中即可内置激活！
-  static const String defaultMinimaxApiKey = 'sk-cp--z0tZzUFDt_oWtwHIYIPT_H8cFOOLJHboaE4bGTFIjRnkSbDGhtTTsUXr2brB1XneU18EM5246EtrMCRqxAJNwmqg56JadcCr_vKZchZ6ULPNZZtcokydLM';
+  /// 如需打包内置默认 Key，请在构建时传入:
+  /// `flutter build apk --release --dart-define=MINIMAX_API_KEY=your_key`
+  static const String defaultMinimaxApiKey = String.fromEnvironment(
+    'MINIMAX_API_KEY',
+    defaultValue: '',
+  );
 
   /// MiniMax 默认音色 (MiniMax T2A Voice ID)
   ///

@@ -81,6 +81,9 @@ void main() {
     expect(entry.isSnapshot, isTrue);
     expect(entry.title, contains('月'));
     expect(entry.note.trim(), isNotEmpty, reason: '照片要带一句话手记');
+    expect(entry.note, contains(model.currentSkin.name),
+        reason: '快照文案必须正确插值皮肤名称，不能出现 Instance of SkinConfig');
+    expect(entry.note, isNot(contains('SkinConfig')));
 
     // 落盘 → 重新读档，照片还在
     await model.saveToDisk();

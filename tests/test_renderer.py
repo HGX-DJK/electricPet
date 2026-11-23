@@ -204,6 +204,24 @@ class TestRendererCacheStaysBounded(unittest.TestCase):
         )
 
 
+class TestParticleDeltaTime(unittest.TestCase):
+    """粒子运动与寿命衰减必须与帧率无关（30 FPS 与 60 FPS 总位移一致）。"""
+
+    def test_particle_update_scales_with_dt(self):
+        from pet.renderer import Particle
+        p60 = Particle(100.0, 100.0, "heart", vx=1.0, vy=-2.0)
+        p30 = Particle(100.0, 100.0, "heart", vx=1.0, vy=-2.0)
+        p30.decay = p60.decay = 0.02
+
+        for _ in range(2):
+            p60.update(1.0 / 60.0)
+        p30.update(1.0 / 30.0)
+
+        self.assertAlmostEqual(p60.x, p30.x, places=5)
+        self.assertAlmostEqual(p60.y, p30.y, places=5)
+        self.assertAlmostEqual(p60.life, p30.life, places=5)
+
+
 @unittest.skipUnless(HAS_QT, "需要 PyQt6（CI 的 ubuntu 任务会跳过）")
 class TestRendererSmoke(unittest.TestCase):
     """各状态都能画出来（别让重构把某个状态画崩了）。"""

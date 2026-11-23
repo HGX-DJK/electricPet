@@ -507,7 +507,8 @@ class LiveWardrobeDock extends StatelessWidget {
                           itemBuilder: (context, index) {
                             final item = habitatDecos[index];
                             final id = item['id']!;
-                            final isSelected = (petModel.habitat == id);
+                            final isSelected = (petModel.habitat == id) ||
+                                (id == 'default' && petModel.habitat == 'none');
 
                             return BouncyTouchFeedback(
                               scaleDown: 0.95,

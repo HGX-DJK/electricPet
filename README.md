@@ -126,10 +126,11 @@ flutter build apk --release --no-tree-shake-icons
 - **CI 打包**：push 到 `main` / `master` 后由 `.github/workflows/build_apk.yml`
   自动构建并把 APK 作为 artifact 上传（`Report APK Size` 步骤会在日志和
   Job Summary 里给出体积数字）。
-- **AI 能力开箱即用**：MiniMax 云端大模型 + 萌系小奶音的密钥已内置在
-  `flutter_pet/lib/config/ai_config.dart` 的 `defaultMinimaxApiKey` 中, 换密钥改这一行即可。
-- 也可在 App 内 **⚙️ 设置** 面板手动填写 Key (保存在本机 SharedPreferences), 优先级高于内置值。
-- 密钥来源：MiniMax 开放平台 <https://platform.minimaxi.com/> → 账户管理 → 接口密钥。
+- **AI 能力安全配置**：
+  - `flutter_pet/lib/config/ai_config.dart` 默认不再在源码中硬编码真实密钥；构建时可通过
+    `flutter build apk --release --dart-define=MINIMAX_API_KEY=你的密钥` 注入默认 Key。
+  - 也可在 App 内 **⚙️ 设置** 面板手动填写 Key (保存在本机 SharedPreferences), 优先级高于内置值。
+  - 密钥来源：MiniMax 开放平台 <https://platform.minimaxi.com/> → 账户管理 → 接口密钥。
 
 ---
 

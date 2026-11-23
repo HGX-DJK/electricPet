@@ -147,6 +147,20 @@ void main() {
       expect(model.intimacy, 100);
     });
 
+    test('羁绊阶段已超过 100 的亲密度不会被桌面投喂倒扣回 100', () async {
+      final model = PetModel();
+      await model.isReady;
+
+      model.hunger = 50;
+      model.intimacy = 320;
+      model.stateSavedAt = DateTime.now().millisecondsSinceEpoch;
+
+      await model.applyExternalFeeding(15);
+
+      expect(model.hunger, closeTo(65.0, 0.05));
+      expect(model.intimacy, 320);
+    });
+
     test('模型还没加载完就收到投喂，必须等加载完再结算（不能拿默认值覆盖存档）', () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(

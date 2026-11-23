@@ -42,8 +42,10 @@ class PetModel:
 
     # 重复抽到的退款（与 Flutter 端 pet_model.dart 的 gachaDuplicateRefund 同值）
     GACHA_DUPLICATE_REFUND = 15
-    def __init__(self):
-        self.app_dir = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "ElectricPet")
+    def __init__(self, app_dir=None):
+        if app_dir is None:
+            app_dir = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "ElectricPet")
+        self.app_dir = app_dir
         os.makedirs(self.app_dir, exist_ok=True)
         self.save_file = os.path.join(self.app_dir, "save_data.json")
 

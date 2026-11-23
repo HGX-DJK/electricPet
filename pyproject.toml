@@ -14,16 +14,17 @@ license = { text = "MIT" }
 # Pillow 仅被图标生成器 (generate_icon.py) 与安装器 GUI (installer_gui.py) 使用。
 dependencies = [
     "PyQt6>=6.6",
-    "Pillow>=10.0",
 ]
 
 [project.optional-dependencies]
 # 打包成 Windows exe / 安装包
 build = [
+    "Pillow>=10.0",
     "pyinstaller>=6.0",
 ]
 # 开发期依赖（测试本身只用标准库 unittest，无需 pytest）
 dev = [
+    "Pillow>=10.0",
     "pyinstaller>=6.0",
 ]
 

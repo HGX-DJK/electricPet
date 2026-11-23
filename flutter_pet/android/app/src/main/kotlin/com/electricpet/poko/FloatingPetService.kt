@@ -426,6 +426,7 @@ class FloatingPetService : Service() {
     //   最多 1.5 秒内窗口就会回到 WindowManager 上，用户不必重装 App。
     private val attachWatchdog = object : Runnable {
         override fun run() {
+            if (!screenOn) return
             mainHandler.postDelayed(this, 1500)
             try {
                 // 顺带清理"丢失的手势"：
@@ -514,6 +515,7 @@ class FloatingPetService : Service() {
      */
     private val windowStateWatchdog = object : Runnable {
         override fun run() {
+            if (!screenOn) return
             mainHandler.postDelayed(this, 2000)
             try {
                 val view = pokoView ?: return
@@ -562,6 +564,7 @@ class FloatingPetService : Service() {
     // 没有"该有反应却没有"的记录 —— 缺了这一半就永远定位不了。
     private val touchHeartbeat = object : Runnable {
         override fun run() {
+            if (!screenOn) return
             mainHandler.postDelayed(this, 30000)
             try {
                 // 通知栏里的诊断必须一直保持新鲜 ——
@@ -592,10 +595,19 @@ class FloatingPetService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     screenOn = false
+                    mainHandler.removeCallbacks(attachWatchdog)
+                    mainHandler.removeCallbacks(windowStateWatchdog)
+                    mainHandler.removeCallbacks(touchHeartbeat)
                     refreshPetVisibility()
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     screenOn = true
+                    mainHandler.removeCallbacks(attachWatchdog)
+                    mainHandler.postDelayed(attachWatchdog, 1500)
+                    mainHandler.removeCallbacks(windowStateWatchdog)
+                    mainHandler.postDelayed(windowStateWatchdog, 2000)
+                    mainHandler.removeCallbacks(touchHeartbeat)
+                    mainHandler.postDelayed(touchHeartbeat, 30000)
                     refreshPetVisibility()
                 }
             }
@@ -3712,7 +3724,9 @@ class FloatingPetService : Service() {
                 json.put("mood", (decayed("mood", 80) + 10.0).coerceIn(0.0, 100.0))
                 json.put("energy", decayed("energy", 80))
                 json.put("cleanliness", decayed("cleanliness", 80))
-                json.put("intimacy", (json.optInt("intimacy", 50) + 5).coerceAtMost(100))
+                val curIntimacy = json.optInt("intimacy", 50)
+                val nextIntimacy = maxOf(curIntimacy, (json.optInt("intimacy", 50) + 5).coerceAtMost(100))
+                json.put("intimacy", nextIntimacy)
                 // 写盘即盖时间戳：这份值是"此刻"的真实值
                 json.put("stateSavedAt", System.currentTimeMillis())
                 // 旧版本误写过 `happiness`（Dart 侧不认这个 key），顺手清掉别留在存档里

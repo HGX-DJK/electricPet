@@ -100,7 +100,11 @@ class TestDiagnostics(unittest.TestCase):
 
     def test_append_crash_log_never_raises(self):
         """写日志本身绝不能成为故障源。"""
-        self.assertIsInstance(self.diag.append_crash_log("hello"), bool)
+        from unittest import mock
+        tmpdir = tempfile.mkdtemp(prefix="poko_diag_")
+        self.addCleanup(shutil.rmtree, tmpdir, True)
+        with mock.patch.dict(os.environ, {"APPDATA": tmpdir}):
+            self.assertIsInstance(self.diag.append_crash_log("hello"), bool)
 
 
 @unittest.skipUnless(HAS_QT, "需要 PyQt6（CI 的 ubuntu 任务会跳过）")
@@ -115,9 +119,7 @@ class TestMemoAtomicSave(unittest.TestCase):
     def _make_memo(self):
         from pet.model import PetModel
         from pet.memo import PetStickyNote
-        model = PetModel()
-        # 把存档重定向到临时目录，别碰用户真实的存档
-        model.app_dir = self.tmpdir
+        model = PetModel(app_dir=self.tmpdir)
         memo = PetStickyNote(model, None)
         self.addCleanup(memo.deleteLater)
         return memo
@@ -158,6 +160,21 @@ class TestMemoAtomicSave(unittest.TestCase):
             "os.replace", src,
             "pet/memo.py 必须用 .tmp + os.replace 做原子写",
         )
+
+
+class TestModelCustomAppDir(unittest.TestCase):
+    """PetModel 支持自定义 app_dir，测试可直接隔离而不触碰真实存档。"""
+
+    def test_custom_app_dir_isolates_save_file(self):
+        from pet.model import PetModel
+        tmpdir = tempfile.mkdtemp(prefix="poko_custom_dir_")
+        self.addCleanup(shutil.rmtree, tmpdir, True)
+        m = PetModel(app_dir=tmpdir)
+        m.coins = 777
+        m.save_to_disk()
+        self.assertTrue(os.path.exists(os.path.join(tmpdir, "save_data.json")))
+        reloaded = PetModel(app_dir=tmpdir)
+        self.assertEqual(reloaded.coins, 777)
 
 
 if __name__ == "__main__":

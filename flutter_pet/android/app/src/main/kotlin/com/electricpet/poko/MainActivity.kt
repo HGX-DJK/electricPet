@@ -1,19 +1,27 @@
 package com.electricpet.poko
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Executors
 
 class MainActivity: FlutterActivity() {
     private val CHANNEL = OverlayChannel.NAME
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val backupExecutor = Executors.newSingleThreadExecutor()
 
     /** 通知权限申请的结果回调 (Android 13+ 前台服务通知需要) */
     private var pendingNotificationPermissionResult: MethodChannel.Result? = null
@@ -69,6 +77,7 @@ class MainActivity: FlutterActivity() {
         // 引擎随 Activity 一起没了：把通道撤掉，
         // 让桌面悬浮宠服务知道「Dart 侧已经不在了」，投喂改走原生兜底写盘。
         engineChannel = null
+        backupExecutor.shutdown()
         super.onDestroy()
     }
 
@@ -277,58 +286,69 @@ class MainActivity: FlutterActivity() {
                 }
                 OverlayChannel.WRITE_PUBLIC_BACKUP -> {
                     val content = call.argument<String>("content") ?: ""
-                    var written = false
-                    try {
-                        val dirs = mutableListOf<File>()
-                        // 1. Download/ElectricPet
-                        val downloadDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "ElectricPet")
-                        dirs.add(downloadDir)
-                        // 2. Documents/ElectricPet
-                        val docDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "ElectricPet")
-                        dirs.add(docDir)
-                        // 3. App-specific external storage (survives app updates)
-                        getExternalFilesDir(null)?.let { dirs.add(it) }
+                    val appExtDir = getExternalFilesDir(null)
+                    backupExecutor.execute {
+                        var written = false
+                        try {
+                            val dirs = mutableListOf<File>()
+                            val downloadDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "ElectricPet")
+                            dirs.add(downloadDir)
+                            val docDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "ElectricPet")
+                            dirs.add(docDir)
+                            appExtDir?.let { dirs.add(it) }
 
-                        for (dir in dirs) {
-                            try {
-                                if (!dir.exists()) {
-                                    dir.mkdirs()
-                                }
-                                val file = File(dir, "poko_backup.json")
-                                file.writeText(content, Charsets.UTF_8)
-                                written = true
-                            } catch (_: Exception) {}
+                            for (dir in dirs) {
+                                try {
+                                    if (!dir.exists()) {
+                                        dir.mkdirs()
+                                    }
+                                    val file = File(dir, "poko_backup.json")
+                                    file.writeText(content, Charsets.UTF_8)
+                                    written = true
+                                } catch (_: Exception) {}
+                            }
+                        } catch (e: Exception) {
+                            e.printStackTrace()
                         }
-                    } catch (e: Exception) {
-                        e.printStackTrace()
+                        mainHandler.post { result.success(written) }
                     }
-                    result.success(written)
                 }
                 OverlayChannel.READ_PUBLIC_BACKUP -> {
-                    var readContent: String? = null
-                    try {
-                        val dirs = mutableListOf<File>()
-                        val downloadDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "ElectricPet")
-                        dirs.add(downloadDir)
-                        val docDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "ElectricPet")
-                        dirs.add(docDir)
-                        getExternalFilesDir(null)?.let { dirs.add(it) }
+                    val appExtDir = getExternalFilesDir(null)
+                    backupExecutor.execute {
+                        var bestContent: String? = null
+                        var bestSavedAt = ""
+                        try {
+                            val dirs = mutableListOf<File>()
+                            val downloadDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "ElectricPet")
+                            dirs.add(downloadDir)
+                            val docDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "ElectricPet")
+                            dirs.add(docDir)
+                            appExtDir?.let { dirs.add(it) }
 
-                        for (dir in dirs) {
-                            try {
-                                val file = File(dir, "poko_backup.json")
-                                if (file.exists() && file.length() > 0) {
-                                    readContent = file.readText(Charsets.UTF_8)
-                                    if (readContent.isNotBlank()) {
-                                        break
+                            for (dir in dirs) {
+                                try {
+                                    val file = File(dir, "poko_backup.json")
+                                    if (file.exists() && file.length() > 0) {
+                                        val raw = file.readText(Charsets.UTF_8)
+                                        if (raw.isBlank()) continue
+                                        val savedAt = try {
+                                            JSONObject(raw).optString("savedAt", "")
+                                        } catch (_: Exception) {
+                                            ""
+                                        }
+                                        if (bestContent == null || savedAt > bestSavedAt) {
+                                            bestContent = raw
+                                            bestSavedAt = savedAt
+                                        }
                                     }
-                                }
-                            } catch (_: Exception) {}
+                                } catch (_: Exception) {}
+                            }
+                        } catch (e: Exception) {
+                            e.printStackTrace()
                         }
-                    } catch (e: Exception) {
-                        e.printStackTrace()
+                        mainHandler.post { result.success(bestContent) }
                     }
-                    result.success(readContent)
                 }
                 else -> result.notImplemented()
             }
@@ -336,28 +356,21 @@ class MainActivity: FlutterActivity() {
     }
 
     /**
-     * 打开系统的小组件选择界面，让用户把「波可桌面萌宠」小组件放到桌面上。
-     *
-     * ⚠️ 这里刻意用**字符串字面量**而不是某个 Kotlin 常量：
-     * "android.appwidget.category.APPWIDGET" 是 Launcher 用来识别
-     * "这个 App 能提供小组件"的 category（它在 AOSP 里定义于 AppWidgetManager）。
-     * 之前误写成 `Intent.CATEGORY_APP_WIDGET` —— 那个常量**根本不存在**，
-     * 编译期直接报 Unresolved reference，且因为缺 android.jar 本地完全看不出来。
-     *
-     * 万一 ROM 不认这个 Intent（少见），退化成提示用户手动添加，
-     * 不让用户一头雾水。
+     * 打开系统的小组件固定请求（Android 8.0+），不支持时再弹手动添加引导。
      */
     private fun openWidgetPicker() {
         val manualHint = "请长按手机桌面空白处 → 小组件 → 找到「波可桌面萌宠」添加~"
         try {
-            val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
-            if (launchIntent == null) {
-                Toast.makeText(this, manualHint, Toast.LENGTH_LONG).show()
-                return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val appWidgetManager = getSystemService(AppWidgetManager::class.java)
+                if (appWidgetManager != null && appWidgetManager.isRequestPinAppWidgetSupported) {
+                    val provider = ComponentName(this, PokoWidgetProvider::class.java)
+                    if (appWidgetManager.requestPinAppWidget(provider, null, null)) {
+                        return
+                    }
+                }
             }
-            launchIntent.addCategory("android.appwidget.category.APPWIDGET")
-            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(launchIntent)
+            Toast.makeText(this, manualHint, Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
             e.printStackTrace()
             Toast.makeText(this, manualHint, Toast.LENGTH_LONG).show()

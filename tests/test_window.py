@@ -57,8 +57,12 @@ class TestAdaptiveFrameRate(unittest.TestCase):
         self.PetWindow = PetWindow
 
     def _make_window(self):
+        import shutil
+        import tempfile
         from pet.model import PetModel
-        w = self.PetWindow(PetModel())
+        tmpdir = tempfile.mkdtemp(prefix="poko_win_")
+        self.addCleanup(shutil.rmtree, tmpdir, True)
+        w = self.PetWindow(PetModel(app_dir=tmpdir))
         self.addCleanup(w.deleteLater)
         return w
 
@@ -135,8 +139,12 @@ class TestTimerLifecycle(unittest.TestCase):
         self.PetWindow = PetWindow
 
     def _make_window(self):
+        import shutil
+        import tempfile
         from pet.model import PetModel
-        w = self.PetWindow(PetModel())
+        tmpdir = tempfile.mkdtemp(prefix="poko_win_")
+        self.addCleanup(shutil.rmtree, tmpdir, True)
+        w = self.PetWindow(PetModel(app_dir=tmpdir))
         self.addCleanup(w.deleteLater)
         return w
 
@@ -181,9 +189,7 @@ class TestTimerLifecycle(unittest.TestCase):
         """动作表是只读常量 —— 播放动作不能把它改坏。"""
         from pet.window import ACTION_CONFIG
         before = {k: dict(v) for k, v in ACTION_CONFIG.items()}
-        from pet.model import PetModel
-        w = self.PetWindow(PetModel())
-        self.addCleanup(w.deleteLater)
+        w = self._make_window()
         w.play_action("HAPPY_SPIN")
         w.play_action("WASH_FACE")
         for key, cfg in before.items():

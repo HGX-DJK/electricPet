@@ -437,6 +437,13 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _startDecayTimer();
   }
 
+  /// 按需确保物理/粒子帧定时器正在运行（仅在有运动或特效时启动，静止时零空转）
+  void _ensureParticleTimer() {
+    if (_particleTimer == null || !_particleTimer!.isActive) {
+      _startParticleTimer();
+    }
+  }
+
   /// 启动粒子飞升与物理帧驱动定时器
   void _startParticleTimer() {
     _particleTimer?.cancel();
@@ -689,6 +696,16 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         } else {
           setState(() {});
         }
+      } else if (_particles.isEmpty &&
+          _footprints.isEmpty &&
+          !_isYarnFlying &&
+          !_isChasingYarn &&
+          !_fishPopping &&
+          !(_isLaserMode && _laserPos != null) &&
+          !_isRoaming) {
+        // 静止无粒子/物理运动时自动暂停，避免每 24ms 空转唤醒事件循环
+        _particleTimer?.cancel();
+        _particleTimer = null;
       }
     });
   }
@@ -1166,21 +1183,33 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
   }
 
   /// 应用返回前台：无缝唤醒动画与计时器，并精确结算离线时间差
-  void _resumeForegroundProcessing() {
-    unawaited(widget.petModel.loadFromDisk());
+  Future<void> _resumeForegroundProcessing() async {
+    await widget.petModel.loadFromDisk();
+    if (!mounted) return;
     if (!_idleAnimController.isAnimating) {
       _idleAnimController.repeat();
     }
-    _startParticleTimer();
+    if (_particles.isNotEmpty ||
+        _footprints.isNotEmpty ||
+        _isYarnFlying ||
+        _isChasingYarn ||
+        _fishPopping ||
+        (_isLaserMode && _laserPos != null) ||
+        _isRoaming) {
+      _ensureParticleTimer();
+    }
     _startDecayTimer();
 
     if (_lastPausedTime != null) {
       final offlineSeconds = DateTime.now().difference(_lastPausedTime!).inSeconds;
       _lastPausedTime = null;
       if (offlineSeconds > 0) {
-        // 离线状态平滑结算 (最多结算 12 小时 = 43200 秒)
         final effectiveSeconds = math.min(offlineSeconds, 43200);
-        widget.petModel.tickDecay(effectiveSeconds.toDouble());
+        // loadFromDisk() 内部已基于 stateSavedAt 完成过 applyOfflineDecay()，
+        // 仅在尚无有效落盘时间戳时由内存态兜底补算，避免双倍扣减
+        if (widget.petModel.stateSavedAt <= 0) {
+          widget.petModel.tickDecay(effectiveSeconds.toDouble());
+        }
         if (effectiveSeconds >= 60 && mounted) {
           final mins = effectiveSeconds ~/ 60;
           _showDialogueBubble('波可刚才打了个小盹，已经过去 $mins 分钟啦~ 🐾', duration: const Duration(seconds: 4));
@@ -1859,6 +1888,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         fontSize: PokoFont.body,
       ));
     }
+    _ensureParticleTimer();
   }
 
   /// 释放属性增加浮动文字飘字 (+饱腹、+经验)
@@ -1869,6 +1899,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       color: color,
       fontSize: PokoFont.body,
     ));
+    _ensureParticleTimer();
   }
 
   void _stopRoaming() {
@@ -2175,6 +2206,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       _facingLeft = (targetX < _petX);
       _state = 'WALK';
     });
+    _ensureParticleTimer();
     _showDialogueBubble(msg, duration: const Duration(seconds: 3));
 
     // 防卡死保护：最多 8 秒结束漫步
@@ -2456,6 +2488,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       _laserPos = Offset(screenSize.width * 0.35, screenSize.height * 0.44);
       _state = 'IDLE';
     });
+    _ensureParticleTimer();
     _vibrate('medium');
     _showDialogueBubble('神奇激光笔启动！在屏幕任意位置滑动指尖，看波可疯狂追扑~ 🔴🐾', duration: const Duration(seconds: 4));
   }
@@ -3275,6 +3308,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       if (_footprints.length > 8) {
         _footprints.removeAt(0);
       }
+      _ensureParticleTimer();
     }
   }
 
@@ -3549,6 +3583,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       _fishPopping = true;
       _poppingFishPos = Offset(38.0, nestY + 52.0);
     });
+    _ensureParticleTimer();
     _vibrate('medium');
   }
 
@@ -3563,6 +3598,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       _yarnVx = (math.Random().nextBool() ? 9.0 : -9.0);
       _yarnVy = -11.0;
     });
+    _ensureParticleTimer();
     _showDialogueBubble('逗猫时间到！毛线球飞起来啦，波可快去追~ 🧶💨', duration: const Duration(seconds: 4));
   }
 
@@ -4446,6 +4482,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                           _yarnVx = vx;
                           _yarnVy = vy;
                         });
+                        _ensureParticleTimer();
                         _spawnParticles(Offset(_yarnX, _yarnY), emoji: '🧶', count: 3);
                       },
                       onPanStart: (details) {
@@ -4479,6 +4516,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                           _yarnVx = vx;
                           _yarnVy = vy;
                         });
+                        _ensureParticleTimer();
                       },
                     ),
                   ),
