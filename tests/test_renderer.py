@@ -204,6 +204,7 @@ class TestRendererCacheStaysBounded(unittest.TestCase):
         )
 
 
+@unittest.skipUnless(HAS_QT, "需要 PyQt6（CI 的 ubuntu 任务会跳过）")
 class TestParticleDeltaTime(unittest.TestCase):
     """粒子运动与寿命衰减必须与帧率无关（30 FPS 与 60 FPS 总位移一致）。"""
 
