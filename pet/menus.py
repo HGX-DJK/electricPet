@@ -560,42 +560,42 @@ class QuickActionMenu(QWidget):
 
         btn_talent = ActionCardButton("🎭", "动作才艺", "8大特技秀")
         btn_talent.clicked.connect(self._on_talents)
-        grid.addWidget(btn_talent, 1, 0)
+        grid.addWidget(btn_talent, 0, 2)
 
-        btn_play = ActionCardButton("🎮", "互动玩耍", "猜拳掷骰子")
+        btn_play = ActionCardButton("🎮", "互动玩耍", "激光/猜拳")
         btn_play.clicked.connect(self._on_play)
-        grid.addWidget(btn_play, 1, 1)
+        grid.addWidget(btn_play, 1, 0)
 
         btn_bath = ActionCardButton("🛁", "香香沐浴", "泡泡浴焕新")
         btn_bath.clicked.connect(self._on_bath)
-        grid.addWidget(btn_bath, 2, 0)
+        grid.addWidget(btn_bath, 1, 1)
 
         sleep_icon = "☀️" if model.is_sleeping else "💤"
         sleep_title = "唤醒波可" if model.is_sleeping else "哄睡就寝"
         btn_sleep = ActionCardButton(sleep_icon, sleep_title, "恢复活力")
         btn_sleep.clicked.connect(self._on_sleep)
-        grid.addWidget(btn_sleep, 2, 1)
+        grid.addWidget(btn_sleep, 1, 2)
 
         focus_title = "停止专注" if model.is_studying else "番茄专注"
         btn_focus = ActionCardButton("🍅", focus_title, "伴学番茄钟")
         btn_focus.clicked.connect(self._on_focus)
-        grid.addWidget(btn_focus, 3, 0)
+        grid.addWidget(btn_focus, 2, 0)
 
-        btn_stats = ActionCardButton("📊", "状态档案", "成长与属性")
+        btn_stats = ActionCardButton("📊", "状态档案", "成长与手账")
         btn_stats.clicked.connect(self._on_stats)
-        grid.addWidget(btn_stats, 3, 1)
+        grid.addWidget(btn_stats, 2, 1)
 
-        btn_memo = ActionCardButton("📝", "随手便签", "待办灵感记事")
+        btn_memo = ActionCardButton("📝", "随手便签", "待办灵感")
         btn_memo.clicked.connect(self._on_memo)
-        grid.addWidget(btn_memo, 4, 0)
+        grid.addWidget(btn_memo, 2, 2)
 
-        btn_peek = ActionCardButton("👀", "贴边偷看", "暗中观察模式")
+        btn_peek = ActionCardButton("👀", "贴边偷看", "暗中观察")
         btn_peek.clicked.connect(self._on_peek)
-        grid.addWidget(btn_peek, 4, 1)
+        grid.addWidget(btn_peek, 3, 0)
 
-        btn_chat = ActionCardButton("💬", "AI 聊两句", "智能对话陪伴")
+        btn_chat = ActionCardButton("💬", "AI 聊两句", "智能对话 · 剪贴板 · 语音")
         btn_chat.clicked.connect(self._on_chat)
-        grid.addWidget(btn_chat, 5, 0, 1, 2)
+        grid.addWidget(btn_chat, 3, 1, 1, 2)
 
         layout.addLayout(grid)
 

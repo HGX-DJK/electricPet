@@ -378,7 +378,38 @@ class StatusDialog(ModernBaseDialog):
         bond_lbl.setStyleSheet(qss("color: @pink_400@; background: transparent; border: none;"))
         layout.addWidget(bond_lbl)
 
-        # 成长进度条
+        # 3 标签页布局：彻底消除纵向挤压，信息分区清晰
+        self.status_tabs = QTabWidget()
+        self.status_tabs.setStyleSheet(qss("""
+            QTabWidget::pane {
+                border: 1px solid @slate_700@;
+                border-radius: 10px;
+                background: @slate_900_70@;
+                padding: 8px;
+            }
+            QTabBar::tab {
+                background: @slate_800_70@;
+                color: @slate_400@;
+                padding: 6px 12px;
+                margin-right: 4px;
+                border-top-left-radius: 8px;
+                border-top-right-radius: 8px;
+                font-size: 11px;
+                font-weight: bold;
+            }
+            QTabBar::tab:selected {
+                background: @sky_500_25@;
+                color: @sky_400@;
+                border-bottom: 2px solid @sky_400@;
+            }
+        """))
+
+        # --- Tab 1: 体征与成长 ---
+        tab_vitals = QWidget()
+        v_layout = QVBoxLayout(tab_vitals)
+        v_layout.setContentsMargins(6, 6, 6, 6)
+        v_layout.setSpacing(8)
+
         growth_box = QVBoxLayout()
         growth_box.setSpacing(3)
         growth_h = QHBoxLayout()
@@ -413,9 +444,8 @@ class StatusDialog(ModernBaseDialog):
             }
         """))
         growth_box.addWidget(growth_bar)
-        layout.addLayout(growth_box)
+        v_layout.addLayout(growth_box)
 
-        # 经验条
         exp_box = QVBoxLayout()
         exp_box.setSpacing(3)
         exp_header = QHBoxLayout()
@@ -444,15 +474,21 @@ class StatusDialog(ModernBaseDialog):
             }
         """))
         exp_box.addWidget(exp_bar)
-        layout.addLayout(exp_box)
+        v_layout.addLayout(exp_box)
 
-        # 4大基础体征条
-        self._add_stat_bar(layout, "🍗 饱食度", int(model.hunger), Palette.amber_500)
-        self._add_stat_bar(layout, "💖 心情值", int(model.mood), Palette.pink_500)
-        self._add_stat_bar(layout, "⚡ 精力值", int(model.energy), Palette.blue_500)
-        self._add_stat_bar(layout, "🫧 清洁度", int(model.cleanliness), Palette.cyan_500)
+        self._add_stat_bar(v_layout, "🍗 饱食度", int(model.hunger), Palette.amber_500)
+        self._add_stat_bar(v_layout, "💖 心情值", int(model.mood), Palette.pink_500)
+        self._add_stat_bar(v_layout, "⚡ 精力值", int(model.energy), Palette.blue_500)
+        self._add_stat_bar(v_layout, "🫧 清洁度", int(model.cleanliness), Palette.cyan_500)
+        v_layout.addStretch()
+        self.status_tabs.addTab(tab_vitals, "📊 体征成长")
 
-        # 5. 性格树与行为塑造矩阵
+        # --- Tab 2: 性格与专注 ---
+        tab_pers = QWidget()
+        tp_layout = QVBoxLayout(tab_pers)
+        tp_layout.setContentsMargins(6, 6, 6, 6)
+        tp_layout.setSpacing(10)
+
         pers_info = model.personality_info
         pers_card = QFrame()
         pers_card.setStyleSheet(qss("""
@@ -464,7 +500,7 @@ class StatusDialog(ModernBaseDialog):
         """))
         pers_layout = QVBoxLayout(pers_card)
         pers_layout.setContentsMargins(10, 8, 10, 8)
-        pers_layout.setSpacing(4)
+        pers_layout.setSpacing(6)
 
         p_header = QHBoxLayout()
         p_badge = QLabel(f"🧬 主导性格: {pers_info['name']}")
@@ -483,15 +519,33 @@ class StatusDialog(ModernBaseDialog):
         p_desc.setWordWrap(True)
         pers_layout.addWidget(p_desc)
 
-        # 3维性格倾向条 (以 50 点为满槽参考)
         stats = model.personality_stats
         self._add_stat_bar(pers_layout, "⚡ 极客科技度 (Tech)", min(100, int(stats.get("tech", 0) * 2)), Palette.sky_500)
         self._add_stat_bar(pers_layout, "🏃 元气运动度 (Sport)", min(100, int(stats.get("sport", 0) * 2)), Palette.emerald_500)
         self._add_stat_bar(pers_layout, "🍵 佛系闲适度 (Lazy)", min(100, int(stats.get("lazy", 0) * 2)), Palette.amber_500)
+        tp_layout.addWidget(pers_card)
 
-        layout.addWidget(pers_card)
+        week_mins = sum(mins for _, mins in model.recent_focus_days(7))
+        focus_card = QFrame()
+        focus_card.setStyleSheet(qss("QFrame { background: @slate_900_85@; border: 1px solid @slate_700@; border-radius: 10px; }"))
+        fc_layout = QVBoxLayout(focus_card)
+        fc_layout.setContentsMargins(10, 8, 10, 8)
+        focus_summary = QLabel(
+            f"🍅 近7日番茄专注: {week_mins} 分钟\n📊 累计完成: {model.total_focus_sessions} 次 / {model.total_focus_minutes} 分钟"
+        )
+        focus_summary.setFont(QFont("Microsoft YaHei UI", 9))
+        focus_summary.setStyleSheet(qss("color: @cyan_500@; background: transparent; border: none;"))
+        fc_layout.addWidget(focus_summary)
+        tp_layout.addWidget(focus_card)
+        tp_layout.addStretch()
+        self.status_tabs.addTab(tab_pers, "🧬 性格与专注")
 
-        # 6. 今日元气小目标 & 最近成长手账
+        # --- Tab 3: 目标与手账 ---
+        tab_quest = QWidget()
+        tq_layout = QVBoxLayout(tab_quest)
+        tq_layout.setContentsMargins(6, 6, 6, 6)
+        tq_layout.setSpacing(8)
+
         quest_card = QFrame()
         quest_card.setStyleSheet(qss("""
             QFrame {
@@ -502,20 +556,12 @@ class StatusDialog(ModernBaseDialog):
         """))
         q_layout = QVBoxLayout(quest_card)
         q_layout.setContentsMargins(10, 8, 10, 8)
-        q_layout.setSpacing(3)
+        q_layout.setSpacing(4)
 
         q_title = QLabel("🎯 今日元气小目标")
         q_title.setFont(QFont("Microsoft YaHei UI", 9, QFont.Weight.Bold))
         q_title.setStyleSheet(qss("color: @sky_400@; background: transparent; border: none;"))
         q_layout.addWidget(q_title)
-
-        week_mins = sum(mins for _, mins in model.recent_focus_days(7))
-        focus_summary = QLabel(
-            f"🍅 近7日番茄专注: {week_mins} 分钟  (累计完成 {model.total_focus_sessions} 次 / {model.total_focus_minutes} 分钟)"
-        )
-        focus_summary.setFont(QFont("Microsoft YaHei UI", 8))
-        focus_summary.setStyleSheet(qss("color: @cyan_500@; background: transparent; border: none;"))
-        q_layout.addWidget(focus_summary)
 
         for qid, q in model.daily_quests.items():
             row_q = QHBoxLayout()
@@ -545,31 +591,39 @@ class StatusDialog(ModernBaseDialog):
                 claim_btn.clicked.connect(_make_claim())
                 row_q.addWidget(claim_btn)
             q_layout.addLayout(row_q)
+        tq_layout.addWidget(quest_card)
 
+        mem_title = QLabel(f"📖 成长手账 ({len(getattr(model, 'memories', []))} 条)")
+        mem_title.setFont(QFont("Microsoft YaHei UI", 9, QFont.Weight.Bold))
+        mem_title.setStyleSheet(qss("color: @amber_400@; background: transparent; border: none;"))
+        tq_layout.addWidget(mem_title)
+
+        mem_scroll = QScrollArea()
+        mem_scroll.setWidgetResizable(True)
+        mem_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        mem_scroll.setStyleSheet("border: none; background: transparent;")
+        mem_box = QWidget()
+        mem_box_layout = QVBoxLayout(mem_box)
+        mem_box_layout.setContentsMargins(2, 2, 2, 2)
+        mem_box_layout.setSpacing(4)
         if getattr(model, "memories", None):
-            mem_title = QLabel(f"📖 成长手账 ({len(model.memories)} 条)")
-            mem_title.setFont(QFont("Microsoft YaHei UI", 8, QFont.Weight.Bold))
-            mem_title.setStyleSheet(qss("color: @amber_400@; background: transparent; border: none; padding-top: 2px;"))
-            q_layout.addWidget(mem_title)
-            mem_scroll = QScrollArea()
-            mem_scroll.setWidgetResizable(True)
-            mem_scroll.setFixedHeight(64)
-            mem_scroll.setFrameShape(QFrame.Shape.NoFrame)
-            mem_scroll.setStyleSheet("border: none; background: transparent;")
-            mem_box = QWidget()
-            mem_box_layout = QVBoxLayout(mem_box)
-            mem_box_layout.setContentsMargins(0, 0, 0, 0)
-            mem_box_layout.setSpacing(2)
-            for m in model.memories[:20]:
+            for m in model.memories[:25]:
                 ml = QLabel(f"{m.get('emoji', '🐾')} {m.get('title', '')} — {m.get('desc', '')}")
                 ml.setFont(QFont("Microsoft YaHei UI", 8))
                 ml.setWordWrap(True)
                 ml.setStyleSheet(qss("color: @slate_300@; background: transparent; border: none;"))
                 mem_box_layout.addWidget(ml)
-            mem_scroll.setWidget(mem_box)
-            q_layout.addWidget(mem_scroll)
+        else:
+            empty_lbl = QLabel("还没有手账记录，快去投喂或互动解锁第一条成长纪念吧~ 🐾")
+            empty_lbl.setFont(QFont("Microsoft YaHei UI", 8))
+            empty_lbl.setStyleSheet(qss("color: @slate_400@;"))
+            mem_box_layout.addWidget(empty_lbl)
+        mem_box_layout.addStretch()
+        mem_scroll.setWidget(mem_box)
+        tq_layout.addWidget(mem_scroll)
+        self.status_tabs.addTab(tab_quest, "🎯 目标与手账")
 
-        layout.addWidget(quest_card)
+        layout.addWidget(self.status_tabs)
 
     def _add_stat_bar(self, layout, label_text, value, color_hex):
         box = QVBoxLayout()
@@ -618,17 +672,45 @@ class SettingsDialog(ModernBaseDialog):
         self._initial_scale = model.user_scale_offset
 
         layout = self.content_layout
-        layout.setSpacing(11)
+        layout.setSpacing(10)
 
-        # 大小微调缩放调节
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setStyleSheet("border: none; background: transparent;")
+        body = QWidget()
+        body_layout = QVBoxLayout(body)
+        body_layout.setContentsMargins(0, 0, 4, 0)
+        body_layout.setSpacing(10)
+
+        card_qss = qss("""
+            QFrame {
+                background: @slate_900_80@;
+                border: 1px solid @slate_700@;
+                border-radius: 10px;
+            }
+        """)
+
+        # 分组 1：基础行为与窗口
+        basic_card = QFrame()
+        basic_card.setStyleSheet(card_qss)
+        b_layout = QVBoxLayout(basic_card)
+        b_layout.setContentsMargins(10, 8, 10, 8)
+        b_layout.setSpacing(7)
+
+        b_title = QLabel("🐾 基础行为与窗口")
+        b_title.setFont(QFont("Microsoft YaHei UI", 9, QFont.Weight.Bold))
+        b_title.setStyleSheet(qss("color: @sky_400@; background: transparent; border: none;"))
+        b_layout.addWidget(b_title)
+
         scale_box = QVBoxLayout()
         scale_box.setSpacing(4)
         scale_title_box = QHBoxLayout()
         scale_lbl = QLabel("宠物微调缩放比例:")
-        scale_lbl.setFont(QFont("Microsoft YaHei UI", 10, QFont.Weight.Bold))
+        scale_lbl.setFont(QFont("Microsoft YaHei UI", 9, QFont.Weight.Bold))
         scale_title_box.addWidget(scale_lbl)
         self.scale_val_lbl = QLabel(f"{int(model.user_scale_offset * 100)}%")
-        self.scale_val_lbl.setFont(QFont("Microsoft YaHei UI", 10, QFont.Weight.Bold))
+        self.scale_val_lbl.setFont(QFont("Microsoft YaHei UI", 9, QFont.Weight.Bold))
         self.scale_val_lbl.setStyleSheet(qss("color: @sky_400@;"))
         scale_title_box.addWidget(self.scale_val_lbl, alignment=Qt.AlignmentFlag.AlignRight)
         scale_box.addLayout(scale_title_box)
@@ -638,38 +720,49 @@ class SettingsDialog(ModernBaseDialog):
         self.scale_slider.setValue(int(model.user_scale_offset * 100))
         self.scale_slider.valueChanged.connect(self._on_scale_change)
         scale_box.addWidget(self.scale_slider)
-        layout.addLayout(scale_box)
+        b_layout.addLayout(scale_box)
 
-        # 勾选项
         self.cb_ontop = QCheckBox("保持窗口置顶 (始终浮在桌面最前方)")
         self.cb_ontop.setChecked(model.always_on_top)
-        layout.addWidget(self.cb_ontop)
+        b_layout.addWidget(self.cb_ontop)
 
         self.cb_gravity = QCheckBox("启用桌面物理重力 (关闭可自由悬停在屏幕任意位置)")
         self.cb_gravity.setChecked(model.enable_gravity)
-        layout.addWidget(self.cb_gravity)
+        b_layout.addWidget(self.cb_gravity)
 
         self.cb_sound = QCheckBox("启用萌宠音效 (叫声、咀嚼、呼噜声)")
         self.cb_sound.setChecked(model.sound_enabled)
-        layout.addWidget(self.cb_sound)
+        b_layout.addWidget(self.cb_sound)
 
         self.cb_roam = QCheckBox("允许宠物在屏幕边缘自由漫步走动")
         self.cb_roam.setChecked(model.auto_roam)
-        layout.addWidget(self.cb_roam)
+        b_layout.addWidget(self.cb_roam)
 
         self.cb_health = QCheckBox("开启健康关怀 (定时提醒喝水、护眼、久坐伸展)")
         self.cb_health.setChecked(model.health_reminders)
-        layout.addWidget(self.cb_health)
+        b_layout.addWidget(self.cb_health)
 
         self.cb_autostart = QCheckBox("Windows 开机自动启动桌面萌宠")
         self.cb_autostart.setChecked(model.auto_start)
-        layout.addWidget(self.cb_autostart)
+        b_layout.addWidget(self.cb_autostart)
 
         self.cb_click_through = QCheckBox("启用鼠标穿透 (免打扰模式，点击直接穿透至下层窗口)")
         self.cb_click_through.setChecked(getattr(pet_window, "click_through", False))
-        layout.addWidget(self.cb_click_through)
+        b_layout.addWidget(self.cb_click_through)
+        body_layout.addWidget(basic_card)
 
-        # AI 对话可选配置（OpenAI / DeepSeek / MiniMax 兼容）
+        # 分组 2：AI 智能体配置
+        ai_card = QFrame()
+        ai_card.setStyleSheet(card_qss)
+        ai_layout = QVBoxLayout(ai_card)
+        ai_layout.setContentsMargins(10, 8, 10, 8)
+        ai_layout.setSpacing(6)
+
+        ai_title = QLabel("🤖 AI 智能体配置 (OpenAI / DeepSeek / MiniMax)")
+        ai_title.setFont(QFont("Microsoft YaHei UI", 9, QFont.Weight.Bold))
+        ai_title.setStyleSheet(qss("color: @sky_400@; background: transparent; border: none;"))
+        ai_layout.addWidget(ai_title)
+
         ai_row = QHBoxLayout()
         ai_row.setSpacing(6)
         self.ai_key_edit = QLineEdit()
@@ -682,9 +775,21 @@ class SettingsDialog(ModernBaseDialog):
         self.ai_model_edit.setText(getattr(model, "ai_model", "gpt-4o-mini"))
         ai_row.addWidget(self.ai_key_edit)
         ai_row.addWidget(self.ai_model_edit)
-        layout.addLayout(ai_row)
+        ai_layout.addLayout(ai_row)
+        body_layout.addWidget(ai_card)
 
-        # 跨端存档码导出 / 导入
+        # 分组 3：跨端存档迁移
+        bk_card = QFrame()
+        bk_card.setStyleSheet(card_qss)
+        bk_layout = QVBoxLayout(bk_card)
+        bk_layout.setContentsMargins(10, 8, 10, 8)
+        bk_layout.setSpacing(6)
+
+        bk_title = QLabel("📦 跨端存档迁移 (桌面端 ↔ 手机端)")
+        bk_title.setFont(QFont("Microsoft YaHei UI", 9, QFont.Weight.Bold))
+        bk_title.setStyleSheet(qss("color: @amber_400@; background: transparent; border: none;"))
+        bk_layout.addWidget(bk_title)
+
         backup_row = QHBoxLayout()
         backup_row.setSpacing(8)
         btn_export = QPushButton("📤 复制跨端存档码")
@@ -695,9 +800,12 @@ class SettingsDialog(ModernBaseDialog):
         btn_import.clicked.connect(self._import_portable_code)
         backup_row.addWidget(btn_export)
         backup_row.addWidget(btn_import)
-        layout.addLayout(backup_row)
+        bk_layout.addLayout(backup_row)
+        body_layout.addWidget(bk_card)
 
-        layout.addStretch()
+        body_layout.addStretch()
+        scroll.setWidget(body)
+        layout.addWidget(scroll)
 
         # 底部保存应用
         btn_box = QHBoxLayout()

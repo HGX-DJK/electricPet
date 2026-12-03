@@ -585,8 +585,25 @@ class PetRenderer:
                 self._last_purr_time = now_t
                 sound_manager.play("purr")
         for _ in range(2):
-            p = Particle(110 + random.uniform(-20, 20), 70, "heart")
+            p = Particle(110 + random.uniform(-18, 18), 72 + random.uniform(-6, 4), "heart")
+            p.size = random.uniform(9, 13)
+            p.decay = 0.022
             self.particles.append(p)
+
+    def spawn_text_particle(self, text: str, color_rgb=(56, 189, 248)):
+        """在宠物头顶生成极简无 Emoji 胶囊微标（如 心情 +8 · 经验 +5）。"""
+        p = Particle(
+            110 + random.uniform(-12, 12),
+            54,
+            particle_type="text",
+            text=text,
+            vx=0.0,
+            vy=-0.85,
+            color=color_rgb,
+        )
+        p.size = 9.0
+        p.decay = 0.018
+        self.particles.append(p)
 
     def trigger_bath(self):
         self.bath_timer = 3.0
@@ -3695,9 +3712,19 @@ class PetRenderer:
                 painter.drawEllipse(QRectF(-p.size / 2, -p.size / 2, p.size, p.size))
 
             elif p.particle_type == "text" and p.text:
-                painter.setFont(QFont("Comic Sans MS", int(p.size), QFont.Weight.Bold))
-                painter.setPen(QColor(120, 140, 230, p.alpha))
-                painter.drawText(0, 0, p.text)
+                font = QFont("Microsoft YaHei UI", int(p.size), QFont.Weight.DemiBold)
+                painter.setFont(font)
+                fm = painter.fontMetrics()
+                tw = fm.horizontalAdvance(p.text)
+                th = fm.height()
+                pad_x, pad_y = 8, 3
+                pill = QRectF(-tw / 2.0 - pad_x, -th / 2.0 - pad_y, tw + pad_x * 2, th + pad_y * 2)
+                rgb = p.color if isinstance(p.color, tuple) and len(p.color) == 3 else (56, 189, 248)
+                painter.setBrush(QColor(15, 23, 42, int(p.alpha * 0.78)))
+                painter.setPen(QPen(QColor(rgb[0], rgb[1], rgb[2], int(p.alpha * 0.65)), 1.0))
+                painter.drawRoundedRect(pill, pill.height() / 2.0, pill.height() / 2.0)
+                painter.setPen(QColor(248, 250, 252, p.alpha))
+                painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, p.text)
 
             elif p.particle_type == "dust":
                 # 漫步或落地触地柔和微尘烟圈

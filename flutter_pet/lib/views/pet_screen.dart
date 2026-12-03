@@ -40,11 +40,12 @@ import 'dialogs/heritage_backup_dialog.dart';
 import 'dialogs/ai_voice_chat_dialog.dart';
 import 'dialogs/floating_pet_settings_sheet.dart';
 
-/// 触摸产生的飘浮爱心与星光特效粒子
+/// 触摸产生的精致矢量微光粒子与极简胶囊飘字（告别塑料感 Emoji 喷射）
 class _Particle {
   final Key id = UniqueKey();
   Offset position;
   final String text;
+  final String? shape; // 'orb' | 'sparkle' | 'heart' | null(纯文字胶囊)
   final Color? color;
   final double fontSize;
   double progress = 0.0; // 0.0 -> 1.0
@@ -52,9 +53,62 @@ class _Particle {
   _Particle({
     required this.position,
     required this.text,
+    this.shape,
     this.color,
-    this.fontSize = 13,
+    this.fontSize = 11,
   });
+}
+
+class _VectorParticlePainter extends CustomPainter {
+  final String shape;
+  final Color color;
+
+  const _VectorParticlePainter({required this.shape, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+
+    if (shape == 'heart') {
+      final s = size.width * 0.42;
+      final path = Path()
+        ..moveTo(cx, cy + s * 0.35)
+        ..cubicTo(cx - s, cy - s * 0.35, cx - s * 1.1, cy + s * 0.45, cx, cy + s)
+        ..cubicTo(cx + s * 1.1, cy + s * 0.45, cx + s, cy - s * 0.35, cx, cy + s * 0.35);
+      canvas.drawPath(path, paint);
+    } else if (shape == 'sparkle') {
+      final r = size.width * 0.48;
+      final inner = r * 0.22;
+      final path = Path()
+        ..moveTo(cx, cy - r)
+        ..quadraticBezierTo(cx, cy, cx + r, cy)
+        ..quadraticBezierTo(cx, cy, cx, cy + r)
+        ..quadraticBezierTo(cx, cy, cx - r, cy)
+        ..quadraticBezierTo(cx, cy, cx, cy - r)
+        ..close();
+      canvas.drawPath(path, paint);
+      canvas.drawCircle(Offset(cx, cy), inner, paint..color = Colors.white.withValues(alpha: 0.85));
+    } else {
+      // 'orb' 柔和微光球
+      canvas.drawCircle(
+        Offset(cx, cy),
+        size.width * 0.42,
+        Paint()
+          ..color = color.withValues(alpha: 0.35)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+      );
+      canvas.drawCircle(Offset(cx, cy), size.width * 0.24, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _VectorParticlePainter oldDelegate) =>
+      oldDelegate.shape != shape || oldDelegate.color != color;
 }
 
 /// 移动端沉浸式互动乐园主界面
@@ -1905,29 +1959,38 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     return null;
   }
 
-  /// 释放轻柔微光特效粒子 (温润微光、柔和心芒，避免大串杂乱 emoji 喷射)
+  /// 释放克制的矢量微光粒子（彻底替代塑料感系统 Emoji 喷射）
   void _spawnParticles(Offset pos, {String? emoji, int count = 1}) {
-    final emojis = [emoji ?? '✨', '💕', '🐾'];
     final rnd = math.Random();
-    for (int i = 0; i < count; i++) {
-      final offsetX = (rnd.nextDouble() - 0.5) * 20;
-      final offsetY = (rnd.nextDouble() - 0.5) * 16;
+    final capped = count.clamp(1, 3);
+    final shapes = ['sparkle', 'orb', 'heart'];
+    final palette = [PokoPalette.pink_400, PokoPalette.sky_400, PokoPalette.amber_400];
+    for (int i = 0; i < capped; i++) {
+      final offsetX = (rnd.nextDouble() - 0.5) * 28;
+      final offsetY = (rnd.nextDouble() - 0.5) * 18;
       _particles.add(_Particle(
         position: Offset(pos.dx + offsetX, pos.dy + offsetY),
-        text: emojis[rnd.nextInt(emojis.length)],
-        fontSize: PokoFont.body,
+        text: '',
+        shape: shapes[rnd.nextInt(shapes.length)],
+        color: palette[rnd.nextInt(palette.length)],
+        fontSize: 10 + rnd.nextDouble() * 4,
       ));
     }
     _ensureParticleTimer();
   }
 
-  /// 释放属性增加浮动文字飘字 (+饱腹、+经验)
+  /// 释放克制的极简胶囊文字飘字（自动剥离多余 Emoji，保留清爽数值反馈）
   void _spawnTextParticle(Offset pos, String text, Color color) {
+    final clean = text
+        .replaceAll(RegExp(r'[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]', unicode: true), '')
+        .replaceAll(RegExp(r'\s{2,}'), ' ')
+        .trim();
+    if (clean.isEmpty) return;
     _particles.add(_Particle(
       position: pos,
-      text: text,
+      text: clean,
       color: color,
-      fontSize: PokoFont.body,
+      fontSize: PokoFont.caption,
     ));
     _ensureParticleTimer();
   }
@@ -4705,27 +4768,33 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                                 scale: p.progress < 0.25
                                     ? (0.7 + p.progress * 1.4)
                                     : (1.05 - (p.progress - 0.25) * 0.25),
-                                child: Text(
-                                  p.text,
-                                  style: TextStyle(
-                                    fontSize: p.fontSize,
-                                    fontWeight: FontWeight.w600,
-                                    color: p.color,
-                                    shadows: p.color != null
-                                        ? [
-                                            Shadow(
-                                              color: Colors.white.withValues(alpha: 0.85),
-                                              blurRadius: 3,
-                                            ),
-                                          ]
-                                        : [
-                                            Shadow(
-                                              color: PokoPalette.pink_400.withValues(alpha: 0.35),
-                                              blurRadius: 4,
-                                            ),
-                                          ],
-                                  ),
-                                ),
+                                child: p.shape != null
+                                    ? CustomPaint(
+                                        size: Size(p.fontSize, p.fontSize),
+                                        painter: _VectorParticlePainter(
+                                          shape: p.shape!,
+                                          color: p.color ?? PokoPalette.pink_400,
+                                        ),
+                                      )
+                                    : Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: PokoPalette.slate_900.withValues(alpha: 0.72),
+                                          borderRadius: BorderRadius.circular(99),
+                                          border: Border.all(
+                                            color: (p.color ?? PokoPalette.sky_400).withValues(alpha: 0.55),
+                                            width: 0.8,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          p.text,
+                                          style: TextStyle(
+                                            fontSize: p.fontSize,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
                               ),
                             ),
                           ),

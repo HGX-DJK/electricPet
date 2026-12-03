@@ -305,6 +305,48 @@ class TestWindowDeepFeatures(_IsolatedBase):
         ):
             self.assertTrue(callable(cls))
 
+    def test_body_part_touch_zones_and_circadian_ai(self):
+        self.assertEqual(PetWindow.classify_touch_zone(0.5, 0.25), "head")
+        self.assertEqual(PetWindow.classify_touch_zone(0.5, 0.50), "cheek")
+        self.assertEqual(PetWindow.classify_touch_zone(0.5, 0.70), "belly")
+        self.assertEqual(PetWindow.classify_touch_zone(0.1, 0.60), "paw_tail")
+        self.assertEqual(PetWindow.classify_touch_zone(0.5, 0.90), "paw_tail")
+
+        late_act = PetWindow.choose_autonomous_action(
+            hour=2, energy=80.0, hunger=80.0, cleanliness=80.0, is_well_cared=False
+        )
+        self.assertIn(late_act, ("DOZE_OFF", "STRETCH_YAWN", "SIT_WAG_TAIL"))
+
+        dirty_act = PetWindow.choose_autonomous_action(
+            hour=14, energy=80.0, hunger=80.0, cleanliness=15.0, is_well_cared=False
+        )
+        self.assertIn(dirty_act, ("WASH_FACE", "TILT_HEAD", "SIT_WAG_TAIL"))
+
+    def test_floating_text_particles_and_redesigned_layouts(self):
+        from pet.menus import QuickActionMenu, SettingsDialog, StatusDialog
+        _ensure_app()
+        m = PetModel()
+        w = PetWindow(m)
+        try:
+            before_n = len(w.renderer.particles)
+            w.renderer.spawn_text_particle("心情 +8 · 经验 +5", (56, 189, 248))
+            self.assertEqual(len(w.renderer.particles), before_n + 1)
+            self.assertEqual(w.renderer.particles[-1].particle_type, "text")
+
+            sd = StatusDialog(m)
+            self.assertEqual(sd.status_tabs.count(), 3)
+            sd.close()
+
+            cfg = SettingsDialog(m, w)
+            cfg.close()
+
+            qm = QuickActionMenu(m, w)
+            qm.close()
+
+            self.assertTrue(hasattr(w.dock, "btn_chat"))
+        finally:
+            w.close()
+
 
 class TestCrossEndBackupAndTts(_IsolatedBase):
     def test_portable_backup_roundtrip_code_and_json(self):

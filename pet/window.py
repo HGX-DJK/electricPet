@@ -850,14 +850,15 @@ class PetWindow(QWidget):
                             self.facing_left = False
                         self.next_action_time = now + 6.0
                     else:
-                        # 原地灵动才艺动作自主切换 (加权抽取，突出抓老鼠、玩毛线与纸箱躲猫猫的高光互动)
-                        act_choices = [
-                            "CATCH_MOUSE", "PLAY_YARN", "CARDBOARD_BOX", "WASH_FACE", "STRETCH_YAWN",
-                            "TILT_HEAD", "LOOK_AROUND", "SIT_WAG_TAIL", "HEAD_BOB_MUSIC",
-                            "CHASE_BUTTERFLY", "HAPPY_SPIN", "DOZE_OFF"
-                        ]
-                        weights = [0.16, 0.16, 0.15, 0.12, 0.10, 0.10, 0.07, 0.06, 0.04, 0.02, 0.01, 0.01]
-                        selected = random.choices(act_choices, weights=weights)[0]
+                        # 昼夜节律 + 四维体征驱动自主行为决策
+                        cur_hour = time.localtime().tm_hour
+                        selected = self.choose_autonomous_action(
+                            hour=cur_hour,
+                            energy=self.model.energy,
+                            hunger=self.model.hunger,
+                            cleanliness=self.model.cleanliness,
+                            is_well_cared=self.model.is_well_cared,
+                        )
                         # 20% 概率轻声冒出台词气泡，避免频繁打扰工作
                         say_line = (random.random() < 0.20)
                         # 专注模式下不打断番茄钟 —— 自主行为不该劫持用户的专注时段
@@ -869,6 +870,11 @@ class PetWindow(QWidget):
                 speed = 70.0  # 活泼的漫步速度 (像素/秒)
                 if getattr(self.model, "personality", "") == "ATHLETE":
                     speed *= 1.25  # 元气运动喵敏捷提速 25%！
+                cur_hour = time.localtime().tm_hour
+                if self.model.energy < 25.0 or (cur_hour >= 23 or cur_hour < 5):
+                    speed *= 0.72  # 犯困或深夜步履放缓
+                elif self.model.is_well_cared:
+                    speed *= 1.12  # 元气满分步履轻快
                 step = speed * dt
                 reached = False
 
@@ -1044,13 +1050,65 @@ class PetWindow(QWidget):
         self._pet_combo_timer.start(PET_COMBO_WINDOW_MS)
         return self._pet_combo
 
-    def _handle_pet_touch(self, is_click=False):
-        """摸头的统一出口：结算数值 → 记连击 → 给反馈。
+    @staticmethod
+    def classify_touch_zone(rel_x: float, rel_y: float) -> str:
+        """按窗口内相对坐标 (0~1) 划分触碰部位：head / cheek / belly / paw_tail。"""
+        if rel_y < 0.42:
+            return "head"
+        if rel_x < 0.22 or rel_x > 0.78 or rel_y >= 0.80:
+            return "paw_tail"
+        if rel_y < 0.62:
+            return "cheek"
+        return "belly"
 
-        :param is_click: 是否为单击（单击保留原有的 40% 随机台词，
-            轻抚则安静，避免一连挥下来就是一连串台词）。
-        """
+    @staticmethod
+    def choose_autonomous_action(
+        hour: int,
+        energy: float,
+        hunger: float,
+        cleanliness: float,
+        is_well_cared: bool,
+    ) -> str:
+        """结合昼夜节律与四维体征挑选最自然的自主行为。"""
+        if energy < 25.0 or hour >= 23 or hour < 5:
+            return random.choices(["DOZE_OFF", "STRETCH_YAWN", "SIT_WAG_TAIL"], weights=[0.50, 0.35, 0.15])[0]
+        if cleanliness < 30.0:
+            return random.choices(["WASH_FACE", "TILT_HEAD", "SIT_WAG_TAIL"], weights=[0.60, 0.25, 0.15])[0]
+        if hunger < 25.0:
+            return random.choices(["TILT_HEAD", "LOOK_AROUND", "SIT_WAG_TAIL"], weights=[0.50, 0.30, 0.20])[0]
+        if is_well_cared:
+            act_choices = [
+                "HAPPY_SPIN", "CHASE_BUTTERFLY", "PLAY_YARN", "CATCH_MOUSE",
+                "CARDBOARD_BOX", "HEAD_BOB_MUSIC", "WASH_FACE", "STRETCH_YAWN",
+            ]
+            weights = [0.18, 0.18, 0.16, 0.15, 0.12, 0.09, 0.06, 0.06]
+            return random.choices(act_choices, weights=weights)[0]
+        act_choices = [
+            "CATCH_MOUSE", "PLAY_YARN", "CARDBOARD_BOX", "WASH_FACE", "STRETCH_YAWN",
+            "TILT_HEAD", "LOOK_AROUND", "SIT_WAG_TAIL", "HEAD_BOB_MUSIC",
+            "CHASE_BUTTERFLY", "HAPPY_SPIN", "DOZE_OFF",
+        ]
+        weights = [0.16, 0.16, 0.15, 0.12, 0.10, 0.10, 0.07, 0.06, 0.04, 0.02, 0.01, 0.01]
+        return random.choices(act_choices, weights=weights)[0]
+
+    def _handle_pet_touch(self, is_click=False, zone="head"):
+        """摸头的统一出口：结算数值 → 浮动飘字 → 记连击 → 分部位反馈。"""
         gain = self.model.pet_head()
+        now_pop = time.time()
+        if (
+            hasattr(self, "renderer")
+            and hasattr(self.renderer, "spawn_text_particle")
+            and now_pop - getattr(self, "_last_stat_popup_time", 0.0) >= 1.2
+        ):
+            self._last_stat_popup_time = now_pop
+            parts = []
+            if gain.get("mood", 0) > 0:
+                parts.append(f"心情 +{int(round(gain['mood']))}")
+            parts.append(f"经验 +{int(round(gain.get('exp', 5)))}")
+            if gain.get("bonus_coins", 0) > 0:
+                parts.append(f"金币 +{gain['bonus_coins']}")
+            self.renderer.spawn_text_particle(" · ".join(parts), (56, 189, 248))
+
         combo = self._register_pet_touch()
 
         if combo >= PET_COMBO_TARGET:
@@ -1065,12 +1123,21 @@ class PetWindow(QWidget):
                 line.format(mood=int(gain["mood"]), exp=int(gain["exp"])),
                 duration=3.0,
             )
-        elif is_click and random.random() < 0.4:
-            self.dialogue.say(random.choice([
-                "摸摸头好舒服因~",
-                "主人最温柔啦！呼噜呼噜~",
-                "被主人关爱的感觉真好~ ✨"
-            ]))
+        elif is_click:
+            if zone == "cheek":
+                self.dialogue.say("挠下巴好舒服呀~ 呼噜呼噜蹭蹭主人手心 💕", duration=3.0)
+            elif zone == "belly":
+                self.renderer.trigger_landing_bounce()
+                self.dialogue.say("呀！肚皮好痒呀哈哈哈~ 别挠啦别挠啦 (打滚🐾)", duration=3.0)
+            elif zone == "paw_tail":
+                self.renderer.trigger_landing_bounce()
+                self.dialogue.say("哎呀！小尾巴和肉垫很敏感的啦~ (傲娇跳开一步 🐾)", duration=3.0)
+            elif random.random() < 0.45:
+                self.dialogue.say(random.choice([
+                    "摸摸头好舒服呀~",
+                    "主人最温柔啦！呼噜呼噜~",
+                    "被主人关爱的感觉真好~ ✨"
+                ]))
         return gain
 
     def _celebrate_pet_combo(self):
@@ -1196,6 +1263,29 @@ class PetWindow(QWidget):
                     self._stroke_triggered = True
                     self._handle_pet_touch()
                     self.renderer.trigger_pet()
+        else:
+            # 无点击「顺手撸猫」悬停手势：鼠标在宠物身上快速来回划动直接触发呼噜与爱心
+            self._mark_user_activity()
+            cur_pt = event.position()
+            last_hover = getattr(self, "_last_hover_pt", None)
+            self._last_hover_pt = cur_pt
+            if last_hover is not None:
+                step_d = math.hypot(cur_pt.x() - last_hover.x(), cur_pt.y() - last_hover.y())
+                if 2.0 < step_d < 80.0:
+                    self._hover_stroke_dist = getattr(self, "_hover_stroke_dist", 0.0) + step_d
+                    now_h = time.time()
+                    if (
+                        self._hover_stroke_dist >= 180.0
+                        and now_h - getattr(self, "_last_hover_pet_time", 0.0) >= 1.6
+                        and not self.model.is_sleeping
+                    ):
+                        self._hover_stroke_dist = 0.0
+                        self._last_hover_pet_time = now_h
+                        rel_x = cur_pt.x() / max(1, self.width())
+                        rel_y = cur_pt.y() / max(1, self.height())
+                        zone = self.classify_touch_zone(rel_x, rel_y)
+                        self._handle_pet_touch(is_click=False, zone=zone)
+                        self.renderer.trigger_pet()
 
     def mouseReleaseEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -1263,10 +1353,15 @@ class PetWindow(QWidget):
                 self.next_action_time = time.time() + random.uniform(2.0, 4.0)
             else:
                 self.setCursor(Qt.CursorShape.OpenHandCursor)
-                # 单击宠物触发抚摸并平滑浮现伴侣操作岛
+                # 单击宠物触发分部位抚摸并平滑浮现伴侣操作岛
                 if not getattr(self, '_stroke_triggered', False):
                     self._last_click_pet_time = time.time()
-                    self._handle_pet_touch(is_click=True)
+                    pos_local = event.position()
+                    zone = self.classify_touch_zone(
+                        pos_local.x() / max(1, self.width()),
+                        pos_local.y() / max(1, self.height()),
+                    )
+                    self._handle_pet_touch(is_click=True, zone=zone)
                     self.renderer.trigger_pet()
                 if self.model.sound_enabled and random.random() < 0.35:
                     sound_manager.play("meow")

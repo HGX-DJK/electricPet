@@ -9,7 +9,7 @@ from PyQt6.QtGui import QFont, QColor, QCursor
 from pet.audio import sound_manager
 from pet.menus import (
     FeedingDialog, WardrobeDialog, ActionShowDialog, PlayDialog, QuickActionMenu, FocusDialog,
-    SKIN_CATALOG,
+    ChatDialog, SKIN_CATALOG,
 )
 from pet.qt_safe import safe_slot
 
@@ -43,6 +43,9 @@ DOCK_PASTELS = {
     },
     "focus_active": {
         "bg": Alpha.sky_500_25, "border": Palette.sky_400, "hover_bg": Alpha.sky_400_35, "hover_border": Palette.sky_300, "pressed": Alpha.sky_600_40
+    },
+    "chat": {
+        "bg": Alpha.slate_800_80, "border": Palette.cyan_500, "hover_bg": Alpha.sky_500_20, "hover_border": Palette.sky_400, "pressed": Alpha.sky_700_40
     },
     "more": {
         "bg": Alpha.slate_800_80, "border": Palette.slate_500, "hover_bg": Alpha.slate_500_20, "hover_border": Palette.slate_400, "pressed": Alpha.slate_700_40
@@ -167,6 +170,10 @@ class PetCompanionDock(QWidget):
         # 8. 深度专注力场 (番茄钟)
         self.btn_focus = DockIconButton("🍅", "🍅 赛博深度专注时钟 (心流守护)", self._on_focus, "focus", self)
         dock_layout.addWidget(self.btn_focus)
+
+        # 8.5 AI 聊两句
+        self.btn_chat = DockIconButton("💬", "💬 和波可 AI 聊两句 (支持剪贴板与语音)", self._on_chat, "chat", self)
+        dock_layout.addWidget(self.btn_chat)
 
         # 竖向细微分割线
         sep = QFrame()
@@ -390,6 +397,11 @@ class PetCompanionDock(QWidget):
         self.hide()
         self.is_dock_visible = False
         QTimer.singleShot(30, safe_slot(lambda: FocusDialog(self.model, self.pet_window).exec()))
+
+    def _on_chat(self):
+        self.hide()
+        self.is_dock_visible = False
+        QTimer.singleShot(30, safe_slot(lambda: ChatDialog(self.model, self.pet_window).exec()))
 
     def _on_more(self):
         self.hide()
