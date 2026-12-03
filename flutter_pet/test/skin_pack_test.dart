@@ -43,10 +43,10 @@ void main() {
       final builtin = SkinPackService.getPack('custom:golden_kitten');
       expect(builtin, isNotNull);
       expect(builtin!.isAsset, isTrue);
-      expect(builtin.mode, equals('sequence'));
-      expect(builtin.resolveFramePath('IDLE', 0.0), equals('assets/custom_skins/golden_kitten/idle_0.png'));
-      expect(builtin.resolveFramePath('SLEEP', 0.0), equals('assets/custom_skins/golden_kitten/sleep_0.png'));
-      expect(builtin.resolveFramePath('PLAY_YARN', 0.0), equals('assets/custom_skins/golden_kitten/happy_0.png'));
+      expect(builtin.mode, equals('parts'));
+      expect(builtin.parts['body'], equals('assets/custom_skins/golden_kitten/parts/body.png'));
+      expect(builtin.parts['tail'], equals('assets/custom_skins/golden_kitten/parts/tail.png'));
+      expect(builtin.parts['eyes_blink'], equals('assets/custom_skins/golden_kitten/parts/eyes_blink.png'));
     } finally {
       await tmp.delete(recursive: true);
     }

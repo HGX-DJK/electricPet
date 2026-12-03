@@ -23,11 +23,12 @@ class CustomSkinPetView extends StatelessWidget {
     this.userScale = 1.0,
   });
 
-  Widget _buildImage(String path, {double size = 176}) {
+  Widget _buildImage(String path, {double size = 176, bool stableKey = false}) {
+    final imgKey = stableKey ? null : ValueKey(path);
     if (pack.isAsset) {
       return Image.asset(
         path,
-        key: ValueKey(path),
+        key: imgKey,
         width: size,
         height: size,
         fit: BoxFit.contain,
@@ -37,7 +38,7 @@ class CustomSkinPetView extends StatelessWidget {
     }
     return Image.file(
       File(path),
-      key: ValueKey(path),
+      key: imgKey,
       width: size,
       height: size,
       fit: BoxFit.contain,
@@ -77,91 +78,132 @@ class CustomSkinPetView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bucket = SkinPackManifest.stateBucket(state);
+    final isWalk = bucket == 'walk';
+    final isSleep = bucket == 'sleep';
+    final isHappy = bucket == 'happy';
+
+    final double hopOffset;
+    final double rockAngle;
+    final double breathWave;
+    if (isSleep) {
+      hopOffset = 0.0;
+      rockAngle = 0.0;
+      breathWave = math.sin(animTime * 1.35) * 0.020;
+    } else if (isWalk) {
+      hopOffset = math.sin(animTime * 6.5).abs() * 1.5;
+      rockAngle = math.sin(animTime * 6.5) * 0.018;
+      breathWave = math.sin(animTime * 6.5) * 0.008;
+    } else if (isHappy) {
+      hopOffset = math.sin(animTime * 5.0).abs() * 2.5;
+      rockAngle = math.sin(animTime * 3.8) * 0.028;
+      breathWave = math.sin(animTime * 5.0) * 0.012;
+    } else {
+      hopOffset = 0.0;
+      rockAngle = math.sin(animTime * 0.85) * 0.006;
+      breathWave = math.sin(animTime * 1.9) * 0.012;
+    }
+
     Widget body;
     if (pack.mode == 'parts' && pack.parts.isNotEmpty) {
       final parts = pack.parts;
-      final tailRot = math.sin(animTime * 3.2) * 0.14;
-      final headRot = math.sin(animTime * 1.8) * 0.045;
-      final headDy = math.sin(animTime * 2.4) * 1.5;
+      final tailRot = math.sin(animTime * 2.8) * (isHappy ? 0.12 : 0.075);
+      final headRot = parts.containsKey('head') ? math.sin(animTime * 1.8) * 0.045 : 0.0;
+      final headDy = parts.containsKey('head') ? math.sin(animTime * 2.4) * 1.5 : 0.0;
       final earRot = math.sin(animTime * 4.5) * 0.07;
 
+      // 每 3.6 秒自然眨眼一次（约 0.16 秒闭合）
+      final blinkPhase = animTime % 3.6;
+      final autoBlink = isBlinking || (blinkPhase > 3.44);
+
       String eyeKey = 'eyes_open';
-      if ((state == 'SLEEP' || state == 'DOZE_OFF') && parts.containsKey('eyes_sleep')) {
+      if (isSleep && parts.containsKey('eyes_sleep')) {
         eyeKey = 'eyes_sleep';
-      } else if (isBlinking && parts.containsKey('eyes_blink')) {
-        eyeKey = 'eyes_blink';
-      } else if ((state == 'HAPPY_SPIN' || state == 'CHASE_BUTTERFLY' || state == 'PLAY_YARN') &&
-          parts.containsKey('eyes_happy')) {
+      } else if (isHappy && parts.containsKey('eyes_happy')) {
         eyeKey = 'eyes_happy';
+      } else if (autoBlink && parts.containsKey('eyes_blink')) {
+        eyeKey = 'eyes_blink';
       }
 
+      final breathScaleY = 1.0 + breathWave;
+      final breathScaleX = 1.0 - breathWave * 0.45;
       body = SizedBox(
         width: 200,
         height: 200,
         child: Stack(
-          alignment: Alignment.center,
+          alignment: Alignment.bottomCenter,
           children: [
-            if (parts['tail'] != null)
-              Transform.rotate(angle: tailRot, child: _buildImage(parts['tail']!)),
-            if (parts['body'] != null) _buildImage(parts['body']!),
-            if (parts['ear_l'] != null)
-              Transform.translate(
-                offset: Offset(0, headDy),
-                child: Transform.rotate(angle: headRot - earRot, child: _buildImage(parts['ear_l']!)),
+            _buildGroundShadow(hopOffset: hopOffset),
+            Padding(
+              padding: EdgeInsets.only(bottom: 10.0 + hopOffset),
+              child: Transform.rotate(
+                alignment: Alignment.bottomCenter,
+                angle: rockAngle,
+                child: Transform(
+                  alignment: Alignment.bottomCenter,
+                  transform: Matrix4.diagonal3Values(breathScaleX, breathScaleY, 1.0),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (parts['tail'] != null)
+                        Transform.rotate(
+                          alignment: const Alignment(0.46, 0.58),
+                          angle: tailRot,
+                          child: _buildImage(parts['tail']!, stableKey: true),
+                        ),
+                      if (parts['body'] != null)
+                        _buildImage(parts['body']!, stableKey: true),
+                      if (parts['ear_l'] != null)
+                        Transform.translate(
+                          offset: Offset(0, headDy),
+                          child: Transform.rotate(
+                            angle: headRot - earRot,
+                            child: _buildImage(parts['ear_l']!, stableKey: true),
+                          ),
+                        ),
+                      if (parts['ear_r'] != null)
+                        Transform.translate(
+                          offset: Offset(0, headDy),
+                          child: Transform.rotate(
+                            angle: headRot + earRot,
+                            child: _buildImage(parts['ear_r']!, stableKey: true),
+                          ),
+                        ),
+                      if (parts['head'] != null)
+                        Transform.translate(
+                          offset: Offset(0, headDy),
+                          child: Transform.rotate(
+                            angle: headRot,
+                            child: _buildImage(parts['head']!, stableKey: true),
+                          ),
+                        ),
+                      if (parts[eyeKey] != null)
+                        Transform.translate(
+                          offset: Offset(0, headDy),
+                          child: Transform.rotate(
+                            angle: headRot,
+                            child: _buildImage(parts[eyeKey]!, stableKey: true),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
-            if (parts['ear_r'] != null)
-              Transform.translate(
-                offset: Offset(0, headDy),
-                child: Transform.rotate(angle: headRot + earRot, child: _buildImage(parts['ear_r']!)),
-              ),
-            if (parts['head'] != null)
-              Transform.translate(
-                offset: Offset(0, headDy),
-                child: Transform.rotate(angle: headRot, child: _buildImage(parts['head']!)),
-              ),
-            if (parts[eyeKey] != null)
-              Transform.translate(
-                offset: Offset(0, headDy),
-                child: Transform.rotate(angle: headRot, child: _buildImage(parts[eyeKey]!)),
-              ),
+            ),
           ],
         ),
       );
     } else {
       final path = pack.resolveFramePath(state, animTime);
-      final bucket = SkinPackManifest.stateBucket(state);
-      final isWalk = bucket == 'walk';
-      final isSleep = bucket == 'sleep';
-      final isHappy = bucket == 'happy';
       final isHighFps = pack.fps >= 6.0;
+      final effRock = (!isWalk && !isHappy && !isSleep && isHighFps) ? 0.0 : rockAngle;
+      final effBreath = (!isWalk && !isHappy && !isSleep && isHighFps) ? 0.0 : breathWave;
 
-      // 贴近真实猫咪的柔和重心微动；高帧率实拍序列待机直接由原片驱动呼吸与眨眼
-      final double hopOffset;
-      final double rockAngle;
-      final double breathWave;
-      if (isSleep) {
-        hopOffset = 0.0;
-        rockAngle = 0.0;
-        breathWave = math.sin(animTime * 1.35) * 0.020;
-      } else if (isWalk) {
-        hopOffset = math.sin(animTime * 6.5).abs() * 1.5;
-        rockAngle = math.sin(animTime * 6.5) * 0.018;
-        breathWave = math.sin(animTime * 6.5) * 0.008;
-      } else if (isHappy) {
-        hopOffset = math.sin(animTime * 5.0).abs() * 2.5;
-        rockAngle = math.sin(animTime * 3.8) * 0.028;
-        breathWave = math.sin(animTime * 5.0) * 0.012;
-      } else {
-        hopOffset = 0.0;
-        rockAngle = isHighFps ? 0.0 : math.sin(animTime * 0.85) * 0.006;
-        breathWave = isHighFps ? 0.0 : math.sin(animTime * 1.9) * 0.012;
-      }
-
-      final breathScaleY = 1.0 + breathWave;
-      final breathScaleX = 1.0 - breathWave * 0.45;
+      final breathScaleY = 1.0 + effBreath;
+      final breathScaleX = 1.0 - effBreath * 0.45;
       final frameWidget = path != null
           ? (isHighFps
-              ? _buildImage(path)
+              ? _buildImage(path, stableKey: true)
               : AnimatedSwitcher(
                   duration: PokoDuration.settle,
                   switchInCurve: PokoCurves.enter,

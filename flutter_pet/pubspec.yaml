@@ -32,6 +32,7 @@ flutter:
     - assets/audio/
     - assets/rooms/
     - assets/custom_skins/golden_kitten/
+    - assets/custom_skins/golden_kitten/parts/
     - assets/custom_skins/real_british_shorthair/
     - assets/custom_skins/real_ragdoll/
     - assets/custom_skins/real_maine_coon/
