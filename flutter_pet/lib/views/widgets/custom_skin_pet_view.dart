@@ -46,22 +46,28 @@ class CustomSkinPetView extends StatelessWidget {
     );
   }
 
-  Widget _buildGroundShadow() {
+  Widget _buildGroundShadow({double hopOffset = 0.0}) {
+    final shadowScale = (1.0 - hopOffset * 0.022).clamp(0.75, 1.0);
+    final shadowAlpha = (0.26 - hopOffset * 0.012).clamp(0.12, 0.26);
     return Positioned(
       bottom: 8,
       child: IgnorePointer(
-        child: Container(
-          width: 122,
-          height: 22,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(PokoRadius.pill),
-            gradient: RadialGradient(
-              colors: [
-                Colors.black.withValues(alpha: 0.26),
-                Colors.black.withValues(alpha: 0.10),
-                Colors.transparent,
-              ],
-              stops: const [0.0, 0.55, 1.0],
+        child: Transform.scale(
+          scaleX: shadowScale,
+          scaleY: shadowScale,
+          child: Container(
+            width: 122,
+            height: 22,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(PokoRadius.pill),
+              gradient: RadialGradient(
+                colors: [
+                  Colors.black.withValues(alpha: shadowAlpha),
+                  Colors.black.withValues(alpha: shadowAlpha * 0.38),
+                  Colors.transparent,
+                ],
+                stops: const [0.0, 0.55, 1.0],
+              ),
             ),
           ),
         ),
@@ -123,25 +129,58 @@ class CustomSkinPetView extends StatelessWidget {
       );
     } else {
       final path = pack.resolveFramePath(state, animTime);
-      final breathScaleY = 1.0 + math.sin(animTime * 2.1) * 0.015;
-      final breathScaleX = 1.0 - math.sin(animTime * 2.1) * 0.008;
+      final isWalk = state == 'WALK_LEFT' || state == 'WALK_RIGHT';
+      final isSleep = state == 'SLEEP' || state == 'DOZE_OFF';
+      final isHappy = state == 'HAPPY_SPIN' ||
+          state == 'CHASE_BUTTERFLY' ||
+          state == 'PLAY_YARN' ||
+          state == 'CATCH_MOUSE';
+
+      // 按状态匹配自然律动：走路轻快垫步、开心轻跳、睡觉深缓呼吸、待机微摇
+      final double hopOffset;
+      final double rockAngle;
+      final double breathWave;
+      if (isSleep) {
+        hopOffset = 0.0;
+        rockAngle = 0.0;
+        breathWave = math.sin(animTime * 1.35) * 0.022;
+      } else if (isWalk) {
+        hopOffset = math.sin(animTime * 7.5).abs() * 5.0;
+        rockAngle = math.sin(animTime * 7.5) * 0.036;
+        breathWave = math.sin(animTime * 7.5) * 0.012;
+      } else if (isHappy) {
+        hopOffset = math.sin(animTime * 6.2).abs() * 7.0;
+        rockAngle = math.sin(animTime * 4.8) * 0.048;
+        breathWave = math.sin(animTime * 6.2) * 0.016;
+      } else {
+        hopOffset = 0.0;
+        rockAngle = math.sin(animTime * 0.95) * 0.012;
+        breathWave = math.sin(animTime * 2.0) * 0.015;
+      }
+
+      final breathScaleY = 1.0 + breathWave;
+      final breathScaleX = 1.0 - breathWave * 0.5;
       body = SizedBox(
         width: 200,
         height: 200,
         child: Stack(
           alignment: Alignment.bottomCenter,
           children: [
-            _buildGroundShadow(),
+            _buildGroundShadow(hopOffset: hopOffset),
             Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Transform(
+              padding: EdgeInsets.only(bottom: 10.0 + hopOffset),
+              child: Transform.rotate(
                 alignment: Alignment.bottomCenter,
-                transform: Matrix4.diagonal3Values(breathScaleX, breathScaleY, 1.0),
-                child: AnimatedSwitcher(
-                  duration: PokoDuration.settle,
-                  switchInCurve: PokoCurves.enter,
-                  switchOutCurve: PokoCurves.exit,
-                  child: path != null ? _buildImage(path) : const SizedBox.shrink(),
+                angle: rockAngle,
+                child: Transform(
+                  alignment: Alignment.bottomCenter,
+                  transform: Matrix4.diagonal3Values(breathScaleX, breathScaleY, 1.0),
+                  child: AnimatedSwitcher(
+                    duration: PokoDuration.settle,
+                    switchInCurve: PokoCurves.enter,
+                    switchOutCurve: PokoCurves.exit,
+                    child: path != null ? _buildImage(path) : const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),
@@ -150,13 +189,23 @@ class CustomSkinPetView extends StatelessWidget {
       );
     }
 
-    return Transform(
-      alignment: Alignment.bottomCenter,
-      transform: Matrix4.diagonal3Values(
-        (facingLeft ? -1.0 : 1.0) * userScale,
-        userScale,
-        1.0,
-      ),
+    // 平滑转向插值，避免左右转身时生硬跳变
+    return TweenAnimationBuilder<double>(
+      duration: PokoDuration.fast,
+      curve: PokoCurves.standard,
+      tween: Tween<double>(end: facingLeft ? -1.0 : 1.0),
+      builder: (context, dirScale, child) {
+        final safeDir = dirScale.abs() < 0.05 ? (dirScale >= 0 ? 0.05 : -0.05) : dirScale;
+        return Transform(
+          alignment: Alignment.bottomCenter,
+          transform: Matrix4.diagonal3Values(
+            safeDir * userScale,
+            userScale,
+            1.0,
+          ),
+          child: child,
+        );
+      },
       child: body,
     );
   }

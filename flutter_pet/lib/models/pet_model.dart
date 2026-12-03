@@ -100,12 +100,6 @@ class MemoryEntry {
 class PetModel extends ChangeNotifier {
   final bool preferRealisticSkins;
 
-  PetModel({this.preferRealisticSkins = false}) {
-    if (preferRealisticSkins) {
-      skinId = 'custom:golden_kitten';
-    }
-  }
-
   static const Map<String, SkinConfig> realisticSkins = {
     'custom:golden_kitten': SkinConfig(
       id: 'custom:golden_kitten',
@@ -702,7 +696,10 @@ class PetModel extends ChangeNotifier {
   /// 异步磁盘载入完成凭证 (避免构造函数未完成时的读取时序竞态)
   late final Future<void> isReady;
 
-  PetModel() {
+  PetModel({this.preferRealisticSkins = false}) {
+    if (preferRealisticSkins) {
+      skinId = 'custom:golden_kitten';
+    }
     birthTime = DateTime.now().millisecondsSinceEpoch;
     isReady = loadFromDisk();
   }

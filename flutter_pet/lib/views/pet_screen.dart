@@ -4490,12 +4490,12 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                       animation: _petAnimations,
                       builder: (context, child) {
                         final customPack = SkinPackService.getPack(widget.petModel.skinId);
-                        final tilt = customPack != null ? _bodyTiltAngle * 0.25 : _bodyTiltAngle;
+                        final tilt = customPack != null ? _bodyTiltAngle * 0.55 : _bodyTiltAngle;
                         final sx = customPack != null
-                            ? 1.0 + (_squishScaleX.value - 1.0) * 0.25
+                            ? 1.0 + (_squishScaleX.value - 1.0) * 0.5
                             : _squishScaleX.value;
                         final sy = customPack != null
-                            ? 1.0 + (_squishScaleY.value - 1.0) * 0.25
+                            ? 1.0 + (_squishScaleY.value - 1.0) * 0.5
                             : _squishScaleY.value;
                         return Transform.rotate(
                           angle: tilt,
