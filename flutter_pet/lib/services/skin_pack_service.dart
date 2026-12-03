@@ -108,9 +108,7 @@ class SkinPackManifest {
         ((bucket == 'roll' || bucket == 'play') ? sequenceFrames['happy'] : null) ??
         sequenceFrames['idle'];
     if (seq != null && seq.isNotEmpty) {
-      // 睡眠呼吸放慢至 0.45 倍速，更贴近猫咪深缓呼吸节律
-      final effFps = bucket == 'sleep' ? math.max(1.0, fps * 0.45) : fps;
-      final idx = (math.max(0.0, animTime) * effFps).floor() % seq.length;
+      final idx = (math.max(0.0, animTime) * fps).floor() % seq.length;
       return seq[idx];
     }
     return single[bucket] ??
@@ -237,9 +235,9 @@ class SkinPackService {
         id: 'custom:golden_kitten',
         name: '金渐层萌猫',
         icon: '🐱',
-        desc: '实景主角金渐层（12fps 真猫待机循环 + 多互动状态）',
+        desc: '实景主角金渐层（全动作实拍级真猫视频循环）',
         mode: 'sequence',
-        fps: 12.0,
+        fps: 10.0,
         anchors: const SkinPackAnchors(
           head: Offset(0, -26),
           face: Offset(0, -14),
@@ -252,36 +250,22 @@ class SkinPackService {
             60,
             (i) => 'assets/custom_skins/golden_kitten/idle_$i.png',
           ),
-          'walk': const [
-            'assets/custom_skins/golden_kitten/walk_0.png',
-            'assets/custom_skins/golden_kitten/walk_1.png',
-            'assets/custom_skins/golden_kitten/walk_2.png',
-            'assets/custom_skins/golden_kitten/walk_3.png',
-            'assets/custom_skins/golden_kitten/walk_4.png',
-            'assets/custom_skins/golden_kitten/walk_5.png',
-            'assets/custom_skins/golden_kitten/walk_6.png',
-            'assets/custom_skins/golden_kitten/walk_7.png',
-          ],
-          'sleep': const [
-            'assets/custom_skins/golden_kitten/sleep_0.png',
-            'assets/custom_skins/golden_kitten/sleep_1.png',
-            'assets/custom_skins/golden_kitten/sleep_2.png',
-            'assets/custom_skins/golden_kitten/sleep_3.png',
-            'assets/custom_skins/golden_kitten/sleep_4.png',
-            'assets/custom_skins/golden_kitten/sleep_5.png',
-            'assets/custom_skins/golden_kitten/sleep_6.png',
-            'assets/custom_skins/golden_kitten/sleep_7.png',
-          ],
-          'happy': const [
-            'assets/custom_skins/golden_kitten/happy_0.png',
-            'assets/custom_skins/golden_kitten/happy_1.png',
-            'assets/custom_skins/golden_kitten/happy_2.png',
-            'assets/custom_skins/golden_kitten/happy_3.png',
-            'assets/custom_skins/golden_kitten/happy_4.png',
-            'assets/custom_skins/golden_kitten/happy_5.png',
-            'assets/custom_skins/golden_kitten/happy_6.png',
-            'assets/custom_skins/golden_kitten/happy_7.png',
-          ],
+          'walk': List<String>.generate(
+            48,
+            (i) => 'assets/custom_skins/golden_kitten/walk_$i.png',
+          ),
+          'sleep': List<String>.generate(
+            48,
+            (i) => 'assets/custom_skins/golden_kitten/sleep_$i.png',
+          ),
+          'happy': List<String>.generate(
+            48,
+            (i) => 'assets/custom_skins/golden_kitten/happy_$i.png',
+          ),
+          'play': List<String>.generate(
+            48,
+            (i) => 'assets/custom_skins/golden_kitten/play_$i.png',
+          ),
           'roll': const [
             'assets/custom_skins/golden_kitten/roll_0.png',
             'assets/custom_skins/golden_kitten/roll_1.png',
@@ -291,16 +275,6 @@ class SkinPackService {
             'assets/custom_skins/golden_kitten/roll_5.png',
             'assets/custom_skins/golden_kitten/roll_6.png',
             'assets/custom_skins/golden_kitten/roll_7.png',
-          ],
-          'play': const [
-            'assets/custom_skins/golden_kitten/play_0.png',
-            'assets/custom_skins/golden_kitten/play_1.png',
-            'assets/custom_skins/golden_kitten/play_2.png',
-            'assets/custom_skins/golden_kitten/play_3.png',
-            'assets/custom_skins/golden_kitten/play_4.png',
-            'assets/custom_skins/golden_kitten/play_5.png',
-            'assets/custom_skins/golden_kitten/play_6.png',
-            'assets/custom_skins/golden_kitten/play_7.png',
           ],
         },
         parts: const {

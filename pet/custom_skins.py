@@ -244,8 +244,7 @@ def resolve_custom_skin_image(
     frames = pack["frames"]
     seq = frames.get(bucket) or (frames.get("happy") if bucket in ("roll", "play") else None) or frames.get("idle")
     if seq:
-        eff_fps = max(1.0, pack["fps"] * 0.45) if bucket == "sleep" else pack["fps"]
-        idx = int(max(0.0, anim_time) * eff_fps) % len(seq)
+        idx = int(max(0.0, anim_time) * pack["fps"]) % len(seq)
         return seq[idx]
 
     single = pack["single"]

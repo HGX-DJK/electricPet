@@ -34,29 +34,46 @@ class CustomSkinPetView extends StatefulWidget {
 }
 
 class _CustomSkinPetViewState extends State<CustomSkinPetView> {
-  String? _precachedPackId;
+  String? _precachedKey;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _precachePackFramesIfNeeded();
+    _precacheActiveBucketIfNeeded();
   }
 
   @override
   void didUpdateWidget(covariant CustomSkinPetView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.pack.id != widget.pack.id) {
-      _precachePackFramesIfNeeded();
+    final oldBucket = _effectiveBucket(oldWidget.state, oldWidget.isPurring);
+    final newBucket = _effectiveBucket(widget.state, widget.isPurring);
+    if (oldWidget.pack.id != widget.pack.id || oldBucket != newBucket) {
+      _precacheActiveBucketIfNeeded();
     }
   }
 
-  void _precachePackFramesIfNeeded() {
-    if (_precachedPackId == widget.pack.id) return;
-    _precachedPackId = widget.pack.id;
+  String _effectiveBucket(String state, bool isPurring) {
+    final base = SkinPackManifest.stateBucket(state);
+    if (isPurring && base == 'idle' && (widget.pack.sequenceFrames['happy']?.isNotEmpty ?? false)) {
+      return 'happy';
+    }
+    return base;
+  }
+
+  /// 按当前动作桶按需预解码，既确保 10~12fps 零闪烁，又避免一次性撑爆手机图片缓存
+  void _precacheActiveBucketIfNeeded() {
+    final bucket = _effectiveBucket(widget.state, widget.isPurring);
+    final cacheKey = '${widget.pack.id}#$bucket';
+    if (_precachedKey == cacheKey) return;
+    _precachedKey = cacheKey;
+    final activeSeq = widget.pack.sequenceFrames[bucket] ??
+        widget.pack.sequenceFrames['idle'] ??
+        const <String>[];
     final paths = <String>{
-      for (final list in widget.pack.sequenceFrames.values) ...list,
+      ...activeSeq,
       ...widget.pack.parts.values,
-      ...widget.pack.single.values,
+      if (widget.pack.single[bucket] != null) widget.pack.single[bucket]!,
+      if (widget.pack.single['idle'] != null) widget.pack.single['idle']!,
     };
     for (final p in paths) {
       final provider = widget.pack.isAsset
@@ -131,7 +148,10 @@ class _CustomSkinPetViewState extends State<CustomSkinPetView> {
     final userScale = widget.userScale;
     final depthScale = widget.depthScale;
 
-    final bucket = SkinPackManifest.stateBucket(state);
+    final bucket = _effectiveBucket(state, isPurring);
+    final effectiveState = (bucket == 'happy' && SkinPackManifest.stateBucket(state) == 'idle')
+        ? 'HAPPY_SPIN'
+        : state;
     final isWalk = bucket == 'walk';
     final isSleep = bucket == 'sleep';
     final isHappy = bucket == 'happy' || bucket == 'roll' || bucket == 'play';
@@ -160,7 +180,7 @@ class _CustomSkinPetViewState extends State<CustomSkinPetView> {
     // 视线/交互探头微倾：跟随手指、食物或毛线球方向微微偏头，打破死盯镜头的呆板感
     final rawLook = lookOffset == null
         ? 0.0
-        : (lookOffset!.dx / 240.0).clamp(-1.0, 1.0) * 0.042;
+        : (lookOffset.dx / 240.0).clamp(-1.0, 1.0) * 0.042;
     final lookTilt = (facingLeft ? -rawLook : rawLook) +
         (isPurring ? math.sin(animTime * 5.2) * 0.022 : 0.0);
 
@@ -168,7 +188,7 @@ class _CustomSkinPetViewState extends State<CustomSkinPetView> {
     final activeActionSeq = bucket != 'idle' ? pack.sequenceFrames[bucket] : null;
     final hasActionSeq = activeActionSeq != null && activeActionSeq.isNotEmpty;
     final String? postureOverride = hasActionSeq
-        ? pack.resolveFramePath(state, animTime)
+        ? pack.resolveFramePath(effectiveState, animTime)
         : (isWalk && pack.single['walk'] != null)
             ? pack.single['walk']
             : (isSleep && pack.single['sleep'] != null)
@@ -267,16 +287,13 @@ class _CustomSkinPetViewState extends State<CustomSkinPetView> {
         ),
       );
     } else {
-      final path = postureOverride ?? pack.resolveFramePath(state, animTime);
+      final path = postureOverride ?? pack.resolveFramePath(effectiveState, animTime);
       final isMultiFrameAction = hasActionSeq && activeActionSeq.length > 1;
       final isHighFps = isMultiFrameAction || (postureOverride == null && pack.fps >= 6.0);
-      final effHop = isMultiFrameAction ? 0.0 : hopOffset;
-      final effRock = ((!isWalk && !isHappy && !isSleep && isHighFps) || isMultiFrameAction)
-          ? 0.0
-          : rockAngle;
-      final effBreath = ((!isWalk && !isHappy && !isSleep && isHighFps) || isMultiFrameAction)
-          ? 0.0
-          : breathWave;
+      // 实拍高帧率视频自带真实呼吸、迈步与肢体动作，彻底关闭人工叠加的缩放与摇晃
+      final effHop = isHighFps ? 0.0 : hopOffset;
+      final effRock = isHighFps ? 0.0 : rockAngle;
+      final effBreath = isHighFps ? 0.0 : breathWave;
 
       final breathScaleY = 1.0 + effBreath;
       final breathScaleX = 1.0 - effBreath * 0.45;
