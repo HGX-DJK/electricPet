@@ -1757,6 +1757,79 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
               _buildBondPrivilegeItem('⭐ 阶段 4 · 形影不离', '解锁专属帽子【璀璨星辉皇冠】', stage >= 4, isNight),
               _buildBondPrivilegeItem('👑 阶段 5 · 灵魂羁绊', '解锁终极专属称谓与灵魂心意相通', stage >= 5, isNight),
               const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(PokoSpace.md),
+                decoration: BoxDecoration(
+                  color: isNight ? PokoPalette.slate_900.withValues(alpha: 0.7) : PokoPalette.amber_50,
+                  borderRadius: BorderRadius.circular(PokoRadius.sm),
+                  border: Border.all(
+                    color: PokoPalette.amber_500.withValues(alpha: 0.35),
+                    width: 0.9,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '今日最爱美食：${widget.petModel.favoriteFood['name']}（心情 +50% · 亲密 +4）',
+                      style: TextStyle(
+                        fontSize: PokoFont.caption,
+                        fontWeight: FontWeight.w700,
+                        color: isNight ? PokoPalette.amber_300 : PokoPalette.amber_800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final entry in widget.petModel.dailyQuests.entries)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${entry.value['claimed'] == true ? '✓' : '•'} ${entry.value['title']} (${entry.value['progress']}/${entry.value['target']})',
+                                style: TextStyle(
+                                  fontSize: PokoFont.caption,
+                                  color: entry.value['claimed'] == true
+                                      ? PokoPalette.emerald_500
+                                      : (isNight ? PokoPalette.slate_200 : PokoPalette.slate_700),
+                                ),
+                              ),
+                            ),
+                            if (entry.value['claimed'] != true &&
+                                (entry.value['progress'] as num).toInt() >= (entry.value['target'] as num).toInt())
+                              GestureDetector(
+                                onTap: () {
+                                  final got = widget.petModel.claimQuest(entry.key);
+                                  if (got > 0) {
+                                    HapticService.medium();
+                                    Navigator.pop(ctx);
+                                    _showDialogueBubble('每日小目标达成！获得 +$got 赛博金币 ✨');
+                                  }
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: PokoPalette.amber_500,
+                                    borderRadius: BorderRadius.circular(PokoRadius.pill),
+                                  ),
+                                  child: Text(
+                                    '领取 +${entry.value['reward']}',
+                                    style: const TextStyle(
+                                      fontSize: PokoFont.tiny,
+                                      fontWeight: FontWeight.bold,
+                                      color: PokoPalette.slate_900,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
               if (stage >= 3 || stage >= 4)
                 Row(
                   children: [
@@ -3951,15 +4024,19 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   tiltX: _tiltX,
                   idleAnimation: _idleAnimController,
                 ),
-                // 天象交互隐藏热区（轻点光束/星月区域触发晴空微风或星光彩蛋）
+                // 天象交互隐藏热区（轻点光束/星月区域触发晴空微风或星光彩蛋；双击切换纯净剧场模式）
                 Positioned(
-                  top: 90,
+                  top: 76,
                   left: 24,
-                  width: 110,
-                  height: 90,
+                  right: 24,
+                  height: 110,
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onTap: isNight ? _onMoonTap : _onSunTap,
+                    onDoubleTap: () {
+                      HapticService.selection();
+                      setState(() => _isImmersiveMode = !_isImmersiveMode);
+                    },
                   ),
                 ),
 
@@ -3995,25 +4072,39 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     top: 92,
                     left: 18,
                     right: 18,
-                    child: ValueListenableBuilder<double>(
-                      valueListenable: _tiltNotifier,
-                      builder: (_, tilt, child) => Transform.translate(
-                        offset: Offset(tilt * -6.0, 0),
-                        child: child,
+                    child: AnimatedOpacity(
+                      opacity: _isImmersiveMode ? 0.0 : 1.0,
+                      duration: PokoDuration.base,
+                      child: IgnorePointer(
+                        ignoring: _isImmersiveMode,
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: _tiltNotifier,
+                          builder: (_, tilt, child) => Transform.translate(
+                            offset: Offset(tilt * -6.0, 0),
+                            child: child,
+                          ),
+                          child: FairyLightsRow(isNight: isNight, onTap: _onFairyLightsTap),
+                        ),
                       ),
-                      child: FairyLightsRow(isNight: isNight, onTap: _onFairyLightsTap),
                     ),
                   ),
                   Positioned(
                     top: 138,
                     left: 18,
-                    child: ValueListenableBuilder<double>(
-                      valueListenable: _tiltNotifier,
-                      builder: (_, tilt, child) => Transform.translate(
-                        offset: Offset(tilt * -8.0, 0),
-                        child: child,
+                    child: AnimatedOpacity(
+                      opacity: _isImmersiveMode ? 0.0 : 1.0,
+                      duration: PokoDuration.base,
+                      child: IgnorePointer(
+                        ignoring: _isImmersiveMode,
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: _tiltNotifier,
+                          builder: (_, tilt, child) => Transform.translate(
+                            offset: Offset(tilt * -8.0, 0),
+                            child: child,
+                          ),
+                          child: PolaroidFrame(isNight: isNight, photoAngle: _photoAngle, onTap: _onPhotoTap),
+                        ),
                       ),
-                      child: PolaroidFrame(isNight: isNight, photoAngle: _photoAngle, onTap: _onPhotoTap),
                     ),
                   ),
                   Positioned(
@@ -4591,6 +4682,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                       onTap: () {
                         SoundService.playPop();
                         _vibrate('medium');
+                        widget.petModel.recordQuestProgress('play_1');
                         _yarnBatCount = 0; // 重置拍球计数
                         final rnd = math.Random();
                         final vx = (rnd.nextDouble() * 10.0 + 4.0) * (rnd.nextBool() ? 1.0 : -1.0);

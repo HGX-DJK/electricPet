@@ -349,9 +349,10 @@ class TopDualIslands extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // 饱腹 & 心情双联药丸 (自然流线尺寸，紧凑呼吸)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1.5),
+            // 右侧只保留简洁的饱腹 & 心情双联药丸（去重天象徽章，告别拥挤截断）
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: t.surfaceAlt.withValues(
                     alpha: isNight ? 0.65 : 0.85,
@@ -363,23 +364,21 @@ class TopDualIslands extends StatelessWidget {
                   ),
                 ),
                 child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(
                       Icons.restaurant_rounded,
-                      size: PokoFont.micro + 1,
+                      size: PokoFont.tiny,
                       color: PokoPalette.amber_500,
                     ),
-                    const SizedBox(width: 2),
-                    // ⚠️ 饱腹/心情是**每秒都在变**的数值。
-                    // 主界面为了省性能已经不再因为数值衰减而整树重建，
-                    // 所以这两个读数必须自己监听模型 —— 否则会一直停在旧值上。
+                    const SizedBox(width: 3),
                     AnimatedBuilder(
                       animation: petModel,
                       builder: (context, _) => Text(
                         '${petModel.hunger.toInt()}%',
                         style: const TextStyle(
-                          fontSize: PokoFont.micro,
+                          fontSize: PokoFont.tiny,
                           fontWeight: FontWeight.w800,
                           height: 1.1,
                           color: PokoPalette.amber_700,
@@ -388,22 +387,22 @@ class TopDualIslands extends StatelessWidget {
                     ),
                     Container(
                       width: 1,
-                      height: 7,
-                      margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                      height: 8,
+                      margin: const EdgeInsets.symmetric(horizontal: 6),
                       color: t.border.withValues(alpha: 0.8),
                     ),
                     const Icon(
                       Icons.favorite_rounded,
-                      size: PokoFont.micro + 1,
+                      size: PokoFont.tiny,
                       color: PokoPalette.pink_400,
                     ),
-                    const SizedBox(width: 2),
+                    const SizedBox(width: 3),
                     AnimatedBuilder(
                       animation: petModel,
                       builder: (context, _) => Text(
                         '${petModel.mood.toInt()}%',
                         style: TextStyle(
-                          fontSize: PokoFont.micro,
+                          fontSize: PokoFont.tiny,
                           fontWeight: FontWeight.w800,
                           height: 1.1,
                           color: isNight
@@ -415,77 +414,11 @@ class TopDualIslands extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 3),
-              // 天象环境徽章 (轻触流转天光，可收缩适配窄屏)
-              Flexible(
-                child: BouncyTouchFeedback(
-                  scaleDown: 0.94,
-                  onTap: onSkyRhythmToggle,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
-                    decoration: BoxDecoration(
-                      color: (!isManualSky
-                              ? (isNight ? PokoPalette.indigo_600 : PokoPalette.mint_100)
-                              : (isNight ? PokoPalette.violet_800 : PokoPalette.amber_50))
-                          .withValues(alpha: isNight ? 0.35 : 0.85),
-                      borderRadius: BorderRadius.circular(PokoRadius.pill),
-                      border: Border.all(
-                        color: (!isManualSky
-                                ? (isNight ? PokoPalette.indigo_500 : PokoPalette.mint_800)
-                                : (isNight ? PokoPalette.violet_500 : PokoPalette.amber_700))
-                            .withValues(alpha: 0.3),
-                        width: 0.8,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          circadianTheme.icon,
-                          style: const TextStyle(fontSize: PokoFont.micro),
-                        ),
-                        const SizedBox(width: 2),
-                        Flexible(
-                          child: Text(
-                            circadianTheme.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: PokoFont.micro,
-                              fontWeight: FontWeight.w800,
-                              height: 1.1,
-                              color: t.textSecondary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 0.6),
-                          decoration: BoxDecoration(
-                            color: !isManualSky
-                                ? (isNight ? PokoPalette.indigo_500 : PokoPalette.mint_800)
-                                : (isNight ? PokoPalette.violet_500 : PokoPalette.amber_700),
-                            borderRadius: BorderRadius.circular(PokoRadius.xs),
-                          ),
-                          child: Text(
-                            !isManualSky ? '自然' : '模式',
-                            style: const TextStyle(
-                              fontSize: PokoFont.nano,
-                              fontWeight: FontWeight.w900,
-                              height: 1.1,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+            ),
             ],
           ),
           const SizedBox(height: 3),
-          // 下排：微晶水滴操控组 (声音、白噪音、足迹、天象)
+          // 下排：统一矢量微晶水滴操控组 (声音、白噪音、足迹、天象)
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -497,9 +430,10 @@ class TopDualIslands extends StatelessWidget {
                 activeAccent: PokoPalette.indigo_500,
                 tooltip: '音效开关',
                 onTap: onSoundToggle,
-                child: Text(
-                  SoundService.soundEnabled ? '🔊' : '🔇',
-                  style: const TextStyle(fontSize: PokoFont.small),
+                child: Icon(
+                  SoundService.soundEnabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                  size: PokoFont.body,
+                  color: SoundService.soundEnabled ? PokoPalette.indigo_500 : t.textMuted,
                 ),
               ),
               if (onAmbientToggle != null)
@@ -510,14 +444,17 @@ class TopDualIslands extends StatelessWidget {
                   active: ambientMode != 'none',
                   activeAccent: ambientMode == 'rain'
                       ? PokoPalette.sky_600
-                      : const Color(0xFF9333EA),
+                      : PokoPalette.violet_500,
                   tooltip: '助眠音效',
                   onTap: onAmbientToggle!,
-                  child: Text(
+                  child: Icon(
                     ambientMode == 'rain'
-                        ? '🌧️'
-                        : (ambientMode == 'purr' ? '🐱' : '🎵'),
-                    style: const TextStyle(fontSize: PokoFont.caption),
+                        ? Icons.water_drop_rounded
+                        : (ambientMode == 'purr' ? Icons.pets_rounded : Icons.music_note_rounded),
+                    size: PokoFont.body,
+                    color: ambientMode != 'none'
+                        ? (ambientMode == 'rain' ? PokoPalette.sky_500 : PokoPalette.violet_500)
+                        : t.textMuted,
                   ),
                 ),
               _actionPearlButton(
@@ -528,9 +465,10 @@ class TopDualIslands extends StatelessWidget {
                 activeAccent: PokoPalette.rose_500,
                 tooltip: '肉垫爪印',
                 onTap: onFootprintsToggle,
-                child: Text(
-                  petModel.enableFootprints ? '🐾' : '🧹',
-                  style: const TextStyle(fontSize: PokoFont.small),
+                child: Icon(
+                  petModel.enableFootprints ? Icons.pets_rounded : Icons.cleaning_services_rounded,
+                  size: PokoFont.body,
+                  color: petModel.enableFootprints ? PokoPalette.rose_500 : t.textMuted,
                 ),
               ),
               _actionPearlButton(
@@ -541,9 +479,10 @@ class TopDualIslands extends StatelessWidget {
                 activeAccent: PokoPalette.amber_500,
                 tooltip: '流转天象',
                 onTap: onSkyRhythmToggle,
-                child: Text(
-                  circadianTheme.icon,
-                  style: const TextStyle(fontSize: PokoFont.small),
+                child: Icon(
+                  isNight ? Icons.nights_stay_rounded : Icons.wb_sunny_rounded,
+                  size: PokoFont.body,
+                  color: isManualSky ? PokoPalette.amber_500 : (isNight ? PokoPalette.indigo_400 : PokoPalette.amber_500),
                 ),
               ),
             ],

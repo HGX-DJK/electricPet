@@ -874,6 +874,48 @@ class PetModel extends ChangeNotifier {
   /// 最近一次投喂是否命中今日最爱美食
   bool lastFeedWasFavorite = false;
 
+  /// 每日元气小目标（按 totalDays 每日重置）
+  int questDay = 1;
+  Map<String, Map<String, dynamic>> dailyQuests = _createDefaultQuests();
+
+  static Map<String, Map<String, dynamic>> _createDefaultQuests() => {
+        'feed_1': {'title': '投喂 1 次美食', 'progress': 0, 'target': 1, 'reward': 15, 'claimed': false},
+        'pet_5': {'title': '抚摸波可 5 次', 'progress': 0, 'target': 5, 'reward': 15, 'claimed': false},
+        'play_1': {'title': '逗球或激光玩耍 1 次', 'progress': 0, 'target': 1, 'reward': 20, 'claimed': false},
+      };
+
+  void _syncDailyQuestsReset() {
+    final day = totalDays > 0 ? totalDays : 1;
+    if (day > questDay) {
+      questDay = day;
+      dailyQuests = _createDefaultQuests();
+    }
+  }
+
+  void recordQuestProgress(String questId, {int delta = 1}) {
+    _syncDailyQuestsReset();
+    final q = dailyQuests[questId];
+    if (q == null || q['claimed'] == true) return;
+    final target = (q['target'] as num).toInt();
+    final cur = (q['progress'] as num).toInt();
+    if (cur < target) {
+      q['progress'] = (cur + delta).clamp(0, target);
+    }
+  }
+
+  int claimQuest(String questId) {
+    _syncDailyQuestsReset();
+    final q = dailyQuests[questId];
+    if (q == null || q['claimed'] == true) return 0;
+    if ((q['progress'] as num).toInt() < (q['target'] as num).toInt()) return 0;
+    q['claimed'] = true;
+    final reward = (q['reward'] as num).toInt();
+    coins += reward;
+    notifyListeners();
+    saveToDisk();
+    return reward;
+  }
+
   /// 今日最爱美食（按陪伴天数确定性轮换）
   Map<String, dynamic> get favoriteFood {
     final idx = (totalDays > 0 ? totalDays - 1 : 0) % foodMenu.length;
@@ -911,6 +953,7 @@ class PetModel extends ChangeNotifier {
     intimacy += isFav ? 12 : 8;
     totalFedCount += 1;
     weight += 0.02;
+    recordQuestProgress('feed_1');
     addExp(expGain);
 
     // 第一次被投喂 —— 这是最该被记住的一刻
@@ -975,6 +1018,7 @@ class PetModel extends ChangeNotifier {
     final moodGain = personality == 'ATHLETE' ? 9.0 : 4.5;
     mood = (mood + moodGain).clamp(0.0, 100.0);
     intimacy += 3;
+    recordQuestProgress('pet_5');
     addExp(4.0);
     addPersonalityPoint('sport', 1);
     notifyListeners();
@@ -1194,6 +1238,8 @@ class PetModel extends ChangeNotifier {
       'enableHaptics': enableHaptics,
       'enableFootprints': enableFootprints,
       'userScale': userScale,
+      'questDay': questDay,
+      'dailyQuests': dailyQuests.map((k, v) => MapEntry(k, Map<String, dynamic>.from(v))),
       'memories': memories.map((m) => m.toMap()).toList(),
     };
   }
@@ -1238,6 +1284,21 @@ class PetModel extends ChangeNotifier {
     enableHaptics = data['enableHaptics'] ?? enableHaptics;
     enableFootprints = data['enableFootprints'] ?? enableFootprints;
     userScale = (data['userScale'] as num?)?.toDouble() ?? userScale;
+    questDay = (data['questDay'] as num?)?.toInt() ?? questDay;
+    final rawQuests = data['dailyQuests'];
+    if (rawQuests is Map) {
+      final defaults = _createDefaultQuests();
+      for (final entry in defaults.entries) {
+        final saved = rawQuests[entry.key];
+        if (saved is Map) {
+          entry.value['progress'] = ((saved['progress'] as num?)?.toInt() ?? 0)
+              .clamp(0, (entry.value['target'] as num).toInt());
+          entry.value['claimed'] = saved['claimed'] == true;
+        }
+      }
+      dailyQuests = defaults;
+    }
+    _syncDailyQuestsReset();
     // 时光纪念相册：真实记录，跟着存档一起走
     if (data['memories'] != null) {
       final loaded = (data['memories'] as List<dynamic>)
