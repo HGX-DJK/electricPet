@@ -3994,7 +3994,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
               fit: StackFit.expand,
               children: [
                 // 0. 写实实景房间底图（默认客厅日/夜 + 日式樱花榻榻米）
-                if (RealisticRoomBackdrop.hasAssetFor(habitat))
+                if (widget.petModel.preferRealisticSkins &&
+                    RealisticRoomBackdrop.hasAssetFor(habitat))
                   Positioned.fill(
                     child: RealisticRoomBackdrop(
                       habitat: habitat,
@@ -4052,8 +4053,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   ),
                 ),
 
-              // 0.1 房间立体景深：未配置写实实景底图的小窝场景继续使用矢量地台与背景软装
-              if (!RealisticRoomBackdrop.hasAssetFor(habitat)) ...[
+              // 0.1 房间立体景深：未启用写实实景底图的小窝场景继续使用矢量地台与背景软装
+              if (!(widget.petModel.preferRealisticSkins &&
+                  RealisticRoomBackdrop.hasAssetFor(habitat))) ...[
                 Positioned(
                   top: floorTop,
                   left: -18,
