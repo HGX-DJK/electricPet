@@ -248,6 +248,8 @@ class SkinPackService {
         },
         single: {
           'idle': 'assets/custom_skins/golden_kitten/idle.png',
+          'walk': 'assets/custom_skins/golden_kitten/walk_0.png',
+          'sleep': 'assets/custom_skins/golden_kitten/sleep_0.png',
         },
         isAsset: true,
       ),

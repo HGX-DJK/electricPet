@@ -11,7 +11,10 @@ class CustomSkinPetView extends StatelessWidget {
   final double animTime;
   final bool facingLeft;
   final bool isBlinking;
+  final bool isPurring;
+  final Offset? lookOffset;
   final double userScale;
+  final double depthScale;
 
   const CustomSkinPetView({
     super.key,
@@ -20,7 +23,10 @@ class CustomSkinPetView extends StatelessWidget {
     required this.animTime,
     this.facingLeft = false,
     this.isBlinking = false,
+    this.isPurring = false,
+    this.lookOffset,
     this.userScale = 1.0,
+    this.depthScale = 1.0,
   });
 
   Widget _buildImage(String path, {double size = 176, bool stableKey = false}) {
@@ -104,10 +110,26 @@ class CustomSkinPetView extends StatelessWidget {
       breathWave = math.sin(animTime * 1.9) * 0.012;
     }
 
+    // 视线/交互探头微倾：跟随手指、食物或毛线球方向微微偏头，打破死盯镜头的呆板感
+    final rawLook = lookOffset == null
+        ? 0.0
+        : (lookOffset!.dx / 240.0).clamp(-1.0, 1.0) * 0.042;
+    final lookTilt = (facingLeft ? -rawLook : rawLook) +
+        (isPurring ? math.sin(animTime * 5.2) * 0.022 : 0.0);
+
+    // 若分层皮肤包在走路/睡觉时配有专属全姿图（如迈步走姿、蜷缩睡姿），优先切到真实姿态图
+    final String? postureOverride = (isWalk && pack.single['walk'] != null)
+        ? pack.single['walk']
+        : (isSleep && pack.single['sleep'] != null)
+            ? pack.single['sleep']
+            : null;
+
     Widget body;
-    if (pack.mode == 'parts' && pack.parts.isNotEmpty) {
+    if (pack.mode == 'parts' && pack.parts.isNotEmpty && postureOverride == null) {
       final parts = pack.parts;
-      final tailRot = math.sin(animTime * 2.8) * (isHappy ? 0.12 : 0.075);
+      final tailSpeed = isPurring ? 4.2 : 2.8;
+      final tailAmp = (isHappy || isPurring) ? 0.12 : 0.075;
+      final tailRot = math.sin(animTime * tailSpeed) * tailAmp;
       final headRot = parts.containsKey('head') ? math.sin(animTime * 1.8) * 0.045 : 0.0;
       final headDy = parts.containsKey('head') ? math.sin(animTime * 2.4) * 1.5 : 0.0;
       final earRot = math.sin(animTime * 4.5) * 0.07;
@@ -119,7 +141,7 @@ class CustomSkinPetView extends StatelessWidget {
       String eyeKey = 'eyes_open';
       if (isSleep && parts.containsKey('eyes_sleep')) {
         eyeKey = 'eyes_sleep';
-      } else if (isHappy && parts.containsKey('eyes_happy')) {
+      } else if ((isHappy || isPurring) && parts.containsKey('eyes_happy')) {
         eyeKey = 'eyes_happy';
       } else if (autoBlink && parts.containsKey('eyes_blink')) {
         eyeKey = 'eyes_blink';
@@ -138,7 +160,7 @@ class CustomSkinPetView extends StatelessWidget {
               padding: EdgeInsets.only(bottom: 10.0 + hopOffset),
               child: Transform.rotate(
                 alignment: Alignment.bottomCenter,
-                angle: rockAngle,
+                angle: rockAngle + lookTilt,
                 child: Transform(
                   alignment: Alignment.bottomCenter,
                   transform: Matrix4.diagonal3Values(breathScaleX, breathScaleY, 1.0),
@@ -194,8 +216,8 @@ class CustomSkinPetView extends StatelessWidget {
         ),
       );
     } else {
-      final path = pack.resolveFramePath(state, animTime);
-      final isHighFps = pack.fps >= 6.0;
+      final path = postureOverride ?? pack.resolveFramePath(state, animTime);
+      final isHighFps = postureOverride == null && pack.fps >= 6.0;
       final effRock = (!isWalk && !isHappy && !isSleep && isHighFps) ? 0.0 : rockAngle;
       final effBreath = (!isWalk && !isHappy && !isSleep && isHighFps) ? 0.0 : breathWave;
 
@@ -222,7 +244,7 @@ class CustomSkinPetView extends StatelessWidget {
               padding: EdgeInsets.only(bottom: 10.0 + hopOffset),
               child: Transform.rotate(
                 alignment: Alignment.bottomCenter,
-                angle: rockAngle,
+                angle: effRock + (isSleep ? 0.0 : lookTilt),
                 child: Transform(
                   alignment: Alignment.bottomCenter,
                   transform: Matrix4.diagonal3Values(breathScaleX, breathScaleY, 1.0),
@@ -235,11 +257,12 @@ class CustomSkinPetView extends StatelessWidget {
       );
     }
 
+    final totalScale = userScale * depthScale;
     return Transform(
       alignment: Alignment.bottomCenter,
       transform: Matrix4.diagonal3Values(
-        (facingLeft ? -1.0 : 1.0) * userScale,
-        userScale,
+        (facingLeft ? -1.0 : 1.0) * totalScale,
+        totalScale,
         1.0,
       ),
       child: body,

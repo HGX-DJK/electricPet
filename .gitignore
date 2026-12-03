@@ -18,7 +18,9 @@ eggs/
 /lib/
 !flutter_pet/lib/
 lib64/
-parts/
+/parts/
+!custom_skins/**/parts/
+!flutter_pet/assets/**/parts/
 sdist/
 var/
 wheels/

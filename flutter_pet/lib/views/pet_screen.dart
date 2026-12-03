@@ -4519,12 +4519,22 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                               child: Builder(
                                 builder: (context) {
                                   if (customPack != null) {
+                                    final depthT = ((_petY - floorTop) /
+                                            math.max(1.0, screenSize.height - floorTop - 110.0))
+                                        .clamp(0.0, 1.0);
+                                    final depthScale = 0.84 + depthT * 0.24;
+                                    final lookTarget = (_isYarnFlying || _isYarnDragging)
+                                        ? Offset(_yarnX - _petX, _yarnY - _petY)
+                                        : (_touchPos ?? _lookTargetPos);
                                     return CustomSkinPetView(
                                       pack: customPack,
                                       state: _state,
                                       animTime: _animTime,
                                       facingLeft: _facingLeft,
+                                      isPurring: _isPurring,
+                                      lookOffset: lookTarget,
                                       userScale: _userScale,
+                                      depthScale: depthScale,
                                     );
                                   }
                                   return CustomPaint(
