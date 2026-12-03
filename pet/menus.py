@@ -2367,6 +2367,18 @@ class FeedingDialog(ModernBaseDialog):
         info_layout.addWidget(desc_lbl)
         layout.addWidget(info_card)
 
+        # 今日偏爱美食提示横幅
+        fav = self.model.favorite_food
+        self.fav_banner = QLabel(
+            f"🌟 今日最爱美食：{fav['icon']} {fav['name']}（心情 +50% · 额外亲密度！）   |   🪙 金币: {self.model.coins}"
+        )
+        self.fav_banner.setFont(QFont("Microsoft YaHei UI", 9, QFont.Weight.Bold))
+        self.fav_banner.setStyleSheet(qss(
+            "color: @amber_400@; background: @slate_900_85@; border: 1px solid @amber_500@; border-radius: 8px; padding: 6px 10px;"
+        ))
+        self.fav_banner.setWordWrap(True)
+        layout.addWidget(self.fav_banner)
+
         # 营养美食列表
         title = QLabel("选择给萌宠投喂的营养美食：")
         title.setFont(QFont("Microsoft YaHei UI", 11, QFont.Weight.Bold))
@@ -2394,18 +2406,31 @@ class FeedingDialog(ModernBaseDialog):
         food_layout.setSpacing(6)
 
         for code, emoji, name, desc in foods:
-            btn = ActionCardButton(emoji, name, desc)
+            display_name = f"{name} 🌟今日最爱" if code == fav["code"] else name
+            btn = ActionCardButton(emoji, display_name, desc)
             btn.clicked.connect(lambda checked, c=code: self._feed_item(c))
             food_layout.addWidget(btn)
+
+        # 金币特供养成道具
+        shop_lbl = QLabel("🪙 金币养成特供商店：")
+        shop_lbl.setFont(QFont("Microsoft YaHei UI", 10, QFont.Weight.Bold))
+        shop_lbl.setStyleSheet(qss("color: @amber_400@; margin-top: 6px; background: transparent; border: none;"))
+        food_layout.addWidget(shop_lbl)
+
+        shop_items = [
+            ("growth_candy", "🍬", "奇迹成长糖果 (30🪙)", "成长 +45 · 心情 +20 · 经验 +15"),
+            ("energy_drink", "⚡", "元气活力饮 (15🪙)", "精力 +45 · 心情 +15"),
+            ("personality_potion", "🧪", "性格重塑药水 (50🪙)", "重置性格积分，重新培养路线"),
+        ]
+        for scode, semoji, sname, sdesc in shop_items:
+            sbtn = ActionCardButton(semoji, sname, sdesc)
+            sbtn.clicked.connect(lambda checked, c=scode: self._buy_nurturing_item(c))
+            food_layout.addWidget(sbtn)
 
         scroll.setWidget(food_container)
         layout.addWidget(scroll)
 
-    def _feed_item(self, food_code):
-        food_name, growth_add = self.model.feed(food_code)
-        self.pet_window.renderer.trigger_eat(food_code)
-        self.pet_window.check_resize_for_growth()
-
+    def _refresh_growth_header(self):
         stage_info = self.model.stage_info
         self.stage_lbl.setText(f"🌟 当前阶梯: {stage_info['name']}")
         self.weight_lbl.setText(f"⚖️ 体重: {self.model.weight} kg")
@@ -2418,8 +2443,37 @@ class FeedingDialog(ModernBaseDialog):
         self.growth_val_lbl.setText(display_growth)
         self.growth_bar.setMaximum(target)
         self.growth_bar.setValue(min(target, curr_growth))
+        fav = self.model.favorite_food
+        self.fav_banner.setText(
+            f"🌟 今日最爱美食：{fav['icon']} {fav['name']}（心情 +50% · 额外亲密度！）   |   🪙 金币: {self.model.coins}"
+        )
 
-        self.pet_window.dialogue.say(f"啊呜！好香的【{food_name}】！成长值 +{int(growth_add)}，身体又长大啦~ (๑´ڡ`๑)")
+    def _feed_item(self, food_code):
+        food_name, growth_add = self.model.feed(food_code)
+        self.pet_window.renderer.trigger_eat(food_code)
+        self.pet_window.check_resize_for_growth()
+        self._refresh_growth_header()
+
+        meta = getattr(self.model, "last_feed_meta", {})
+        if meta.get("is_favorite"):
+            self.pet_window.dialogue.say(
+                f"🌟 哇！是波可今天最爱的【{food_name}】！幸福感爆棚，亲密度额外 +{meta.get('intimacy_bonus', 0)}！💕"
+            )
+        elif meta.get("is_full"):
+            self.pet_window.dialogue.say(
+                f"嗝~ 波可已经很饱啦，【{food_name}】吃得肚皮圆滚滚！下次可以试试点心或去运动一下~ (๑´ڡ`๑)"
+            )
+        else:
+            self.pet_window.dialogue.say(f"啊呜！好香的【{food_name}】！成长值 +{int(growth_add)}，身体又长大啦~ (๑´ڡ`๑)")
+
+    def _buy_nurturing_item(self, item_code):
+        res = self.model.use_nurturing_item(item_code)
+        if not res.get("ok"):
+            self.pet_window.dialogue.say(f"🪙 {res.get('error', '金币不足')}，快去互动、专注或完成每日小目标赚金币吧~")
+            return
+        self.pet_window.check_resize_for_growth()
+        self._refresh_growth_header()
+        self.pet_window.dialogue.say(res.get("msg", "使用成功！✨"))
 
 class PlayDialog(ModernBaseDialog):
     """趣味小游戏互动"""
@@ -2482,6 +2536,11 @@ class PlayDialog(ModernBaseDialog):
         btn_wand = ActionCardButton("🪄", "晃动逗宠棒", "欢快扑腾与追逐逗趣")
         btn_wand.clicked.connect(self._play_wand)
         layout.addWidget(btn_wand)
+
+        # 桌面激光笔追逐
+        btn_laser = ActionCardButton("🔴", "桌面激光笔追逐", "波可追着你的鼠标满屏幕飞扑（12秒）")
+        btn_laser.clicked.connect(self._play_laser)
+        layout.addWidget(btn_laser)
 
         # 动作才艺大赏入口
         btn_talents = ActionCardButton("🎭", "动作才艺大赏", "点播展示全部 14 项专属动作")
@@ -2553,6 +2612,11 @@ class PlayDialog(ModernBaseDialog):
         self.pet_window.renderer.trigger_pet()
         self.pet_window.dialogue.say("哇！看波可的飞身扑击！捉到逗宠棒啦！(扑腾🐾)")
         self._schedule_close(1200)
+
+    def _play_laser(self):
+        sound_manager.play("click")
+        self.accept()
+        self.pet_window.start_laser_chase(12.0)
 
 class ActionShowDialog(ModernBaseDialog):
     """
@@ -2933,12 +2997,22 @@ class StatusDialog(ModernBaseDialog):
         name_lbl.setFont(QFont("Microsoft YaHei UI", 13, QFont.Weight.Bold))
         name_lbl.setStyleSheet(qss("color: @slate_50@; background: transparent; border: none;"))
         stage_info = model.stage_info
-        title_lbl = QLabel(f"{stage_info['name']} · 陪伴第 {model.total_days} 天 · 亲密度: {model.intimacy} 点 · 体重: {model.weight}kg")
+        bond_info = model.bond_info
+        buff_str = " · ✨元气满分" if model.is_well_cared else ""
+        title_lbl = QLabel(
+            f"{stage_info['name']} · 第 {model.total_days} 天 · {bond_info['title']} ({model.intimacy}){buff_str}"
+        )
         title_lbl.setStyleSheet(qss("color: @sky_400@; font-weight: 500; font-size: 11px;"))
         title_info.addWidget(name_lbl)
         title_info.addWidget(title_lbl)
         header.addLayout(title_info)
         layout.addLayout(header)
+
+        # 羁绊特权提示条
+        bond_lbl = QLabel(f"💞 羁绊 Lv.{bond_info['tier']} 特权: {bond_info['bonus']}   |   ⚖️ {model.weight}kg")
+        bond_lbl.setFont(QFont("Microsoft YaHei UI", 8))
+        bond_lbl.setStyleSheet(qss("color: @pink_400@; background: transparent; border: none;"))
+        layout.addWidget(bond_lbl)
 
         # 成长进度条
         growth_box = QVBoxLayout()
@@ -3101,11 +3175,27 @@ class StatusDialog(ModernBaseDialog):
             q_layout.addLayout(row_q)
 
         if getattr(model, "memories", None):
-            latest = model.memories[0]
-            mem_lbl = QLabel(f"📖 最新手账: {latest.get('emoji', '🐾')} {latest.get('title', '')}")
-            mem_lbl.setFont(QFont("Microsoft YaHei UI", 8))
-            mem_lbl.setStyleSheet(qss("color: @amber_400@; background: transparent; border: none; padding-top: 2px;"))
-            q_layout.addWidget(mem_lbl)
+            mem_title = QLabel(f"📖 成长手账 ({len(model.memories)} 条)")
+            mem_title.setFont(QFont("Microsoft YaHei UI", 8, QFont.Weight.Bold))
+            mem_title.setStyleSheet(qss("color: @amber_400@; background: transparent; border: none; padding-top: 2px;"))
+            q_layout.addWidget(mem_title)
+            mem_scroll = QScrollArea()
+            mem_scroll.setWidgetResizable(True)
+            mem_scroll.setFixedHeight(64)
+            mem_scroll.setFrameShape(QFrame.Shape.NoFrame)
+            mem_scroll.setStyleSheet("border: none; background: transparent;")
+            mem_box = QWidget()
+            mem_box_layout = QVBoxLayout(mem_box)
+            mem_box_layout.setContentsMargins(0, 0, 0, 0)
+            mem_box_layout.setSpacing(2)
+            for m in model.memories[:20]:
+                ml = QLabel(f"{m.get('emoji', '🐾')} {m.get('title', '')} — {m.get('desc', '')}")
+                ml.setFont(QFont("Microsoft YaHei UI", 8))
+                ml.setWordWrap(True)
+                ml.setStyleSheet(qss("color: @slate_300@; background: transparent; border: none;"))
+                mem_box_layout.addWidget(ml)
+            mem_scroll.setWidget(mem_box)
+            q_layout.addWidget(mem_scroll)
 
         layout.addWidget(quest_card)
 

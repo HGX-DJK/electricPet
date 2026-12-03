@@ -154,5 +154,75 @@ class TestBubbleSyncCaching(_IsolatedBase):
             w.close()
 
 
+class TestNurturingUpgrades(_IsolatedBase):
+    def test_bond_tiers_and_perks(self):
+        m = PetModel()
+        self.assertEqual(m.bond_info["tier"], 1)
+
+        m.intimacy = 60
+        self.assertEqual(m.bond_info["tier"], 2)
+        coins_before = m.coins
+        gain = m.pet_head()
+        self.assertEqual(gain["bonus_coins"], 1)
+        self.assertEqual(m.coins, coins_before + 1)
+
+        m.intimacy = 750
+        self.assertEqual(m.bond_info["tier"], 5)
+
+    def test_well_cared_buff(self):
+        m = PetModel()
+        m.hunger = 85.0
+        m.mood = 85.0
+        m.energy = 85.0
+        m.cleanliness = 85.0
+        self.assertTrue(m.is_well_cared)
+
+        m.hunger = 50.0
+        self.assertFalse(m.is_well_cared)
+
+    def test_favorite_food_and_fullness_meta(self):
+        m = PetModel()
+        fav_code = m.favorite_food["code"]
+        m.mood = 50.0
+        m.hunger = 96.0
+        m.feed(fav_code)
+        self.assertTrue(m.last_feed_meta["is_favorite"])
+        self.assertGreater(m.last_feed_meta["intimacy_bonus"], 0)
+        if fav_code in ("milk", "fish", "steak"):
+            self.assertTrue(m.last_feed_meta["is_full"])
+
+    def test_nurturing_shop_items(self):
+        m = PetModel()
+        m.coins = 10
+        fail_res = m.use_nurturing_item("growth_candy")
+        self.assertFalse(fail_res["ok"])
+
+        m.coins = 100
+        m.personality_stats = {"tech": 20, "sport": 0, "lazy": 0}
+        candy_res = m.use_nurturing_item("growth_candy")
+        self.assertTrue(candy_res["ok"])
+        self.assertEqual(m.coins, 70)
+        self.assertAlmostEqual(m.growth, 45.0)
+
+        potion_res = m.use_nurturing_item("personality_potion")
+        self.assertTrue(potion_res["ok"])
+        self.assertEqual(m.coins, 20)
+        self.assertEqual(m.personality_stats, {"tech": 0, "sport": 0, "lazy": 0})
+
+
+@unittest.skipUnless(HAS_QT, "需要 PyQt6")
+class TestLaserChase(_IsolatedBase):
+    def test_start_laser_chase_sets_timer(self):
+        _ensure_app()
+        m = PetModel()
+        w = PetWindow(m)
+        try:
+            w.show()
+            w.start_laser_chase(10.0)
+            self.assertGreater(w._laser_chase_until, 0.0)
+        finally:
+            w.close()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -743,6 +743,56 @@ class PetWindow(QWidget):
         if self.state in ("PEEK_LEFT", "PEEK_RIGHT"):
             return
 
+        # 5.2 桌面激光笔光标追逐小游戏
+        if getattr(self, "_laser_chase_until", 0.0) > 0.0:
+            now = time.time()
+            if now < self._laser_chase_until:
+                cursor_pos = QCursor.pos()
+                tx = max(avail.left() + 10, min(cursor_pos.x() - self.width() / 2.0, avail.right() - self.width() - 10))
+                if self.model.enable_gravity:
+                    ty = float(floor_y)
+                else:
+                    ty = max(avail.top() + 10, min(cursor_pos.y() - self.height() / 2.0, avail.bottom() - self.height() - 10))
+                dx = tx - current_x
+                dy = ty - current_y
+                dist = math.hypot(dx, dy)
+                if dist > 4.0:
+                    self.facing_left = (dx < 0)
+                    self.state = "WALK_LEFT" if self.facing_left else "WALK_RIGHT"
+                    chase_speed = 240.0 * (1.25 if getattr(self.model, "personality", "") == "ATHLETE" else 1.0)
+                    step = min(dist, chase_speed * dt)
+                    nx = current_x + (dx / dist) * step
+                    ny = current_y + (dy / dist) * step
+                    self.anchor_y = ny
+                    self.move(int(nx), int(ny))
+                    self.step_accum += dt * 12.0
+                    if self.step_accum >= math.pi:
+                        self.step_accum -= math.pi
+                        self.renderer.trigger_step_poof(self.facing_left)
+                else:
+                    self.state = "IDLE"
+                if dist < 28.0 and now - getattr(self, "_last_laser_catch_time", 0.0) >= 1.2:
+                    self._last_laser_catch_time = now
+                    self._laser_catches = getattr(self, "_laser_catches", 0) + 1
+                    self.model.coins += 1
+                    self.model.add_personality_point("sport", 1)
+                    self.renderer.trigger_landing_bounce()
+                    if getattr(self.model, "sound_enabled", True):
+                        sound_manager.play("pop")
+                return
+            else:
+                catches = getattr(self, "_laser_catches", 0)
+                self._laser_chase_until = 0.0
+                self.state = "IDLE"
+                self.model.play_minigame("laser")
+                self.model.save_to_disk()
+                self.play_action(
+                    "HAPPY_SPIN",
+                    custom_msg=f"🎉 扑到了 {catches} 次激光红点！运动量达标，开心到转圈~ 🔴🐾",
+                    allow_interrupt_focus=False,
+                )
+                return
+
         # 5.5 特殊多样化动作持续中
         ALL_ACTIONS = (
             "STRETCH_YAWN", "WASH_FACE", "CHASE_BUTTERFLY", "HEAD_BOB_MUSIC",
@@ -1263,6 +1313,20 @@ class PetWindow(QWidget):
             self.start_edge_peek("PEEK_LEFT", avail.left())
         else:
             self.start_edge_peek("PEEK_RIGHT", avail.right())
+
+    def start_laser_chase(self, duration: float = 12.0):
+        """开启桌面激光笔光标追逐小游戏。"""
+        if self.model.is_sleeping:
+            self.model.wake_up()
+        if self.model.is_studying:
+            self.model.stop_focus_timer()
+        self._laser_chase_until = time.time() + duration
+        self._laser_catches = 0
+        self._last_laser_catch_time = 0.0
+        self._apply_frame_rate()
+        if getattr(self.model, "sound_enabled", True):
+            sound_manager.play("sparkle")
+        self.dialogue.say("🔴 发现神秘红点点！快移动鼠标让波可追扑吧~ (持续12秒)", duration=3.8, badge="🎮 激光追逐")
 
     def toggle_memo(self):
         """切换随手便签展示"""

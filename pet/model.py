@@ -137,6 +137,9 @@ class PetModel:
         # 成长手账 / 时光纪念（按 id 去重，最多保留 100 条）
         self.memories = []
 
+        # 最近一次投喂反馈元数据（偏爱美食 / 饱腹提醒）
+        self.last_feed_meta = {"is_favorite": False, "is_full": False, "intimacy_bonus": 0}
+
         self.load_from_disk()
 
     @staticmethod
@@ -191,6 +194,102 @@ class PetModel:
             self.memories = self.memories[:100]
         self._dirty = True
         return True
+
+    @property
+    def bond_info(self) -> dict:
+        """亲密度 5 阶羁绊等级与专属特权。"""
+        val = int(self.intimacy)
+        tiers = [
+            (700, 5, "永恒守护 🌟", "专注与玩耍经验 +20%，解锁最高守护称号", 700),
+            (350, 4, "灵魂伴侣 💖", "投喂与玩耍额外 +3 亲密度", 700),
+            (150, 3, "默契挚友 ✨", "每日陪伴津贴金币 +50%", 350),
+            (50, 2, "贴心玩伴 💕", "摸头与玩耍额外 +1 赛博金币", 150),
+            (0, 1, "初识伙伴 🤝", "基础陪伴成长，多多互动提升羁绊吧", 50),
+        ]
+        for threshold, tier, title, bonus, next_target in tiers:
+            if val >= threshold:
+                return {
+                    "tier": tier,
+                    "title": title,
+                    "bonus": bonus,
+                    "threshold": threshold,
+                    "next_target": next_target,
+                }
+        return tiers[-1]
+
+    @property
+    def is_well_cared(self) -> bool:
+        """四维均 >= 80 时激活「元气满分」状态光环。"""
+        return (
+            self.hunger >= 80.0
+            and self.mood >= 80.0
+            and self.energy >= 80.0
+            and self.cleanliness >= 80.0
+        )
+
+    DAILY_FAVORITE_POOL = (
+        ("milk", "幼宠温热奶粉", "🍼"),
+        ("cake", "草莓鲜奶蛋糕", "🍰"),
+        ("fish", "深海极品烤鱼", "🐟"),
+        ("steak", "极品多汁厚牛排", "🥩"),
+        ("cyber_chip", "赛博能量芯片", "⚡"),
+        ("hacker_coffee", "极客黑客冷萃", "☕"),
+        ("boba", "珍珠温奶茶", "🧋"),
+    )
+
+    @property
+    def favorite_food(self) -> dict:
+        """今日随机轮换的最爱美食（按 quest_day 确定性轮换）。"""
+        idx = (max(1, int(self.quest_day)) - 1) % len(self.DAILY_FAVORITE_POOL)
+        code, name, icon = self.DAILY_FAVORITE_POOL[idx]
+        return {"code": code, "name": name, "icon": icon}
+
+    def use_nurturing_item(self, item_code: str) -> dict:
+        """使用金币购买并使用养成道具（打通金币消费循环）。"""
+        shop = {
+            "growth_candy": {"name": "奇迹成长糖果", "cost": 30},
+            "energy_drink": {"name": "元气活力饮", "cost": 15},
+            "personality_potion": {"name": "性格重塑药水", "cost": 50},
+        }
+        info = shop.get(item_code)
+        if not info:
+            return {"ok": False, "error": "未知道具"}
+        if self.coins < info["cost"]:
+            return {"ok": False, "error": f"赛博金币不足（需要 {info['cost']} 枚）"}
+
+        self.coins -= info["cost"]
+        if item_code == "growth_candy":
+            old_stage = self.stage
+            self.growth += 45.0
+            self.weight = round(self.weight + 0.15, 2)
+            self.mood = min(100.0, self.mood + 20.0)
+            self.add_exp(15.0)
+            sound_manager.play("sparkle")
+            if self.stage != old_stage:
+                sound_manager.play("level_up")
+                self.record_memory(
+                    f"evolve_{self.stage}",
+                    f"奇迹蜕变：{self.stage_info['name']}",
+                    self.stage_info["desc"],
+                    "🌟",
+                )
+                if self.on_evolve:
+                    self.on_evolve(self.stage, self.stage_info["name"])
+            msg = "吃下奇迹成长糖果！成长 +45，心情 +20 ✨"
+        elif item_code == "energy_drink":
+            self.energy = min(100.0, self.energy + 45.0)
+            self.mood = min(100.0, self.mood + 15.0)
+            sound_manager.play("pop")
+            msg = "喝下元气活力饮！精力 +45，心情 +15 ⚡"
+        else:  # personality_potion
+            self.personality_stats = {"tech": 0, "sport": 0, "lazy": 0}
+            sound_manager.play("sparkle")
+            msg = "性格重塑药水生效！性格积分已重置，可以重新培养啦 🧪"
+
+        self._dirty = True
+        self.save_to_disk()
+        self._notify_change()
+        return {"ok": True, "name": info["name"], "cost": info["cost"], "msg": msg}
 
     @property
     def stage(self):
@@ -533,13 +632,29 @@ class PetModel:
             }
         }
 
-        item = foods.get(food_code, foods["milk"])
+        resolved_code = food_code if food_code in foods else "milk"
+        item = foods[resolved_code]
+        was_full = (self.hunger >= 95.0 and resolved_code in ("milk", "fish", "steak"))
+        is_fav = (food_code in foods and resolved_code == self.favorite_food["code"])
+        mood_add = item["mood"] * (1.5 if is_fav else 1.0)
+
         self.hunger = min(100.0, self.hunger + item["hunger"])
-        self.mood = min(100.0, self.mood + item["mood"])
+        self.mood = min(100.0, self.mood + mood_add)
         self.growth += item["growth"]
         self.weight = round(self.weight + item["weight_add"], 2)
         self.total_fed_count += 1
         self.coins += 5  # 每次投喂奖励 5 枚赛博金币
+
+        fav_intimacy = int(round(item["exp"] * 0.5)) if is_fav else 0
+        bond_intimacy = 3 if self.bond_info["tier"] >= 4 else 0
+        extra_intimacy = fav_intimacy + bond_intimacy
+        if extra_intimacy > 0:
+            self.intimacy += extra_intimacy
+        self.last_feed_meta = {
+            "is_favorite": is_fav,
+            "is_full": was_full,
+            "intimacy_bonus": extra_intimacy,
+        }
 
         # 触发性格倾向积分积累
         pers = item.get("personality")
@@ -610,6 +725,9 @@ class PetModel:
         self.mood = min(100.0, self.mood + mood_gain)
         sound_manager.play("purr")
         self.add_exp(self.PET_EXP_GAIN)
+        bonus_coins = 1 if self.bond_info["tier"] >= 2 else 0
+        if bonus_coins:
+            self.coins += bonus_coins
         self._dirty = True
         return {
             # 返回**实际**增量而不是标称值：心情已经 99 时只能加 1 点，
@@ -617,6 +735,7 @@ class PetModel:
             "mood": round(self.mood - mood_before, 1),
             "exp": self.PET_EXP_GAIN,
             "intimacy": int(self.PET_EXP_GAIN * 0.8),
+            "bonus_coins": bonus_coins,
         }
 
     def play_minigame(self, game_type="rps"):
@@ -624,7 +743,16 @@ class PetModel:
         self.mood = min(100.0, self.mood + mood_gain)
         self.energy = max(10.0, self.energy - 12.0)
         sound_manager.play("sparkle")
-        self.add_exp(20)
+        exp_gain = 20
+        if self.is_well_cared:
+            exp_gain += 4
+        if self.bond_info["tier"] >= 5:
+            exp_gain += 4
+        if self.bond_info["tier"] >= 2:
+            self.coins += 1
+        if self.bond_info["tier"] >= 4:
+            self.intimacy += 3
+        self.add_exp(exp_gain)
         self.record_quest_progress("play_1", 1)
         self._dirty = True
 
@@ -690,7 +818,8 @@ class PetModel:
         if current_days > self.last_daily_claim_day:
             self.last_daily_claim_day = current_days
             self.add_exp(30.0)
-            self.coins += 20
+            daily_coins = int(round(20 * (1.5 if self.bond_info["tier"] >= 3 else 1.0)))
+            self.coins += daily_coins
             sound_manager.play("level_up")
             if current_days in (7, 30, 100, 365):
                 self.record_memory(
@@ -721,18 +850,20 @@ class PetModel:
             mood_decay = 0.015 * (0.65 if pers == "LAZY" else 1.0)
             self.mood = max(0.0, self.mood - delta_seconds * mood_decay)
         else:
-            self.mood = min(100.0, self.mood + delta_seconds * 0.002)
+            mood_rec = 0.005 if self.is_well_cared else 0.002
+            self.mood = min(100.0, self.mood + delta_seconds * mood_rec)
 
         if self.is_studying:
             self.study_time_left -= delta_seconds
             if self.study_time_left <= 0:
                 self.is_studying = False
                 sound_manager.play("alarm")
-                focus_mult = 1.20 if pers == "HACKER" else 1.0
-                self.add_exp(int(round(50 * focus_mult)))
+                coin_mult = 1.20 if pers == "HACKER" else 1.0
+                exp_mult = coin_mult + (0.20 if self.is_well_cared else 0.0) + (0.20 if self.bond_info["tier"] >= 5 else 0.0)
+                self.add_exp(int(round(50 * exp_mult)))
                 self.mood = min(100.0, self.mood + 30.0)
                 self.add_personality_point("tech", 5)
-                self.coins += int(round(10 * focus_mult))
+                self.coins += int(round(10 * coin_mult))
                 self.record_quest_progress("play_1", 1)
                 self.save_to_disk()
                 if self.on_focus_finish:
