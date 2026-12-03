@@ -767,6 +767,8 @@ class RealisticRoomBackdrop extends StatelessWidget {
                 child: Image.asset(
                   assetPath,
                   key: ValueKey(assetPath),
+                  width: double.infinity,
+                  height: double.infinity,
                   fit: BoxFit.cover,
                   alignment: const Alignment(0.0, 0.25),
                   filterQuality: FilterQuality.high,
