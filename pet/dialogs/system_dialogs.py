@@ -4,7 +4,10 @@ import math
 import os
 import random
 import sys
-import winreg
+try:
+    import winreg
+except ImportError:
+    winreg = None
 from PyQt6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, QRectF, QEvent, QPoint, QPointF
 from PyQt6.QtWidgets import (
     QWidget, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QInputDialog,

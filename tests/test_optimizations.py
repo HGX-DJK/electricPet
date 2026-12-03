@@ -294,6 +294,17 @@ class TestWindowDeepFeatures(_IsolatedBase):
         finally:
             w.close()
 
+    def test_split_dialogs_reexport_from_menus(self):
+        from pet.menus import (
+            ActionShowDialog, ChatDialog, CyberGachaDialog, FeedingDialog,
+            FocusDialog, PlayDialog, SettingsDialog, StatusDialog, WardrobeDialog,
+        )
+        for cls in (
+            ActionShowDialog, ChatDialog, CyberGachaDialog, FeedingDialog,
+            FocusDialog, PlayDialog, SettingsDialog, StatusDialog, WardrobeDialog,
+        ):
+            self.assertTrue(callable(cls))
+
 
 class TestCrossEndBackupAndTts(_IsolatedBase):
     def test_portable_backup_roundtrip_code_and_json(self):
@@ -327,17 +338,6 @@ class TestCrossEndBackupAndTts(_IsolatedBase):
     def test_tts_sanitization_and_disabled_noop(self):
         self.assertEqual(sanitize_tts_text('你好"$`世界\n'), "你好世界")
         self.assertFalse(speak_async("hello", enabled=False))
-
-    def test_split_dialogs_reexport_from_menus(self):
-        from pet.menus import (
-            ActionShowDialog, ChatDialog, CyberGachaDialog, FeedingDialog,
-            FocusDialog, PlayDialog, SettingsDialog, StatusDialog, WardrobeDialog,
-        )
-        for cls in (
-            ActionShowDialog, ChatDialog, CyberGachaDialog, FeedingDialog,
-            FocusDialog, PlayDialog, SettingsDialog, StatusDialog, WardrobeDialog,
-        ):
-            self.assertTrue(callable(cls))
 
 
 if __name__ == "__main__":
