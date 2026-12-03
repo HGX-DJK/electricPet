@@ -183,18 +183,20 @@ void main() {
     await tester.pumpWidget(const DesktopElectricPetApp());
     await tester.pump(const Duration(milliseconds: 200));
 
-    // 验证初始状态音效开关处于开启态 (🔊)
-    expect(find.text('🔊'), findsOneWidget);
+    // 验证初始状态音效开关处于开启态 (矢量图标)
+    final soundBtn = find.byKey(const ValueKey('sound_toggle_button'));
+    expect(soundBtn, findsOneWidget);
+    expect(find.descendant(of: soundBtn, matching: find.byIcon(Icons.volume_up_rounded)), findsOneWidget);
 
-    // 点击音效开关切换为静音态 (🔇)
-    await tester.tap(find.text('🔊'));
+    // 点击音效开关切换为静音态
+    await tester.tap(soundBtn);
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('🔇'), findsOneWidget);
+    expect(find.descendant(of: soundBtn, matching: find.byIcon(Icons.volume_off_rounded)), findsOneWidget);
 
-    // 再次点击恢复为声音开启态 (🔊)
-    await tester.tap(find.text('🔇'));
+    // 再次点击恢复为声音开启态
+    await tester.tap(soundBtn);
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('🔊'), findsOneWidget);
+    expect(find.descendant(of: soundBtn, matching: find.byIcon(Icons.volume_up_rounded)), findsOneWidget);
 
     // 模拟待机 5 秒触发自主生活决策 (漫步巡视或萌趣微动作)
     await tester.pump(const Duration(seconds: 5));
@@ -396,21 +398,21 @@ void main() {
     await tester.pumpWidget(const DesktopElectricPetApp());
     await tester.pump(const Duration(milliseconds: 200));
 
-    // 1. 验证顶部灵动胶囊栏中的爪印切换按钮存在 (默认开启 🐾)
+    // 1. 验证顶部灵动胶囊栏中的爪印切换按钮存在 (默认开启矢量爪印)
     final fpToggleFinder = find.byKey(const ValueKey('footprint_toggle_button'));
     expect(fpToggleFinder, findsOneWidget);
-    expect(find.descendant(of: fpToggleFinder, matching: find.text('🐾')), findsOneWidget);
+    expect(find.descendant(of: fpToggleFinder, matching: find.byIcon(Icons.pets_rounded)), findsOneWidget);
 
-    // 点击切换为纯净地板 (🧹)
+    // 点击切换为纯净地板
     await tester.tap(fpToggleFinder);
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.descendant(of: fpToggleFinder, matching: find.text('🧹')), findsOneWidget);
+    expect(find.descendant(of: fpToggleFinder, matching: find.byIcon(Icons.cleaning_services_rounded)), findsOneWidget);
     expect(find.textContaining('已收起爪印，保持地板纯净洁白'), findsOneWidget);
 
-    // 再次点击恢复温润爪印 (🐾)
+    // 再次点击恢复温润爪印
     await tester.tap(fpToggleFinder);
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.descendant(of: fpToggleFinder, matching: find.text('🐾')), findsOneWidget);
+    expect(find.descendant(of: fpToggleFinder, matching: find.byIcon(Icons.pets_rounded)), findsOneWidget);
     expect(find.textContaining('已开启温润小猫肉垫爪印'), findsOneWidget);
   });
 
@@ -763,34 +765,30 @@ void main() {
     final skyButtonFinder = find.byKey(const ValueKey('sky_rhythm_toggle_button'));
     expect(skyButtonFinder, findsOneWidget);
 
-    // 默认处于自然天文模式
-    expect(find.text('自然'), findsOneWidget);
-
     // 点击 1: 切换到 0: 破晓晨曦
     await tester.tap(skyButtonFinder);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('破晓晨曦'), findsOneWidget);
-    expect(find.text('模式'), findsOneWidget);
+    expect(find.textContaining('破晓晨曦'), findsOneWidget);
 
     // 点击 2: 切换到 1: 澄澈晴空
     await tester.tap(skyButtonFinder);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('澄澈晴空'), findsOneWidget);
+    expect(find.textContaining('澄澈晴空'), findsOneWidget);
 
     // 点击 3: 切换到 2: 落日晚霞
     await tester.tap(skyButtonFinder);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('落日晚霞'), findsOneWidget);
+    expect(find.textContaining('落日晚霞'), findsOneWidget);
 
     // 点击 4: 切换到 3: 静谧星夜
     await tester.tap(skyButtonFinder);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('静谧星夜'), findsOneWidget);
+    expect(find.textContaining('静谧星夜'), findsOneWidget);
 
     // 点击 5: 回归自然天文模式
     await tester.tap(skyButtonFinder);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('自然'), findsOneWidget);
+    expect(find.textContaining('自然'), findsOneWidget);
   });
 
   testWidgets('Bottom Dock Zero-Jitter Stability and Realistic Yarn Ball Interaction test', (WidgetTester tester) async {

@@ -1798,7 +1798,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                             ),
                             if (entry.value['claimed'] != true &&
                                 (entry.value['progress'] as num).toInt() >= (entry.value['target'] as num).toInt())
-                              GestureDetector(
+                              BouncyTouchFeedback(
+                                scaleDown: 0.92,
                                 onTap: () {
                                   final got = widget.petModel.claimQuest(entry.key);
                                   if (got > 0) {
