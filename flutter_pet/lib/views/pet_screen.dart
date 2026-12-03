@@ -2381,9 +2381,14 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     }
   }
 
-  /// 启动 2.5D 小碎步全向漫步巡视
+  /// 启动 2.5D 小碎步全向漫步巡视（路线 1 实景固定机位下直接在暖绒地毯原地切换对应互动，告别横移漂浮感）
   void _startWalkingTo(double targetX, double targetY, String targetName, String msg) {
     if (!mounted || _isDragging || widget.petModel.isSleeping) return;
+    if (widget.petModel.preferRealisticSkins) {
+      _showDialogueBubble(msg, duration: const Duration(seconds: 3));
+      _onArrivedAtDestination(targetName);
+      return;
+    }
     setState(() {
       _isRoaming = true;
       _isCoveredWithBlanket = false;
@@ -4252,13 +4257,15 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   },
                 ),
 
-              // 萌宠专属舒睡暖绒圆垫 (极简轻奢，铺展于猫咪身后地板上，猫咪坐于其上)
-              CatRugBed(
-                nestX: nestX,
-                nestY: nestY,
-                isNight: isNight,
-                onTap: () => _onBedTap(nestX, nestY),
-              ),
+              // 萌宠专属舒睡暖绒圆垫 (实景客厅自带真实米白地毯，避免再叠一层扁平 2D 黄色椭圆)
+              if (!(widget.petModel.preferRealisticSkins &&
+                  RealisticRoomBackdrop.hasAssetFor(habitat)))
+                CatRugBed(
+                  nestX: nestX,
+                  nestY: nestY,
+                  isNight: isNight,
+                  onTap: () => _onBedTap(nestX, nestY),
+                ),
 
               // 地板粉嫩小猫爪印层 (2.5D 木地板巡视与冲刺追球时淡隐脚印)
               if (_footprints.isNotEmpty)

@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import '../../services/skin_pack_service.dart';
 import '../../theme/poko_theme.dart';
 
-/// 外置/高精皮肤包渲染视图（支持分层 Paper-Doll 程序化摆动 + 多帧序列 + 单图）
-class CustomSkinPetView extends StatelessWidget {
+/// 外置/高精皮肤包渲染视图（支持高帧率预解码零闪烁序列播放 + 分层微动 + 单图）
+class CustomSkinPetView extends StatefulWidget {
   final SkinPackManifest pack;
   final String state;
   final double animTime;
@@ -29,9 +29,46 @@ class CustomSkinPetView extends StatelessWidget {
     this.depthScale = 1.0,
   });
 
-  Widget _buildImage(String path, {double size = 176, bool stableKey = false}) {
+  @override
+  State<CustomSkinPetView> createState() => _CustomSkinPetViewState();
+}
+
+class _CustomSkinPetViewState extends State<CustomSkinPetView> {
+  String? _precachedPackId;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _precachePackFramesIfNeeded();
+  }
+
+  @override
+  void didUpdateWidget(covariant CustomSkinPetView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pack.id != widget.pack.id) {
+      _precachePackFramesIfNeeded();
+    }
+  }
+
+  void _precachePackFramesIfNeeded() {
+    if (_precachedPackId == widget.pack.id) return;
+    _precachedPackId = widget.pack.id;
+    final paths = <String>{
+      for (final list in widget.pack.sequenceFrames.values) ...list,
+      ...widget.pack.parts.values,
+      ...widget.pack.single.values,
+    };
+    for (final p in paths) {
+      final provider = widget.pack.isAsset
+          ? AssetImage(p) as ImageProvider
+          : FileImage(File(p));
+      precacheImage(provider, context).catchError((_) {});
+    }
+  }
+
+  Widget _buildImage(String path, {double size = 188, bool stableKey = false}) {
     final imgKey = stableKey ? null : ValueKey(path);
-    if (pack.isAsset) {
+    if (widget.pack.isAsset) {
       return Image.asset(
         path,
         key: imgKey,
@@ -84,6 +121,16 @@ class CustomSkinPetView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pack = widget.pack;
+    final state = widget.state;
+    final animTime = widget.animTime;
+    final facingLeft = widget.facingLeft;
+    final isBlinking = widget.isBlinking;
+    final isPurring = widget.isPurring;
+    final lookOffset = widget.lookOffset;
+    final userScale = widget.userScale;
+    final depthScale = widget.depthScale;
+
     final bucket = SkinPackManifest.stateBucket(state);
     final isWalk = bucket == 'walk';
     final isSleep = bucket == 'sleep';
