@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../services/skin_pack_service.dart';
+import '../../theme/poko_theme.dart';
 
 /// 外置/高精皮肤包渲染视图（支持分层 Paper-Doll 程序化摆动 + 多帧序列 + 单图）
 class CustomSkinPetView extends StatelessWidget {
@@ -53,7 +54,7 @@ class CustomSkinPetView extends StatelessWidget {
           width: 122,
           height: 22,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(61),
+            borderRadius: BorderRadius.circular(PokoRadius.pill),
             gradient: RadialGradient(
               colors: [
                 Colors.black.withValues(alpha: 0.26),
@@ -137,9 +138,9 @@ class CustomSkinPetView extends StatelessWidget {
                 alignment: Alignment.bottomCenter,
                 transform: Matrix4.diagonal3Values(breathScaleX, breathScaleY, 1.0),
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  switchInCurve: Curves.easeOut,
-                  switchOutCurve: Curves.easeIn,
+                  duration: PokoDuration.settle,
+                  switchInCurve: PokoCurves.enter,
+                  switchOutCurve: PokoCurves.exit,
                   child: path != null ? _buildImage(path) : const SizedBox.shrink(),
                 ),
               ),

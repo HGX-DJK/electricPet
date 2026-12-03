@@ -40,7 +40,7 @@ void main() {
     );
   };
 
-  final petModel = PetModel();
+  final petModel = PetModel(preferRealisticSkins: true);
   final memoModel = MemoModel();
   // 桌面悬浮宠在 Flutter 引擎活着时，把「投喂」动作转交给 Dart 结算并写盘
   // （原生侧不再抢写同一份存档，两边互不覆盖）
