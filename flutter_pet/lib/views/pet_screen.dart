@@ -1759,7 +1759,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
               const SizedBox(height: 12),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(PokoSpace.md),
+                padding: const EdgeInsets.all(PokoSpacing.md),
                 decoration: BoxDecoration(
                   color: isNight ? PokoPalette.slate_900.withValues(alpha: 0.7) : PokoPalette.amber_50,
                   borderRadius: BorderRadius.circular(PokoRadius.sm),
