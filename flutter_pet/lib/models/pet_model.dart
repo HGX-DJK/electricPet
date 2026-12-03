@@ -264,161 +264,31 @@ class PetModel extends ChangeNotifier {
       eyeColor: 0xFFFACC15,
       icon: '🎩',
     ),
-    'cat_golden_shaded': SkinConfig(
-      id: 'cat_golden_shaded',
-      name: '金渐层英短',
-      breed: '英国短毛猫 (Golden Shaded Ny25)',
-      title: '富贵金渐层',
-      desc: '猫界顶流大明星！暖金杏桃渐变软毛、圆滚滚包子脸与一双祖母绿宝石明眸',
-      primaryColor: 0xFFFED7AA,
-      secondaryColor: 0xFFD97706,
-      eyeColor: 0xFF059669,
-      icon: '👑',
-    ),
-    'cat_silver_shaded': SkinConfig(
-      id: 'cat_silver_shaded',
-      name: '银渐层英短',
-      breed: '英国短毛猫 (Silver Shaded Ns11)',
-      title: '仙气银渐层',
-      desc: '仙气白月光！通体若轻柔白雪覆霜顶，配纯黑自然眼线与清澈薄荷绿碧玉眸',
-      primaryColor: 0xFFF8FAFC,
-      secondaryColor: 0xFF94A3B8,
-      eyeColor: 0xFF0D9488,
-      icon: '💎',
-    ),
-    'cat_ragdoll': SkinConfig(
-      id: 'cat_ragdoll',
-      name: '海蓝双色布偶',
-      breed: '布偶猫 (Blue Bicolor Ragdoll)',
-      title: '绝美小仙女',
-      desc: '猫中仙女！对称柔雅的银蓝八字开脸、如云雪白长围脖与深邃海蓝宝石双眸',
-      primaryColor: 0xFFFFFDF8,
-      secondaryColor: 0xFF8E9AAF,
-      eyeColor: 0xFF0284C7,
-      icon: '🌸',
-    ),
-    'cat_tuxedo': SkinConfig(
-      id: 'cat_tuxedo',
-      name: '黑白奶牛警长',
-      breed: '中华奶牛猫 (Tuxedo Cat)',
-      title: '帅气绅士喵',
-      desc: '帅气燕尾服加身！对称白鼻梁八字面具、雪白围脖与优雅四蹄踏雪',
-      primaryColor: 0xFF1E293B,
-      secondaryColor: 0xFFFFFFFF,
-      eyeColor: 0xFFFACC15,
-      icon: '🎩',
-    ),
-    'cat_maine_coon': SkinConfig(
-      id: 'cat_maine_coon',
-      name: '霸气森林缅因',
-      breed: '缅因猫 (Maine Coon)',
-      title: '森林小狮子',
-      desc: '猫界温柔巨人！威风凛凛的猞猁耳尖羽毛、霸气狮鬃领圈与蓬松狐狸长尾',
-      primaryColor: 0xFFD7CCC8,
-      secondaryColor: 0xFF4E342E,
-      eyeColor: 0xFFEAB308,
-      icon: '🦁',
-    ),
-    'cat_sakura_peach': SkinConfig(
-      id: 'cat_sakura_peach',
-      name: '樱花蜜桃粉晶猫',
-      breed: '梦幻仙境奇喵 (Sakura Peach)',
-      title: '粉晶治愈喵',
-      desc: '春日童话萌宠！柔润蜜桃粉渐变被毛、粉红樱花肉垫与水润玫瑰星芒明眸',
-      primaryColor: 0xFFFFF0F5,
-      secondaryColor: 0xFFF472B6,
-      eyeColor: 0xFFFB7185,
-      icon: '🍡',
-    ),
-    'cat_british_blue': SkinConfig(
-      id: 'cat_british_blue',
-      name: '英国短毛蓝猫',
-      breed: '英国短毛猫 (British Blue)',
-      title: '经典蓝胖子',
-      desc: '经典蓝灰缎面毛发，肉嘟嘟大包子脸与如小太阳般温暖澄澈的琥珀金圆眼',
-      primaryColor: 0xFF64748B,
-      secondaryColor: 0xFF475569,
-      eyeColor: 0xFFF59E0B,
-      icon: '🍊',
-    ),
-    'cat_american_tabby': SkinConfig(
-      id: 'cat_american_tabby',
-      name: '美短银虎斑',
-      breed: '美短银虎斑 (American Tabby)',
-      title: '银斑精灵',
-      desc: '银白底色配灵动黑灰鱼骨斑纹，额头 M 纹霸气又活泼敏捷',
-      primaryColor: 0xFFE2E8F0,
-      secondaryColor: 0xFF334155,
-      eyeColor: 0xFF10B981,
-      icon: '🐯',
-    ),
-    'cat_orange': SkinConfig(
-      id: 'cat_orange',
-      name: '中华大橘猫',
-      breed: '中华大橘猫 (Ginger Tabby)',
-      title: '大橘为重',
-      desc: '阳光开朗大吃货，手感极佳毛茸茸、超治愈的小暖炉',
-      primaryColor: 0xFFFED7AA,
-      secondaryColor: 0xFFEA580C,
-      eyeColor: 0xFFFBBF24,
-      icon: '🥐',
-    ),
-    'cat_calico': SkinConfig(
-      id: 'cat_calico',
-      name: '日系软萌三花',
-      breed: '中华三花猫 (Pastel Calico)',
-      title: '幸运锦鲤喵',
-      desc: '温柔杏桃与暖灰轻落雪白软毛，民间招财迎福、带来好运和平安的象征',
-      primaryColor: 0xFFFFFFFF,
-      secondaryColor: 0xFFFF9E7D,
-      eyeColor: 0xFF10B981,
-      icon: '🐾',
-    ),
-    'cat_persian_white': SkinConfig(
-      id: 'cat_persian_white',
-      name: '异瞳临清狮子猫',
-      breed: '临清狮子猫 (Odd-eyed Lion)',
-      title: '金银双眸仙子',
-      desc: '通体如雪丝绸长毛，自带仙气的金银双色鸳鸯异瞳（左金右蓝）',
-      primaryColor: 0xFFFFFFFF,
-      secondaryColor: 0xFFF1F5F9,
-      eyeColor: 0xFF06B6D4,
-      icon: '❄️',
-    ),
-    'cat_white': SkinConfig(
-      id: 'cat_white',
-      name: '雪球白猫',
-      breed: '雪球白猫 (Pure White)',
-      title: '纯白雪球',
-      desc: '通体如雪，灵动纯洁',
-      primaryColor: 0xFFFFFFFF,
-      secondaryColor: 0xFFF1F5F9,
-      eyeColor: 0xFF06B6D4,
-      icon: '❄️',
-    ),
-    'cat_siamese': SkinConfig(
-      id: 'cat_siamese',
-      name: '焦糖拿铁暹罗',
-      breed: '暹罗猫 (Caramel Point)',
-      title: '灵动小淘气',
-      desc: '热带贵族话痨小猫，温柔暖调焦糖重点色配电光天青蓝宝石双眸',
-      primaryColor: 0xFFFAF5EF,
-      secondaryColor: 0xFF5C3D2E,
-      eyeColor: 0xFF38BDF8,
-      icon: '☕',
-    ),
-    'cat_black': SkinConfig(
-      id: 'cat_black',
-      name: '玄夜黑猫',
-      breed: '玄夜黑猫 (Black Cat)',
-      title: '暗夜玄神',
-      desc: '神秘高雅黑曜石灵猫，金色眼眸如同暗夜中明亮澄澈的星火',
-      primaryColor: 0xFF0F172A,
-      secondaryColor: 0xFF1E293B,
-      eyeColor: 0xFFFACC15,
-      icon: '🖤',
-    ),
   };
+
+  /// 将旧版手绘矢量皮肤 ID 自动迁移为对应的写实皮肤包 ID
+  static String normalizeRealisticSkinId(String? rawId) {
+    if (rawId != null && availableSkins.containsKey(rawId)) {
+      return rawId;
+    }
+    const legacyMap = <String, String>{
+      'cat_golden_shaded': 'custom:golden_kitten',
+      'cat_silver_shaded': 'custom:real_british_shorthair',
+      'cat_ragdoll': 'custom:real_ragdoll',
+      'cat_tuxedo': 'custom:real_tuxedo_cat',
+      'cat_maine_coon': 'custom:real_maine_coon',
+      'cat_sakura_peach': 'custom:real_persian',
+      'cat_british_blue': 'custom:real_scottish_fold',
+      'cat_american_tabby': 'custom:real_domestic_shorthair',
+      'cat_orange': 'custom:real_orange_tabby',
+      'cat_calico': 'custom:real_calico',
+      'cat_persian_white': 'custom:real_persian',
+      'cat_white': 'custom:real_white_cat',
+      'cat_siamese': 'custom:real_siamese',
+      'cat_black': 'custom:real_black_cat',
+    };
+    return legacyMap[rawId] ?? 'custom:golden_kitten';
+  }
 
   static const List<Map<String, dynamic>> foodMenu = [
     {'id': 'dried_fish', 'name': '香酥小鱼干', 'icon': '🐟', 'hunger': 18.0, 'mood': 10.0, 'exp': 15.0, 'personality': ['sport', 2]},
@@ -434,7 +304,7 @@ class PetModel extends ChangeNotifier {
   ];
 
   String name = '波可 (Poko)';
-  String skinId = 'cat_calico';
+  String skinId = 'custom:golden_kitten';
   double hunger = 85.0;      // 饱腹度 (0~100)
   double mood = 90.0;        // 心情值 (0~100)
   double energy = 80.0;      // 体力值 (0~100)
@@ -944,7 +814,8 @@ class PetModel extends ChangeNotifier {
     return saveToDisk().then((_) => coins);
   }
 
-  SkinConfig get currentSkin => availableSkins[skinId] ?? availableSkins['cat_calico']!;
+  SkinConfig get currentSkin =>
+      availableSkins[skinId] ?? availableSkins['custom:golden_kitten']!;
 
   double get maxExpForLevel => 60.0 + (level * 35.0);
 
@@ -1411,7 +1282,7 @@ class PetModel extends ChangeNotifier {
 
   void applyDataMap(Map<String, dynamic> data) {
     name = data['name'] ?? name;
-    skinId = data['skinId'] ?? skinId;
+    skinId = normalizeRealisticSkinId(data['skinId'] as String?);
     hunger = (data['hunger'] as num?)?.toDouble() ?? hunger;
     mood = (data['mood'] as num?)?.toDouble() ?? mood;
     energy = (data['energy'] as num?)?.toDouble() ?? energy;

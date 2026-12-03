@@ -269,7 +269,7 @@ class SkinPackService {
     for (final (folder, name, icon, desc, poseCount) in breedSpecs) {
       final base = 'assets/custom_skins/$folder';
       final seq = <String, List<String>>{
-        'idle': poseCount == 5 ? ['$base/idle_0.png', '$base/idle_1.png'] : ['$base/idle_0.png'],
+        'idle': ['$base/idle_0.png'],
         'sleep': ['$base/sleep_0.png'],
       };
       if (poseCount >= 3) {

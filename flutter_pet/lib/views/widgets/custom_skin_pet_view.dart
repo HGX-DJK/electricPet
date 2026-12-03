@@ -22,24 +22,49 @@ class CustomSkinPetView extends StatelessWidget {
     this.userScale = 1.0,
   });
 
-  Widget _buildImage(String path) {
+  Widget _buildImage(String path, {double size = 176}) {
     if (pack.isAsset) {
       return Image.asset(
         path,
-        width: 140,
-        height: 140,
+        key: ValueKey(path),
+        width: size,
+        height: size,
         fit: BoxFit.contain,
-        filterQuality: FilterQuality.medium,
+        filterQuality: FilterQuality.high,
         gaplessPlayback: true,
       );
     }
     return Image.file(
       File(path),
-      width: 140,
-      height: 140,
+      key: ValueKey(path),
+      width: size,
+      height: size,
       fit: BoxFit.contain,
-      filterQuality: FilterQuality.medium,
+      filterQuality: FilterQuality.high,
       gaplessPlayback: true,
+    );
+  }
+
+  Widget _buildGroundShadow() {
+    return Positioned(
+      bottom: 8,
+      child: IgnorePointer(
+        child: Container(
+          width: 122,
+          height: 22,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(61),
+            gradient: RadialGradient(
+              colors: [
+                Colors.black.withValues(alpha: 0.26),
+                Colors.black.withValues(alpha: 0.10),
+                Colors.transparent,
+              ],
+              stops: const [0.0, 0.55, 1.0],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -97,17 +122,35 @@ class CustomSkinPetView extends StatelessWidget {
       );
     } else {
       final path = pack.resolveFramePath(state, animTime);
+      final breathScaleY = 1.0 + math.sin(animTime * 2.1) * 0.015;
+      final breathScaleX = 1.0 - math.sin(animTime * 2.1) * 0.008;
       body = SizedBox(
         width: 200,
         height: 200,
-        child: Center(
-          child: path != null ? _buildImage(path) : const SizedBox.shrink(),
+        child: Stack(
+          alignment: Alignment.bottomCenter,
+          children: [
+            _buildGroundShadow(),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Transform(
+                alignment: Alignment.bottomCenter,
+                transform: Matrix4.diagonal3Values(breathScaleX, breathScaleY, 1.0),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOut,
+                  switchOutCurve: Curves.easeIn,
+                  child: path != null ? _buildImage(path) : const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ],
         ),
       );
     }
 
     return Transform(
-      alignment: Alignment.center,
+      alignment: Alignment.bottomCenter,
       transform: Matrix4.diagonal3Values(
         (facingLeft ? -1.0 : 1.0) * userScale,
         userScale,
