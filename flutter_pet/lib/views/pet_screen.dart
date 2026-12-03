@@ -2391,6 +2391,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       context,
       isNight: _isNightMode,
       autoStartListening: autoListen,
+      petContext: widget.petModel.buildAiContextSummary(isNight: _isNightMode),
       onActionTriggered: (action, dialogue) {
         _handleAiVoiceAction(action, dialogue);
       },
@@ -3958,18 +3959,21 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   ),
                 ],
 
-              // 0.1 房间立体景深：根据小窝场景 (Habitat) 自适应定制地台与地面
+              // 0.1 房间立体景深：根据小窝场景 (Habitat) 自适应定制地台与地面 + 陀螺仪 3D 视差偏移
               Positioned(
                 top: floorTop,
-                left: 0,
-                right: 0,
+                left: -18,
+                right: -18,
                 bottom: 0,
                 child: IgnorePointer(
-                  child: RepaintBoundary(
-                    child: HabitatFlooring(
-                      habitat: habitat,
-                      isNight: isNight,
-                      idleAnimation: _idleAnimController,
+                  child: Transform.translate(
+                    offset: Offset(_tiltX * 12.0, 0),
+                    child: RepaintBoundary(
+                      child: HabitatFlooring(
+                        habitat: habitat,
+                        isNight: isNight,
+                        idleAnimation: _idleAnimController,
+                      ),
                     ),
                   ),
                 ),

@@ -867,17 +867,51 @@ class PetModel extends ChangeNotifier {
   /// 是否已完全吃饱 (饱腹度达上限 100%)
   bool get isFull => hunger >= 100.0;
 
-  /// 投喂美食 (支持防暴食机制，吃饱状态下拒食并给予萌系反馈)
+  /// 四维均 >= 80 时激活「元气满分」照料光环（互动经验 +20%）
+  bool get isWellCared =>
+      hunger >= 80.0 && mood >= 80.0 && energy >= 80.0 && cleanliness >= 80.0;
+
+  /// 最近一次投喂是否命中今日最爱美食
+  bool lastFeedWasFavorite = false;
+
+  /// 今日最爱美食（按陪伴天数确定性轮换）
+  Map<String, dynamic> get favoriteFood {
+    final idx = (totalDays > 0 ? totalDays - 1 : 0) % foodMenu.length;
+    return foodMenu[idx];
+  }
+
+  /// 生成供 AI 语聊注入的真实陪伴上下文（等级、性格、偏爱美食、近 3 条纪念相册）
+  String buildAiContextSummary({bool isNight = false}) {
+    final buf = StringBuffer()
+      ..write('宠物名：$name，Lv.$level，性格：${personalityInfo['name']}，')
+      ..write('当前时间氛围：${isNight ? '夜晚' : '白天'}，')
+      ..write('饱腹 ${hunger.round()}% / 心情 ${mood.round()}% / 精力 ${energy.round()}%，')
+      ..write('今日最爱美食：${favoriteFood['name']}');
+    if (isWellCared) {
+      buf.write('（当前处于元气满分状态）');
+    }
+    if (memories.isNotEmpty) {
+      final recent = memories.take(3).map((m) => '「${m.title}」').join('、');
+      buf.write('。最近和主人的真实回忆：$recent。');
+    }
+    return buf.toString();
+  }
+
+  /// 投喂美食 (支持防暴食机制、今日最爱美食加成与元气满分经验光环)
   bool feed(String foodId, {bool allowWhenFull = true}) {
     if (isSleeping) return false;
     if (!allowWhenFull && isFull) return false;
     final food = foodMenu.firstWhere((f) => f['id'] == foodId, orElse: () => foodMenu.first);
+    final isFav = food['id'] == favoriteFood['id'];
+    lastFeedWasFavorite = isFav;
+    final moodGain = (food['mood'] as double) * (isFav ? 1.5 : 1.0);
+    final expGain = (food['exp'] as double) * (isWellCared ? 1.2 : 1.0);
     hunger = (hunger + (food['hunger'] as double)).clamp(0.0, 100.0);
-    mood = (mood + (food['mood'] as double)).clamp(0.0, 100.0);
-    intimacy += 8;
+    mood = (mood + moodGain).clamp(0.0, 100.0);
+    intimacy += isFav ? 12 : 8;
     totalFedCount += 1;
     weight += 0.02;
-    addExp(food['exp'] as double);
+    addExp(expGain);
 
     // 第一次被投喂 —— 这是最该被记住的一刻
     if (totalFedCount == 1) {

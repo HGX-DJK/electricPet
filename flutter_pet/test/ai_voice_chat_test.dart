@@ -122,6 +122,7 @@ class _FakeAiService extends MinimaxService {
   Future<MinimaxResponse> chatWithPoko(
     String userText, {
     void Function(Uint8List? audio)? onAudioReady,
+    String? petContext,
   }) async {
     sentTexts.add(userText);
     _history.add(ChatMessage(role: 'user', content: userText));

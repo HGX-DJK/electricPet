@@ -216,6 +216,7 @@ class MinimaxService {
   Future<MinimaxResponse> chatWithPoko(
     String userText, {
     void Function(Uint8List? audio)? onAudioReady,
+    String? petContext,
   }) async {
     await init();
     final trimmedText = userText.trim();
@@ -243,7 +244,7 @@ class MinimaxService {
 
     try {
       // 1. 请求大模型 (支持 MiniMax / DeepSeek / OpenAI 通用兼容)
-      final llmResult = await _callLLM(trimmedText);
+      final llmResult = await _callLLM(trimmedText, petContext: petContext);
       final rawReply = llmResult['reply'] ?? '';
       final action = llmResult['action'];
 
@@ -288,7 +289,7 @@ class MinimaxService {
   }
 
   /// 统一调用大模型 Chat Completion API (支持 MiniMax / DeepSeek / OpenAI 兼容接口)
-  Future<Map<String, dynamic>> _callLLM(String message) async {
+  Future<Map<String, dynamic>> _callLLM(String message, {String? petContext}) async {
     final client = _httpClient;
     const reqTimeout = Duration(seconds: 25);
 
@@ -329,8 +330,12 @@ class MinimaxService {
 7. 【输出格式强制要求】：每次回复必须先说出 25 到 65 个汉字的台词，再在末尾附带动作标签。严禁只输出动作标签而没有台词，即正文与动作标签同时存在，缺一不可。
 ''';
 
+    final fullSystemPrompt = (petContext != null && petContext.trim().isNotEmpty)
+        ? '$systemPrompt\n【当前真实陪伴上下文】\n$petContext'
+        : systemPrompt;
+
     final messages = <Map<String, String>>[
-      {'role': 'system', 'content': systemPrompt},
+      {'role': 'system', 'content': fullSystemPrompt},
     ];
 
     // 附加最近的历史对话上下文

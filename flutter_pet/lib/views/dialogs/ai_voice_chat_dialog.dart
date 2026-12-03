@@ -17,6 +17,9 @@ class AiVoiceChatDialog extends StatefulWidget {
   final bool autoStartListening;
   final Function(String action, String dialogue) onActionTriggered;
 
+  /// 注入的真实陪伴上下文（等级、性格、纪念相册、偏爱美食）
+  final String? petContext;
+
   /// 注入的 AI 服务 (默认使用全局单例, 供单元测试替换为桩实现)
   final MinimaxService? aiService;
 
@@ -25,6 +28,7 @@ class AiVoiceChatDialog extends StatefulWidget {
     required this.isNight,
     this.autoStartListening = false,
     required this.onActionTriggered,
+    this.petContext,
     this.aiService,
   });
 
@@ -34,6 +38,7 @@ class AiVoiceChatDialog extends StatefulWidget {
     required bool isNight,
     bool autoStartListening = false,
     required Function(String action, String dialogue) onActionTriggered,
+    String? petContext,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -43,6 +48,7 @@ class AiVoiceChatDialog extends StatefulWidget {
         isNight: isNight,
         autoStartListening: autoStartListening,
         onActionTriggered: onActionTriggered,
+        petContext: petContext,
       ),
     );
   }
@@ -197,6 +203,7 @@ class _AiVoiceChatDialogState extends State<AiVoiceChatDialog> with SingleTicker
     try {
       final resp = await _ai.chatWithPoko(
         query,
+        petContext: widget.petContext,
         // 语音合成在服务端后台完成, 到达后再播 —— 文本气泡无需等待 TTS
         onAudioReady: (audio) {
           if (!mounted) return;

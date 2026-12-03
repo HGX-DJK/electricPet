@@ -37,10 +37,14 @@ class HapticService {
     } catch (_) {}
   }
 
-  /// 摸头/挠下巴喉腔微震仿真 (Purr ASMR Haptic)
+  /// 摸头/挠下巴喉腔微震仿真 (Purr ASMR Haptic —— 真实猫咪呼噜三连微脉冲节律)
   static Future<void> purrHaptic() async {
     if (!enabled) return;
     try {
+      await HapticFeedback.lightImpact();
+      await Future.delayed(PokoDuration.quick);
+      await HapticFeedback.selectionClick();
+      await Future.delayed(PokoDuration.quick);
       await HapticFeedback.lightImpact();
     } catch (_) {}
   }

@@ -67,7 +67,8 @@ class BottomFloatingBar extends StatelessWidget {
             final items = <Widget>[
               _DockItem(
                 isNight: isNight,
-                icon: '🎒',
+                iconData: Icons.backpack_rounded,
+                accentColor: PokoPalette.amber_500,
                 label: '奇妙背包',
                 onTap: onBackpackTap,
                 // 保留"上滑打开"的提示
@@ -86,7 +87,8 @@ class BottomFloatingBar extends StatelessWidget {
               ),
               _DockItem(
                 isNight: isNight,
-                icon: '👗',
+                iconData: Icons.checkroom_rounded,
+                accentColor: PokoPalette.violet_500,
                 label: '装扮小窝',
                 onTap: onWardrobeTap,
                 iconSize: iconSize,
@@ -97,7 +99,8 @@ class BottomFloatingBar extends StatelessWidget {
               ),
               _DockItem(
                 isNight: isNight,
-                icon: '✨',
+                iconData: Icons.auto_awesome_rounded,
+                accentColor: PokoPalette.pink_400,
                 label: '专属绝活',
                 onTap: onActionTap,
                 iconSize: iconSize,
@@ -109,7 +112,8 @@ class BottomFloatingBar extends StatelessWidget {
               if (onVoiceChatTap != null)
                 _DockItem(
                   isNight: isNight,
-                  icon: '🎙️',
+                  iconData: Icons.mic_rounded,
+                  accentColor: Colors.white,
                   label: 'AI语聊',
                   onTap: onVoiceChatTap!,
                   primary: true,
@@ -175,7 +179,8 @@ class BottomFloatingBar extends StatelessWidget {
 /// 竖排布局 (图标在上 / 文字在下), 提供充裕的呼吸留白与触摸舒适度。
 class _DockItem extends StatelessWidget {
   final bool isNight;
-  final String icon;
+  final IconData iconData;
+  final Color accentColor;
   final String label;
   final VoidCallback onTap;
   final bool primary;
@@ -189,7 +194,8 @@ class _DockItem extends StatelessWidget {
 
   const _DockItem({
     required this.isNight,
-    required this.icon,
+    required this.iconData,
+    required this.accentColor,
     required this.label,
     required this.onTap,
     this.primary = false,
@@ -206,17 +212,21 @@ class _DockItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.poko(isNight);
 
-    // 顶部图标行 (背包入口额外挂一个"上滑打开"的小箭头)
+    // 统一圆角矢量图标行（告别系统彩色 Emoji 拼贴感）
     final iconRow = Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(icon, style: TextStyle(fontSize: iconSize, height: 1.05)),
+        Icon(
+          iconData,
+          size: iconSize + 2,
+          color: primary ? Colors.white : accentColor,
+        ),
         if (showChevron) ...[
           const SizedBox(width: 2),
           Icon(
             Icons.keyboard_arrow_up_rounded,
-            size: iconSize * 0.9,
+            size: iconSize * 0.85,
             color: primary ? Colors.white70 : t.textMuted.withValues(alpha: 0.75),
           ),
         ],
