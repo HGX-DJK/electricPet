@@ -69,11 +69,26 @@ class SkinPackManifest {
     this.isAsset = false,
   });
 
-  /// 状态映射到皮肤包桶名（与桌面端 _state_bucket 一致）
+  /// 状态映射到皮肤包桶名（与桌面端 _state_bucket 及移动端状态机一致）
   static String stateBucket(String state) {
-    if (state == 'SLEEP' || state == 'DOZE_OFF') return 'sleep';
-    if (state == 'WALK_LEFT' || state == 'WALK_RIGHT') return 'walk';
+    if (state == 'SLEEP' ||
+        state == 'DOZE_OFF' ||
+        state == 'KNEADING_BISCUITS') {
+      return 'sleep';
+    }
+    if (state == 'WALK' ||
+        state == 'SPRINT' ||
+        state == 'WALK_LEFT' ||
+        state == 'WALK_RIGHT') {
+      return 'walk';
+    }
     if (state == 'HAPPY_SPIN' ||
+        state == 'HIGH_FIVE' ||
+        state == 'ROLL_ON_BACK' ||
+        state == 'BUNNY_KICKS' ||
+        state == 'CAT_STRETCH' ||
+        state == 'GLASS_BOOP' ||
+        state == 'PEEK_A_BOO' ||
         state == 'CHASE_BUTTERFLY' ||
         state == 'PLAY_YARN' ||
         state == 'CATCH_MOUSE') {
@@ -229,7 +244,6 @@ class SkinPackService {
           ],
           'walk': [
             'assets/custom_skins/golden_kitten/walk_0.png',
-            'assets/custom_skins/golden_kitten/walk_1.png',
           ],
           'sleep': [
             'assets/custom_skins/golden_kitten/sleep_0.png',
@@ -237,8 +251,6 @@ class SkinPackService {
           'happy': [
             'assets/custom_skins/golden_kitten/happy_0.png',
             'assets/custom_skins/golden_kitten/happy_1.png',
-            'assets/custom_skins/golden_kitten/happy_2.png',
-            'assets/custom_skins/golden_kitten/happy_3.png',
           ],
         },
         parts: {},

@@ -216,11 +216,20 @@ def list_custom_skins(app_dir: Optional[str] = None) -> List[Dict[str, Any]]:
 
 
 def _state_bucket(state: str) -> str:
-    if state in ("SLEEP", "DOZE_OFF"):
+    if state in ("SLEEP", "DOZE_OFF", "KNEADING_BISCUITS"):
         return "sleep"
-    if state in ("WALK_LEFT", "WALK_RIGHT"):
+    if state in ("WALK", "SPRINT", "WALK_LEFT", "WALK_RIGHT"):
         return "walk"
-    if state in ("HAPPY_SPIN", "CHASE_BUTTERFLY", "PLAY_YARN", "CATCH_MOUSE"):
+    if state in (
+        "HAPPY_SPIN",
+        "HIGH_FIVE",
+        "ROLL_ON_BACK",
+        "BUNNY_KICKS",
+        "CAT_STRETCH",
+        "CHASE_BUTTERFLY",
+        "PLAY_YARN",
+        "CATCH_MOUSE",
+    ):
         return "happy"
     return "idle"
 

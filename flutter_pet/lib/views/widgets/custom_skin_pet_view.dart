@@ -129,37 +129,35 @@ class CustomSkinPetView extends StatelessWidget {
       );
     } else {
       final path = pack.resolveFramePath(state, animTime);
-      final isWalk = state == 'WALK_LEFT' || state == 'WALK_RIGHT';
-      final isSleep = state == 'SLEEP' || state == 'DOZE_OFF';
-      final isHappy = state == 'HAPPY_SPIN' ||
-          state == 'CHASE_BUTTERFLY' ||
-          state == 'PLAY_YARN' ||
-          state == 'CATCH_MOUSE';
+      final bucket = SkinPackManifest.stateBucket(state);
+      final isWalk = bucket == 'walk';
+      final isSleep = bucket == 'sleep';
+      final isHappy = bucket == 'happy';
 
-      // 按状态匹配自然律动：走路轻快垫步、开心轻跳、睡觉深缓呼吸、待机微摇
+      // 贴近真实猫咪的柔和重心微动，避免僵硬“僵尸跳”
       final double hopOffset;
       final double rockAngle;
       final double breathWave;
       if (isSleep) {
         hopOffset = 0.0;
         rockAngle = 0.0;
-        breathWave = math.sin(animTime * 1.35) * 0.022;
+        breathWave = math.sin(animTime * 1.35) * 0.020;
       } else if (isWalk) {
-        hopOffset = math.sin(animTime * 7.5).abs() * 5.0;
-        rockAngle = math.sin(animTime * 7.5) * 0.036;
-        breathWave = math.sin(animTime * 7.5) * 0.012;
+        hopOffset = math.sin(animTime * 6.5).abs() * 1.5;
+        rockAngle = math.sin(animTime * 6.5) * 0.018;
+        breathWave = math.sin(animTime * 6.5) * 0.008;
       } else if (isHappy) {
-        hopOffset = math.sin(animTime * 6.2).abs() * 7.0;
-        rockAngle = math.sin(animTime * 4.8) * 0.048;
-        breathWave = math.sin(animTime * 6.2) * 0.016;
+        hopOffset = math.sin(animTime * 5.0).abs() * 2.5;
+        rockAngle = math.sin(animTime * 3.8) * 0.028;
+        breathWave = math.sin(animTime * 5.0) * 0.012;
       } else {
         hopOffset = 0.0;
-        rockAngle = math.sin(animTime * 0.95) * 0.012;
-        breathWave = math.sin(animTime * 2.0) * 0.015;
+        rockAngle = math.sin(animTime * 0.85) * 0.006;
+        breathWave = math.sin(animTime * 1.9) * 0.012;
       }
 
       final breathScaleY = 1.0 + breathWave;
-      final breathScaleX = 1.0 - breathWave * 0.5;
+      final breathScaleX = 1.0 - breathWave * 0.45;
       body = SizedBox(
         width: 200,
         height: 200,
@@ -189,23 +187,13 @@ class CustomSkinPetView extends StatelessWidget {
       );
     }
 
-    // 平滑转向插值，避免左右转身时生硬跳变
-    return TweenAnimationBuilder<double>(
-      duration: PokoDuration.fast,
-      curve: PokoCurves.standard,
-      tween: Tween<double>(end: facingLeft ? -1.0 : 1.0),
-      builder: (context, dirScale, child) {
-        final safeDir = dirScale.abs() < 0.05 ? (dirScale >= 0 ? 0.05 : -0.05) : dirScale;
-        return Transform(
-          alignment: Alignment.bottomCenter,
-          transform: Matrix4.diagonal3Values(
-            safeDir * userScale,
-            userScale,
-            1.0,
-          ),
-          child: child,
-        );
-      },
+    return Transform(
+      alignment: Alignment.bottomCenter,
+      transform: Matrix4.diagonal3Values(
+        (facingLeft ? -1.0 : 1.0) * userScale,
+        userScale,
+        1.0,
+      ),
       child: body,
     );
   }
