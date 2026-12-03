@@ -82,16 +82,20 @@ class SkinPackManifest {
         state == 'WALK_RIGHT') {
       return 'walk';
     }
+    if (state == 'ROLL_ON_BACK' || state == 'BUNNY_KICKS') {
+      return 'roll';
+    }
+    if (state == 'PLAY_YARN' ||
+        state == 'CATCH_MOUSE' ||
+        state == 'CHASE_BUTTERFLY' ||
+        state == 'CAT_STRETCH' ||
+        state == 'STRETCH_YAWN') {
+      return 'play';
+    }
     if (state == 'HAPPY_SPIN' ||
         state == 'HIGH_FIVE' ||
-        state == 'ROLL_ON_BACK' ||
-        state == 'BUNNY_KICKS' ||
-        state == 'CAT_STRETCH' ||
         state == 'GLASS_BOOP' ||
-        state == 'PEEK_A_BOO' ||
-        state == 'CHASE_BUTTERFLY' ||
-        state == 'PLAY_YARN' ||
-        state == 'CATCH_MOUSE') {
+        state == 'PEEK_A_BOO') {
       return 'happy';
     }
     return 'idle';
@@ -100,12 +104,18 @@ class SkinPackManifest {
   /// 按状态与动画时间解析当前序列帧或单图路径
   String? resolveFramePath(String state, double animTime) {
     final bucket = stateBucket(state);
-    final seq = sequenceFrames[bucket] ?? sequenceFrames['idle'];
+    final seq = sequenceFrames[bucket] ??
+        ((bucket == 'roll' || bucket == 'play') ? sequenceFrames['happy'] : null) ??
+        sequenceFrames['idle'];
     if (seq != null && seq.isNotEmpty) {
-      final idx = (math.max(0.0, animTime) * fps).floor() % seq.length;
+      // 睡眠呼吸放慢至 0.45 倍速，更贴近猫咪深缓呼吸节律
+      final effFps = bucket == 'sleep' ? math.max(1.0, fps * 0.45) : fps;
+      final idx = (math.max(0.0, animTime) * effFps).floor() % seq.length;
       return seq[idx];
     }
-    return single[bucket] ?? single['idle'];
+    return single[bucket] ??
+        ((bucket == 'roll' || bucket == 'play') ? single['happy'] : null) ??
+        single['idle'];
   }
 
   /// 从磁盘目录加载 manifest.json 与资源清单
@@ -229,7 +239,7 @@ class SkinPackService {
         icon: '🐱',
         desc: '写实金渐层绿眼小猫分层微动皮肤包（自然眨眼 + 尾根轻摆）',
         mode: 'parts',
-        fps: 8.0,
+        fps: 10.0,
         anchors: SkinPackAnchors(
           head: Offset(-20, -24),
           face: Offset(-20, -14),
@@ -237,7 +247,58 @@ class SkinPackService {
           back: Offset(10, 6),
           hand: Offset(-14, 20),
         ),
-        sequenceFrames: {},
+        sequenceFrames: {
+          'walk': [
+            'assets/custom_skins/golden_kitten/walk_0.png',
+            'assets/custom_skins/golden_kitten/walk_1.png',
+            'assets/custom_skins/golden_kitten/walk_2.png',
+            'assets/custom_skins/golden_kitten/walk_3.png',
+            'assets/custom_skins/golden_kitten/walk_4.png',
+            'assets/custom_skins/golden_kitten/walk_5.png',
+            'assets/custom_skins/golden_kitten/walk_6.png',
+            'assets/custom_skins/golden_kitten/walk_7.png',
+          ],
+          'sleep': [
+            'assets/custom_skins/golden_kitten/sleep_0.png',
+            'assets/custom_skins/golden_kitten/sleep_1.png',
+            'assets/custom_skins/golden_kitten/sleep_2.png',
+            'assets/custom_skins/golden_kitten/sleep_3.png',
+            'assets/custom_skins/golden_kitten/sleep_4.png',
+            'assets/custom_skins/golden_kitten/sleep_5.png',
+            'assets/custom_skins/golden_kitten/sleep_6.png',
+            'assets/custom_skins/golden_kitten/sleep_7.png',
+          ],
+          'happy': [
+            'assets/custom_skins/golden_kitten/happy_0.png',
+            'assets/custom_skins/golden_kitten/happy_1.png',
+            'assets/custom_skins/golden_kitten/happy_2.png',
+            'assets/custom_skins/golden_kitten/happy_3.png',
+            'assets/custom_skins/golden_kitten/happy_4.png',
+            'assets/custom_skins/golden_kitten/happy_5.png',
+            'assets/custom_skins/golden_kitten/happy_6.png',
+            'assets/custom_skins/golden_kitten/happy_7.png',
+          ],
+          'roll': [
+            'assets/custom_skins/golden_kitten/roll_0.png',
+            'assets/custom_skins/golden_kitten/roll_1.png',
+            'assets/custom_skins/golden_kitten/roll_2.png',
+            'assets/custom_skins/golden_kitten/roll_3.png',
+            'assets/custom_skins/golden_kitten/roll_4.png',
+            'assets/custom_skins/golden_kitten/roll_5.png',
+            'assets/custom_skins/golden_kitten/roll_6.png',
+            'assets/custom_skins/golden_kitten/roll_7.png',
+          ],
+          'play': [
+            'assets/custom_skins/golden_kitten/play_0.png',
+            'assets/custom_skins/golden_kitten/play_1.png',
+            'assets/custom_skins/golden_kitten/play_2.png',
+            'assets/custom_skins/golden_kitten/play_3.png',
+            'assets/custom_skins/golden_kitten/play_4.png',
+            'assets/custom_skins/golden_kitten/play_5.png',
+            'assets/custom_skins/golden_kitten/play_6.png',
+            'assets/custom_skins/golden_kitten/play_7.png',
+          ],
+        },
         parts: {
           'tail': 'assets/custom_skins/golden_kitten/parts/tail.png',
           'body': 'assets/custom_skins/golden_kitten/parts/body.png',

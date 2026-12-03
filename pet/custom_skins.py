@@ -220,16 +220,11 @@ def _state_bucket(state: str) -> str:
         return "sleep"
     if state in ("WALK", "SPRINT", "WALK_LEFT", "WALK_RIGHT"):
         return "walk"
-    if state in (
-        "HAPPY_SPIN",
-        "HIGH_FIVE",
-        "ROLL_ON_BACK",
-        "BUNNY_KICKS",
-        "CAT_STRETCH",
-        "CHASE_BUTTERFLY",
-        "PLAY_YARN",
-        "CATCH_MOUSE",
-    ):
+    if state in ("ROLL_ON_BACK", "BUNNY_KICKS"):
+        return "roll"
+    if state in ("PLAY_YARN", "CATCH_MOUSE", "CHASE_BUTTERFLY", "CAT_STRETCH", "STRETCH_YAWN"):
+        return "play"
+    if state in ("HAPPY_SPIN", "HIGH_FIVE", "GLASS_BOOP", "PEEK_A_BOO"):
         return "happy"
     return "idle"
 
@@ -247,10 +242,11 @@ def resolve_custom_skin_image(
 
     bucket = _state_bucket(state)
     frames = pack["frames"]
-    seq = frames.get(bucket) or frames.get("idle")
+    seq = frames.get(bucket) or (frames.get("happy") if bucket in ("roll", "play") else None) or frames.get("idle")
     if seq:
-        idx = int(max(0.0, anim_time) * pack["fps"]) % len(seq)
+        eff_fps = max(1.0, pack["fps"] * 0.45) if bucket == "sleep" else pack["fps"]
+        idx = int(max(0.0, anim_time) * eff_fps) % len(seq)
         return seq[idx]
 
     single = pack["single"]
-    return single.get(bucket) or single.get("idle") or None
+    return single.get(bucket) or (single.get("happy") if bucket in ("roll", "play") else None) or single.get("idle") or None

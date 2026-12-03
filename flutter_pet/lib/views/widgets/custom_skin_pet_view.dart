@@ -87,7 +87,7 @@ class CustomSkinPetView extends StatelessWidget {
     final bucket = SkinPackManifest.stateBucket(state);
     final isWalk = bucket == 'walk';
     final isSleep = bucket == 'sleep';
-    final isHappy = bucket == 'happy';
+    final isHappy = bucket == 'happy' || bucket == 'roll' || bucket == 'play';
 
     final double hopOffset;
     final double rockAngle;
@@ -117,12 +117,16 @@ class CustomSkinPetView extends StatelessWidget {
     final lookTilt = (facingLeft ? -rawLook : rawLook) +
         (isPurring ? math.sin(animTime * 5.2) * 0.022 : 0.0);
 
-    // 若分层皮肤包在走路/睡觉时配有专属全姿图（如迈步走姿、蜷缩睡姿），优先切到真实姿态图
-    final String? postureOverride = (isWalk && pack.single['walk'] != null)
-        ? pack.single['walk']
-        : (isSleep && pack.single['sleep'] != null)
-            ? pack.single['sleep']
-            : null;
+    // 若分层皮肤包为当前非待机动作配有专属局部微动序列帧（走路/睡觉/挥爪/打滚/玩球），优先播放真实动作序列
+    final activeActionSeq = bucket != 'idle' ? pack.sequenceFrames[bucket] : null;
+    final hasActionSeq = activeActionSeq != null && activeActionSeq.isNotEmpty;
+    final String? postureOverride = hasActionSeq
+        ? pack.resolveFramePath(state, animTime)
+        : (isWalk && pack.single['walk'] != null)
+            ? pack.single['walk']
+            : (isSleep && pack.single['sleep'] != null)
+                ? pack.single['sleep']
+                : null;
 
     Widget body;
     if (pack.mode == 'parts' && pack.parts.isNotEmpty && postureOverride == null) {
@@ -217,9 +221,15 @@ class CustomSkinPetView extends StatelessWidget {
       );
     } else {
       final path = postureOverride ?? pack.resolveFramePath(state, animTime);
-      final isHighFps = postureOverride == null && pack.fps >= 6.0;
-      final effRock = (!isWalk && !isHappy && !isSleep && isHighFps) ? 0.0 : rockAngle;
-      final effBreath = (!isWalk && !isHappy && !isSleep && isHighFps) ? 0.0 : breathWave;
+      final isMultiFrameAction = hasActionSeq && activeActionSeq.length > 1;
+      final isHighFps = isMultiFrameAction || (postureOverride == null && pack.fps >= 6.0);
+      final effHop = isMultiFrameAction ? 0.0 : hopOffset;
+      final effRock = ((!isWalk && !isHappy && !isSleep && isHighFps) || isMultiFrameAction)
+          ? 0.0
+          : rockAngle;
+      final effBreath = ((!isWalk && !isHappy && !isSleep && isHighFps) || isMultiFrameAction)
+          ? 0.0
+          : breathWave;
 
       final breathScaleY = 1.0 + effBreath;
       final breathScaleX = 1.0 - effBreath * 0.45;
@@ -239,9 +249,9 @@ class CustomSkinPetView extends StatelessWidget {
         child: Stack(
           alignment: Alignment.bottomCenter,
           children: [
-            _buildGroundShadow(hopOffset: hopOffset),
+            _buildGroundShadow(hopOffset: effHop),
             Padding(
-              padding: EdgeInsets.only(bottom: 10.0 + hopOffset),
+              padding: EdgeInsets.only(bottom: 10.0 + effHop),
               child: Transform.rotate(
                 alignment: Alignment.bottomCenter,
                 angle: effRock + (isSleep ? 0.0 : lookTilt),

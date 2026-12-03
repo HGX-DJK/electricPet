@@ -756,8 +756,10 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         final dist = math.sqrt(dx * dx + dy * dy);
 
         if (dist > 3.0) {
-          // 猫咪优雅小碎步：每帧沿矢量平滑行进约 1.8px
-          final step = math.min(dist, 1.8);
+          // 猫咪有机迈步速度：临近落点平滑减速 + 随迈步节律轻微推进（告别传送带匀速滑行）
+          final decel = (dist / 42.0).clamp(0.32, 1.0);
+          final stridePulse = 0.80 + 0.38 * math.sin(_animTime * 8.0).abs();
+          final step = math.min(dist, 1.65 * decel * stridePulse);
           _petX += (dx / dist) * step;
           _petY += (dy / dist) * step;
           _maybeAddFootprint(Offset(_petX, _petY));
