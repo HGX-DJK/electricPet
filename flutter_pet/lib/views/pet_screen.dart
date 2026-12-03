@@ -2731,14 +2731,14 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _spawnParticles(Offset(_petX, _petY - 60), emoji: currentTheme.icon, count: 4);
     _spawnTextParticle(
       Offset(_petX - 35, _petY - 95),
-      currentTheme.isManual ? '光影 · ${currentTheme.name} +10 ☀️' : '自然天文 · 自动流转 🌍✨',
+      currentTheme.isManual ? '光影流转 +10' : '天文流转 +10',
       currentTheme.isNight ? const Color(0xFFC4B5FD) : PokoPalette.amber_500,
     );
     widget.petModel.addExp(10.0);
 
     String tip;
     if (currentTheme.isManual) {
-      tip = currentTheme.greeting;
+      tip = '【${currentTheme.name}】${currentTheme.greeting}';
     } else {
       final st = currentTheme.solarTimes;
       tip = '已回归「自然天文·自动流转」，今日日出 ${st.sunriseStr}、日落 ${st.sunsetStr}，天空渐变随太阳时角每分钟连续平滑流光~ 🌍✨';
