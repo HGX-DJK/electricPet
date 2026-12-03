@@ -19,6 +19,8 @@ import '../services/overlay_service.dart';
 import '../services/sound_service.dart';
 import '../services/minimax_service.dart';
 import '../services/solar_service.dart';
+import '../services/skin_pack_service.dart';
+import 'widgets/custom_skin_pet_view.dart';
 import '../services/sensor_service.dart';
 import '../services/haptic_service.dart';
 import 'dialogs/gacha_dialog.dart';
@@ -4493,30 +4495,44 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                             scaleX: _squishScaleX.value,
                             scaleY: _squishScaleY.value,
                             child: RepaintBoundary(
-                              child: CustomPaint(
-                                size: const Size(200, 200),
-                                painter: PetPainter(
-                                  model: widget.petModel,
-                                  animTime: _animTime,
-                                  state: _state,
-                                  touchPos: (_isYarnFlying || _isYarnDragging)
-                                      ? Offset(_yarnX - _petX, _yarnY - _petY)
-                                      : (_touchPos ?? _lookTargetPos),
-                                  facingLeft: _facingLeft,
-                                  petProgress: _petProgress,
-                                  isPurring: _isPurring,
-                                  twitchEar: _twitchEar,
-                                  isHunting: (_isLaserMode || _isChasingYarn || _state == 'PLAY_YARN' || _state == 'CATCH_MOUSE' || _draggingFoodPos != null || _showFoodTray || (widget.petModel.hunger < 50 && _state == 'IDLE')),
-                                  isTailPuffed: _isTailPuffed,
-                                  isAirplaneEars: _isAirplaneEars,
-                                  isBlep: _isBlep,
-                                  isSlowBlink: _isSlowBlink,
-                                  winkEye: _winkEye,
-                                  isNight: isNight,
-                                  userScale: _userScale,
-                                  tiltX: _tiltX,
-                                  focusLean: _focusController.value,
-                                ),
+                              child: Builder(
+                                builder: (context) {
+                                  final customPack = SkinPackService.getPack(widget.petModel.skinId);
+                                  if (customPack != null) {
+                                    return CustomSkinPetView(
+                                      pack: customPack,
+                                      state: _state,
+                                      animTime: _animTime,
+                                      facingLeft: _facingLeft,
+                                      userScale: _userScale,
+                                    );
+                                  }
+                                  return CustomPaint(
+                                    size: const Size(200, 200),
+                                    painter: PetPainter(
+                                      model: widget.petModel,
+                                      animTime: _animTime,
+                                      state: _state,
+                                      touchPos: (_isYarnFlying || _isYarnDragging)
+                                          ? Offset(_yarnX - _petX, _yarnY - _petY)
+                                          : (_touchPos ?? _lookTargetPos),
+                                      facingLeft: _facingLeft,
+                                      petProgress: _petProgress,
+                                      isPurring: _isPurring,
+                                      twitchEar: _twitchEar,
+                                      isHunting: (_isLaserMode || _isChasingYarn || _state == 'PLAY_YARN' || _state == 'CATCH_MOUSE' || _draggingFoodPos != null || _showFoodTray || (widget.petModel.hunger < 50 && _state == 'IDLE')),
+                                      isTailPuffed: _isTailPuffed,
+                                      isAirplaneEars: _isAirplaneEars,
+                                      isBlep: _isBlep,
+                                      isSlowBlink: _isSlowBlink,
+                                      winkEye: _winkEye,
+                                      isNight: isNight,
+                                      userScale: _userScale,
+                                      tiltX: _tiltX,
+                                      focusLean: _focusController.value,
+                                    ),
+                                  );
+                                },
                               ),
                             ),
                           ),

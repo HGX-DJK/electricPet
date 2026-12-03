@@ -8,7 +8,13 @@ from unittest.mock import patch
 
 from pet.ai_client import local_fallback_reply, parse_ai_reply, request_ai_chat
 from pet.audio import sound_manager
-from pet.custom_skins import get_custom_skins_dir, list_custom_skins, resolve_custom_skin_image
+from pet.custom_skins import (
+    clear_custom_skin_cache,
+    get_custom_skins_dir,
+    list_custom_skins,
+    load_custom_skin_pack,
+    resolve_custom_skin_image,
+)
 from pet.model import PetModel
 from pet.system_monitor import classify_window_context
 from pet.tts import sanitize_tts_text, speak_async
@@ -274,6 +280,43 @@ class TestDeepOptimizations(_IsolatedBase):
         self.assertEqual(found[0]["name"], "赛博小狐")
         self.assertEqual(resolve_custom_skin_image("custom:cyber_fox", "IDLE", m.app_dir), idle_path)
         self.assertIsNone(resolve_custom_skin_image("custom:../escape", "IDLE", m.app_dir))
+
+    def test_custom_skin_v2_sequence_parts_and_anchors(self):
+        clear_custom_skin_cache()
+        m = PetModel()
+        skins_root = get_custom_skins_dir(m.app_dir)
+
+        # 1. 多帧序列测试
+        seq_dir = os.path.join(skins_root, "seq_cat")
+        os.makedirs(seq_dir, exist_ok=True)
+        for fn in ("idle_0.png", "idle_1.png"):
+            with open(os.path.join(seq_dir, fn), "wb") as f:
+                f.write(b"\x89PNG\r\n\x1a\n")
+        with open(os.path.join(seq_dir, "manifest.json"), "w", encoding="utf-8") as f:
+            f.write('{"name": "序列猫", "fps": 10}')
+
+        seq_pack = load_custom_skin_pack("custom:seq_cat", m.app_dir)
+        self.assertIsNotNone(seq_pack)
+        self.assertEqual(seq_pack["mode"], "sequence")
+        f0 = resolve_custom_skin_image("custom:seq_cat", "IDLE", m.app_dir, anim_time=0.0)
+        f1 = resolve_custom_skin_image("custom:seq_cat", "IDLE", m.app_dir, anim_time=0.1)
+        self.assertTrue(f0.endswith("idle_0.png"))
+        self.assertTrue(f1.endswith("idle_1.png"))
+
+        # 2. 分层 Paper-Doll 部件 + 配饰锚点测试
+        parts_dir = os.path.join(skins_root, "doll_cat")
+        os.makedirs(os.path.join(parts_dir, "parts"), exist_ok=True)
+        for fn in ("body.png", "head.png", "tail.png", "eyes_open.png"):
+            with open(os.path.join(parts_dir, "parts", fn), "wb") as f:
+                f.write(b"\x89PNG\r\n\x1a\n")
+        with open(os.path.join(parts_dir, "manifest.json"), "w", encoding="utf-8") as f:
+            f.write('{"name": "手绘人偶猫", "anchors": {"head": [4, -12], "neck": [0, 8]}}')
+
+        doll_pack = load_custom_skin_pack("custom:doll_cat", m.app_dir)
+        self.assertIsNotNone(doll_pack)
+        self.assertEqual(doll_pack["mode"], "parts")
+        self.assertEqual(doll_pack["anchors"]["head"], (4.0, -12.0))
+        self.assertEqual(doll_pack["anchors"]["neck"], (0.0, 8.0))
 
 
 @unittest.skipUnless(HAS_QT, "需要 PyQt6")

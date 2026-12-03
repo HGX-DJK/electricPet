@@ -7,7 +7,7 @@ from PyQt6.QtGui import (
     QFont, QPainterPath, QPolygonF, QPixmap
 )
 from pet.audio import sound_manager
-from pet.custom_skins import resolve_custom_skin_image
+from pet.custom_skins import DEFAULT_ANCHORS, load_custom_skin_pack, resolve_custom_skin_image
 
 _CUSTOM_PIXMAP_CACHE = {}
 
@@ -1016,8 +1016,11 @@ class PetRenderer:
 
         # 4. 根据皮肤绘制本体 (支持外置自定义皮肤包 + 3D 旋转投影与立体背影)
         skin_id = self.model.skin_id
+        custom_anchors = DEFAULT_ANCHORS
         if skin_id.startswith("custom:") and self._draw_custom_skin(painter, skin_id, state):
-            pass
+            pack = load_custom_skin_pack(skin_id, getattr(self.model, "app_dir", None))
+            if pack:
+                custom_anchors = pack["anchors"]
         elif skin_id.startswith("dog"):
             self._draw_dog(painter, state, skin_id, spin_info)
         elif skin_id.startswith("slime"):
@@ -1027,20 +1030,22 @@ class PetRenderer:
         else:
             self._draw_cat(painter, state, skin_id, spin_info)
 
-        # 5. 前景背部装饰 (背面时翅膀展现在身体前方)
-        self._draw_back_decorations(painter, spin_info, is_foreground=True)
+        # 5~8.2 按皮肤包锚点绘制 5 大插槽配饰（默认锚点为 (0, 0)）
+        def _draw_at_anchor(slot, fn):
+            ax, ay = custom_anchors.get(slot, (0.0, 0.0))
+            if ax != 0.0 or ay != 0.0:
+                painter.save()
+                painter.translate(ax, ay)
+                fn()
+                painter.restore()
+            else:
+                fn()
 
-        # 6. 脖饰 (领结、围巾、铃铛)
-        self._draw_neck_decorations(painter, spin_info)
-
-        # 7. 面饰 (眼镜、墨镜、心动贴纸，仅正面显示)
-        self._draw_face_decorations(painter, spin_info)
-
-        # 8. 头饰 (魔法帽、派对帽、光环、王冠)
-        self._draw_head_decorations(painter, spin_info)
-
-        # 8.2 手持道具 (RGB机械键盘、全息逗猫棒、极客咖啡、复古掌机、能量哑铃)
-        self._draw_hand_decorations(painter, spin_info)
+        _draw_at_anchor("back", lambda: self._draw_back_decorations(painter, spin_info, is_foreground=True))
+        _draw_at_anchor("neck", lambda: self._draw_neck_decorations(painter, spin_info))
+        _draw_at_anchor("face", lambda: self._draw_face_decorations(painter, spin_info))
+        _draw_at_anchor("head", lambda: self._draw_head_decorations(painter, spin_info))
+        _draw_at_anchor("hand", lambda: self._draw_hand_decorations(painter, spin_info))
 
         # 8.5 3D 星尘环绕粒子 (前景层，位于身体前方，形成真实空间景深穿插)
         if is_spin:
@@ -1064,16 +1069,12 @@ class PetRenderer:
         if self.eating_timer > 0:
             self._draw_eating_food(painter)
 
-    def _draw_custom_skin(self, painter: QPainter, skin_id: str, state: str) -> bool:
-        """渲染外置自定义皮肤 PNG（带 QPixmap 缓存，无文件时自动回退内置骨骼）。"""
-        img_path = resolve_custom_skin_image(skin_id, state, getattr(self.model, "app_dir", None))
-        if not img_path:
-            return False
+    def _load_cached_custom_pixmap(self, img_path: str) -> QPixmap:
         pix = _CUSTOM_PIXMAP_CACHE.get(img_path)
         if pix is None:
             loaded = QPixmap(img_path)
             if loaded.isNull():
-                return False
+                return loaded
             pix = loaded.scaled(
                 136, 136,
                 Qt.AspectRatioMode.KeepAspectRatio,
@@ -1081,6 +1082,66 @@ class PetRenderer:
             )
             if len(_CUSTOM_PIXMAP_CACHE) < 64:
                 _CUSTOM_PIXMAP_CACHE[img_path] = pix
+        return pix
+
+    def _draw_custom_skin(self, painter: QPainter, skin_id: str, state: str) -> bool:
+        """渲染外置自定义皮肤包（支持分层 Paper-Doll 部件摇摆、多帧序列与单图兜底）。"""
+        app_dir = getattr(self.model, "app_dir", None)
+        pack = load_custom_skin_pack(skin_id, app_dir)
+        if not pack:
+            return False
+
+        if pack["mode"] == "parts" and pack["parts"]:
+            parts = pack["parts"]
+            t = self.anim_time
+
+            def _draw_part(key: str, rot_deg: float = 0.0, dx: float = 0.0, dy: float = 0.0):
+                p = parts.get(key)
+                if not p:
+                    return False
+                pix = self._load_cached_custom_pixmap(p)
+                if pix.isNull():
+                    return False
+                painter.save()
+                if dx != 0.0 or dy != 0.0:
+                    painter.translate(dx, dy)
+                if rot_deg != 0.0:
+                    painter.rotate(rot_deg)
+                painter.drawPixmap(int(-pix.width() / 2), int(-pix.height() / 2 - 8), pix)
+                painter.restore()
+                return True
+
+            # 1. 尾巴在身体后方做柔和正弦摆动
+            tail_rot = math.sin(t * 3.2) * 8.0
+            _draw_part("tail", rot_deg=tail_rot)
+            # 2. 身体主体
+            drew_body = _draw_part("body")
+            # 3. 头部与双耳做轻微灵动摇曳
+            head_rot = math.sin(t * 1.8) * 2.5
+            head_dy = math.sin(t * 2.4) * 1.5
+            ear_rot = math.sin(t * 4.5) * 4.0
+            _draw_part("ear_l", rot_deg=head_rot - ear_rot, dy=head_dy)
+            _draw_part("ear_r", rot_deg=head_rot + ear_rot, dy=head_dy)
+            drew_head = _draw_part("head", rot_deg=head_rot, dy=head_dy)
+            # 4. 按状态/眨眼切换表情层
+            if state in ("SLEEP", "DOZE_OFF") and parts.get("eyes_sleep"):
+                eye_key = "eyes_sleep"
+            elif self.is_blinking and parts.get("eyes_blink"):
+                eye_key = "eyes_blink"
+            elif state in ("HAPPY_SPIN", "CHASE_BUTTERFLY", "PLAY_YARN") and parts.get("eyes_happy"):
+                eye_key = "eyes_happy"
+            else:
+                eye_key = "eyes_open"
+            _draw_part(eye_key, rot_deg=head_rot, dy=head_dy)
+            if drew_body or drew_head:
+                return True
+
+        img_path = resolve_custom_skin_image(skin_id, state, app_dir, anim_time=self.anim_time)
+        if not img_path:
+            return False
+        pix = self._load_cached_custom_pixmap(img_path)
+        if pix.isNull():
+            return False
         painter.drawPixmap(int(-pix.width() / 2), int(-pix.height() / 2 - 8), pix)
         return True
         if self.bath_timer > 0:
