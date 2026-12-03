@@ -132,7 +132,11 @@ class TopDualIslands extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text('❤️', style: TextStyle(fontSize: PokoFont.micro)),
+                          Icon(
+                            Icons.favorite_rounded,
+                            size: PokoFont.micro + 1,
+                            color: isNight ? PokoPalette.rose_400 : PokoPalette.rose_500,
+                          ),
                           const SizedBox(width: 2),
                           Text(
                             '${petModel.intimacy}',
@@ -260,7 +264,11 @@ class TopDualIslands extends StatelessWidget {
                 ),
               ],
             ),
-            child: const Text('🐱', style: TextStyle(fontSize: PokoFont.title)),
+            child: Icon(
+              Icons.pets_rounded,
+              size: PokoFont.title,
+              color: isNight ? PokoPalette.indigo_300 : PokoPalette.violet_500,
+            ),
           ),
           // 悬浮右下角等级微标
           Positioned(
@@ -357,8 +365,12 @@ class TopDualIslands extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('🍗', style: TextStyle(fontSize: PokoFont.micro)),
-                    const SizedBox(width: 1.5),
+                    const Icon(
+                      Icons.restaurant_rounded,
+                      size: PokoFont.micro + 1,
+                      color: PokoPalette.amber_500,
+                    ),
+                    const SizedBox(width: 2),
                     // ⚠️ 饱腹/心情是**每秒都在变**的数值。
                     // 主界面为了省性能已经不再因为数值衰减而整树重建，
                     // 所以这两个读数必须自己监听模型 —— 否则会一直停在旧值上。
@@ -380,8 +392,12 @@ class TopDualIslands extends StatelessWidget {
                       margin: const EdgeInsets.symmetric(horizontal: 2.5),
                       color: t.border.withValues(alpha: 0.8),
                     ),
-                    const Text('💖', style: TextStyle(fontSize: PokoFont.micro)),
-                    const SizedBox(width: 1.5),
+                    const Icon(
+                      Icons.favorite_rounded,
+                      size: PokoFont.micro + 1,
+                      color: PokoPalette.pink_400,
+                    ),
+                    const SizedBox(width: 2),
                     AnimatedBuilder(
                       animation: petModel,
                       builder: (context, _) => Text(
@@ -605,13 +621,13 @@ class TopDualIslands extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2.0, vertical: 2.5),
         child: Container(
-          width: 28,
-          height: 25,
+          width: 30,
+          height: 27,
           alignment: Alignment.center,
           decoration: BoxDecoration(
           color: active
               ? (activeAccent ?? PokoPalette.indigo_500)
-                  .withValues(alpha: isNight ? 0.30 : 0.14)
+                  .withValues(alpha: isNight ? 0.28 : 0.14)
               : (isNight
                   ? Colors.white.withValues(alpha: 0.06)
                   : Colors.black.withValues(alpha: 0.035)),
@@ -619,9 +635,9 @@ class TopDualIslands extends StatelessWidget {
           border: Border.all(
             color: active
                 ? (activeAccent ?? PokoPalette.indigo_500)
-                    .withValues(alpha: isNight ? 0.65 : 0.40)
-                : t.border.withValues(alpha: isNight ? 0.25 : 0.45),
-            width: 0.9,
+                    .withValues(alpha: isNight ? 0.55 : 0.35)
+                : t.border.withValues(alpha: isNight ? 0.20 : 0.35),
+            width: 0.7,
           ),
           boxShadow: active
               ? [

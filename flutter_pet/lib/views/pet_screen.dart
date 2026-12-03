@@ -27,6 +27,8 @@ import '../widgets/poko_tap_target.dart';
 import 'physics/floor_footprints.dart';
 import 'physics/yarn_ball_widget.dart';
 import 'habitat/habitat_scene.dart';
+import 'habitat/atmospheric_lighting_layer.dart';
+import 'habitat/touch_light_overlay.dart';
 import 'furniture/cat_dining_station.dart';
 import 'furniture/cat_room_items.dart';
 import 'docks/top_dual_islands.dart';
@@ -311,6 +313,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
   // 飘浮爱心粒子列表
   final List<_Particle> _particles = [];
+  final List<TouchLightPoint> _touchLights = [];
+  bool _isImmersiveMode = false;
+  Timer? _beckonTimer;
 
   // 对话气泡系统
   String _currentDialogue = '喵呜~ 戳戳我或者摸摸我的小脑瓜吧！(ฅ\'ω\'ฅ)';
@@ -537,6 +542,14 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
           p.progress += 0.035;
           p.position = Offset(p.position.dx, p.position.dy - 1.8);
           return p.progress >= 1.0;
+        });
+        needRepaint = true;
+      }
+
+      if (_touchLights.isNotEmpty) {
+        _touchLights.removeWhere((pt) {
+          pt.progress += pt.isRipple ? 0.055 : 0.085;
+          return pt.progress >= 1.0;
         });
         needRepaint = true;
       }
@@ -774,6 +787,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
           setState(() {});
         }
       } else if (_particles.isEmpty &&
+          _touchLights.isEmpty &&
           _footprints.isEmpty &&
           !_isYarnFlying &&
           !_isChasingYarn &&
@@ -1323,6 +1337,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _focusController.dispose();
     _motionTick.dispose();
     _tiltNotifier.dispose();
+    _beckonTimer?.cancel();
     for (final timer in _oneShotTimers) {
       timer.cancel();
     }
@@ -3318,9 +3333,13 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     });
   }
 
-  /// 屏幕全域动态视线与手指追踪
+  /// 屏幕全域动态视线、手指追踪与极简暖光尾迹
   void _onPointerHoverOrMove(Offset globalPos) {
     if (_isDragging) return;
+    if (_touchLights.length < 18) {
+      _touchLights.add(TouchLightPoint(position: globalPos));
+      _ensureParticleTimer();
+    }
     final relX = globalPos.dx - _petX;
     final relY = globalPos.dy - _petY;
     if (relX.abs() < 340 && relY.abs() < 340) {
@@ -3339,6 +3358,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
   void _onPointerUpOrExit() {
     _highFiveTimer?.cancel();
+    _beckonTimer?.cancel();
     if (_lookTargetPos != null) {
       setState(() => _lookTargetPos = null);
     }
@@ -3698,6 +3718,24 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
   void _onBackgroundPointerDown(Offset globalPos, Size screenSize) {
     if (_isDragging || _isLaserMode || _showFoodTray || _isWardrobeMode || _isActionMode || widget.petModel.isSleeping) return;
 
+    // 触碰柔光扩散波纹 + 长按「招手即来」互动
+    _touchLights.add(TouchLightPoint(position: globalPos, isRipple: true));
+    _ensureParticleTimer();
+    _beckonTimer?.cancel();
+    final floorTopForBeckon = (screenSize.height * 0.33).clamp(240.0, 290.0);
+    if (globalPos.dy >= floorTopForBeckon + 20 && globalPos.dy <= screenSize.height - 90) {
+      _beckonTimer = Timer(PokoDuration.steady, () {
+        if (!mounted || _isDragging || widget.petModel.isSleeping) return;
+        HapticService.purrHaptic();
+        _startWalkingTo(
+          globalPos.dx.clamp(48.0, screenSize.width - 48.0),
+          globalPos.dy.clamp(floorTopForBeckon + 35.0, screenSize.height - 100.0),
+          'finger_beckon',
+          '来啦来啦！波可小跑过来蹭蹭主人的指尖~',
+        );
+      });
+    }
+
     final floorTop = (screenSize.height * 0.33).clamp(240.0, 290.0);
     final nestX = screenSize.width / 2;
     final nestY = floorTop + 130.0;
@@ -3907,57 +3945,23 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                       ),
                     ),
                   ),
-                // 背景微光氛围天象 (清晨/正午/日落/星夜，支持点击天象交互彩蛋)
-                if (isNight) ...[
-                  // 漫天静谧微星 (支持轻触交互，飘出星光)
-                  Positioned(
-                    top: 112,
-                    left: 28,
-                    child: BouncyTouchFeedback(
-                      scaleDown: 0.88,
-        onTap: _onMoonTap,
-                      child: Text('✨', style: TextStyle(fontSize: PokoFont.titleSm, color: PokoPalette.yellow_300.withValues(alpha: 0.7))),
-                    ),
+                // 电影级房间氛围光影层（白天丁达尔光束+飘尘+柔云 / 夜晚矢量星空+月晕+萤火）
+                AtmosphericLightingLayer(
+                  isNight: isNight,
+                  tiltX: _tiltX,
+                  idleAnimation: _idleAnimController,
+                ),
+                // 天象交互隐藏热区（轻点光束/星月区域触发晴空微风或星光彩蛋）
+                Positioned(
+                  top: 90,
+                  left: 24,
+                  width: 110,
+                  height: 90,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: isNight ? _onMoonTap : _onSunTap,
                   ),
-                  Positioned(
-                    top: 150,
-                    right: 70,
-                    child: BouncyTouchFeedback(
-                      scaleDown: 0.88,
-        onTap: _onMoonTap,
-                      child: Text('⭐', style: TextStyle(fontSize: PokoFont.body, color: Colors.amber.shade100.withValues(alpha: 0.6))),
-                    ),
-                  ),
-                  Positioned(
-                    top: 205,
-                    left: 50,
-                    child: BouncyTouchFeedback(
-                      scaleDown: 0.88,
-        onTap: _onMoonTap,
-                      child: Text('✨', style: TextStyle(fontSize: PokoFont.bodyMd, color: Colors.yellow.shade100.withValues(alpha: 0.5))),
-                    ),
-                  ),
-                  Positioned(
-                    top: 170,
-                    left: 110,
-                    child: BouncyTouchFeedback(
-                      scaleDown: 0.88,
-        onTap: _onMoonTap,
-                      child: Text('⭐', style: TextStyle(fontSize: PokoFont.caption, color: Colors.white.withValues(alpha: 0.4))),
-                    ),
-                  ),
-                ] else ...[
-                  // 白天环境氛围 (云朵轻触触发晴空微风彩蛋)
-                  Positioned(
-                    top: 145,
-                    left: 24,
-                    child: BouncyTouchFeedback(
-                      scaleDown: 0.88,
-        onTap: _onSunTap,
-                      child: Text('☁️', style: TextStyle(fontSize: PokoFont.displayMd, color: Colors.white.withValues(alpha: 0.6))),
-                    ),
-                  ),
-                ],
+                ),
 
               // 0.1 房间立体景深：根据小窝场景 (Habitat) 自适应定制地台与地面 + 陀螺仪 3D 视差偏移
               Positioned(
@@ -4165,13 +4169,19 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   ),
                 ),
 
-              // 顶部双灵动岛浮空栏 (左侧萌宠身份 + 右侧饱腹心情小窝，告别拥挤，自然呼吸)
+              // 顶部双灵动岛浮空栏 (支持纯净沉浸剧场模式丝滑隐退)
               Positioned(
                 top: 10,
                 left: 14,
                 right: 14,
-                child: RepaintBoundary(
-                  child: TopDualIslands(
+                child: AnimatedOpacity(
+                  opacity: _isImmersiveMode ? 0.0 : 1.0,
+                  duration: PokoDuration.base,
+                  curve: PokoCurves.standard,
+                  child: IgnorePointer(
+                    ignoring: _isImmersiveMode,
+                    child: RepaintBoundary(
+                      child: TopDualIslands(
                     petModel: widget.petModel,
                     screenSize: screenSize,
                     isNight: isNight,
@@ -4209,6 +4219,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                       );
                     },
                     onSkyRhythmToggle: _cycleSkyTheme,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -4761,6 +4773,17 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   builder: (context, _, __) => Stack(
                     clipBehavior: Clip.none,
                     children: [
+                      if (_touchLights.isNotEmpty)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: CustomPaint(
+                              painter: TouchLightOverlayPainter(
+                                points: _touchLights,
+                                isNight: isNight,
+                              ),
+                            ),
+                          ),
+                        ),
                       for (final p in _particles)
                         Positioned(
                           key: p.id,
@@ -5045,7 +5068,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   },
                   ),
                 )
-              else
+              else if (!_isImmersiveMode)
                 BottomFloatingBar(
                   isNight: isNight,
                   onBackpackTap: () => _openBackpackDrawer(isNight),
@@ -5079,19 +5102,19 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   onVoiceChatTap: _openAiVoiceChatDialog,
                 ),
 
-              // 7. 独立发光微动扭蛋机悬浮球 (Cyber Gacha FAB) - 常态下悬浮于右侧上方，开箱仪式感拉满，支持微缩渐隐优雅过渡
+              // 7. 独立发光微动扭蛋机悬浮球 (Cyber Gacha FAB) - 常态下悬浮于右侧上方，支持沉浸模式同步隐退
               Positioned(
                 right: 18,
                 bottom: 74,
                 child: AnimatedScale(
-                  scale: (!_isWardrobeMode && !_isActionMode && !_showFoodTray && !_isLaserMode) ? 1.0 : 0.0,
+                  scale: (!_isImmersiveMode && !_isWardrobeMode && !_isActionMode && !_showFoodTray && !_isLaserMode) ? 1.0 : 0.0,
                   duration: PokoDuration.settle,
                   curve: PokoCurves.playful,
                   child: AnimatedOpacity(
-                    opacity: (!_isWardrobeMode && !_isActionMode && !_showFoodTray && !_isLaserMode) ? 1.0 : 0.0,
+                    opacity: (!_isImmersiveMode && !_isWardrobeMode && !_isActionMode && !_showFoodTray && !_isLaserMode) ? 1.0 : 0.0,
                     duration: PokoDuration.base,
                     child: IgnorePointer(
-                      ignoring: _isWardrobeMode || _isActionMode || _showFoodTray || _isLaserMode,
+                      ignoring: _isImmersiveMode || _isWardrobeMode || _isActionMode || _showFoodTray || _isLaserMode,
                       child: CyberGachaFab(
                         isNight: isNight,
                         onTap: _openGachaBottomSheet,
@@ -5100,6 +5123,55 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   ),
                 ),
               ),
+
+              // 8. 纯净沉浸剧场模式微按钮（一键收起/恢复四周控件，把全屏光影小窝还给波可）
+              if (!_isWardrobeMode && !_isActionMode && !_showFoodTray && !_isLaserMode)
+                Positioned(
+                  right: 16,
+                  top: _isImmersiveMode ? 12 : 76,
+                  child: BouncyTouchFeedback(
+                    key: const ValueKey('immersive_mode_toggle'),
+                    scaleDown: 0.90,
+                    onTap: () {
+                      HapticService.selection();
+                      setState(() => _isImmersiveMode = !_isImmersiveMode);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: (isNight ? PokoPalette.slate_900 : Colors.white)
+                            .withValues(alpha: _isImmersiveMode ? 0.55 : 0.72),
+                        borderRadius: BorderRadius.circular(PokoRadius.pill),
+                        border: Border.all(
+                          color: (isNight ? PokoPalette.sky_400 : PokoPalette.slate_300)
+                              .withValues(alpha: 0.35),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _isImmersiveMode ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+                            size: PokoFont.body,
+                            color: isNight ? PokoPalette.sky_400 : PokoPalette.slate_600,
+                          ),
+                          if (_isImmersiveMode) ...[
+                            const SizedBox(width: 4),
+                            Text(
+                              '恢复界面',
+                              style: TextStyle(
+                                fontSize: PokoFont.tiny,
+                                fontWeight: FontWeight.w600,
+                                color: isNight ? PokoPalette.slate_200 : PokoPalette.slate_700,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

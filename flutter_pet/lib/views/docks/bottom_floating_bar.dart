@@ -212,15 +212,24 @@ class _DockItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.poko(isNight);
 
-    // 统一圆角矢量图标行（告别系统彩色 Emoji 拼贴感）
+    // 统一圆角矢量图标行（柔和语义色底托，提升单手拇指点按舒适度）
     final iconRow = Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Icon(
-          iconData,
-          size: iconSize + 2,
-          color: primary ? Colors.white : accentColor,
+        Container(
+          padding: EdgeInsets.all(primary ? 2 : 4),
+          decoration: primary
+              ? null
+              : BoxDecoration(
+                  color: accentColor.withValues(alpha: isNight ? 0.18 : 0.12),
+                  borderRadius: BorderRadius.circular(PokoRadius.xs),
+                ),
+          child: Icon(
+            iconData,
+            size: iconSize + 1,
+            color: primary ? Colors.white : accentColor,
+          ),
         ),
         if (showChevron) ...[
           const SizedBox(width: 2),

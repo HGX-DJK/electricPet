@@ -61,26 +61,26 @@ class _CyberGachaFabState extends State<CyberGachaFab> with SingleTickerProvider
             clipBehavior: Clip.none,
             alignment: Alignment.center,
             children: [
-              // 1. 底层呼吸扩散霓虹辉光
+              // 1. 底层极克制呼吸微光
               Container(
-                width: 54 * scale,
-                height: 54 * scale,
+                width: 48 * scale,
+                height: 48 * scale,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
                     colors: [
-                      PokoPalette.violet_500.withValues(alpha: widget.isNight ? 0.35 : 0.22),
-                      PokoPalette.sky_500.withValues(alpha: widget.isNight ? 0.18 : 0.10),
+                      PokoPalette.violet_500.withValues(alpha: widget.isNight ? 0.24 : 0.14),
+                      PokoPalette.sky_500.withValues(alpha: widget.isNight ? 0.12 : 0.06),
                       Colors.transparent,
                     ],
                   ),
                 ),
               ),
 
-              // 2. 主体水晶拟态微动扭蛋球
+              // 2. 主体极简毛玻璃水晶扭蛋球（矢量图标替代塑料 Emoji）
               Container(
-                width: 50,
-                height: 50,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
@@ -91,65 +91,49 @@ class _CyberGachaFabState extends State<CyberGachaFab> with SingleTickerProvider
                         : const [PokoPalette.violet_50, PokoPalette.blue_50],
                   ),
                   border: Border.all(
-                    color: widget.isNight
-                        ? PokoPalette.violet_500.withValues(alpha: 0.7)
-                        : PokoPalette.violet_500,
-                    width: 1.8,
+                    color: PokoPalette.violet_500.withValues(alpha: widget.isNight ? 0.55 : 0.45),
+                    width: 1.2,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: PokoPalette.violet_500.withValues(alpha: 0.35),
-                      blurRadius: 12,
+                      color: PokoPalette.violet_500.withValues(alpha: widget.isNight ? 0.25 : 0.16),
+                      blurRadius: 10,
                       offset: const Offset(0, 3),
-                    ),
-                    BoxShadow(
-                      color: PokoPalette.sky_500.withValues(alpha: 0.25),
-                      blurRadius: 6,
-                      offset: const Offset(0, 1),
                     ),
                   ],
                 ),
-                child: const Center(
-                  child: Text(
-                    '🔮',
-                    style: TextStyle(fontSize: PokoFont.display),
+                child: Center(
+                  child: Icon(
+                    Icons.auto_awesome_rounded,
+                    size: PokoFont.headline,
+                    color: widget.isNight ? PokoPalette.violet_400 : PokoPalette.violet_500,
                   ),
                 ),
               ),
 
-              // 3. 顶部高光闪耀 SSR 保底微型胶囊角标
+              // 3. 极简克制微型标签
               Positioned(
-                top: -6,
-                right: -4,
+                bottom: -5,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [PokoPalette.amber_500, PokoPalette.rose_500],
+                    color: widget.isNight ? PokoPalette.slate_900 : PokoPalette.violet_500,
+                    borderRadius: BorderRadius.circular(PokoRadius.pill),
+                    border: Border.all(
+                      color: widget.isNight
+                          ? PokoPalette.violet_400.withValues(alpha: 0.6)
+                          : Colors.white,
+                      width: 0.9,
                     ),
-                    borderRadius: BorderRadius.circular(PokoRadius.xs),
-                    border: Border.all(color: Colors.white, width: 1.0),
-                    boxShadow: [
-                      BoxShadow(
-                        color: PokoPalette.rose_500.withValues(alpha: 0.45),
-                        blurRadius: 5,
-                        offset: const Offset(0, 1.5),
-                      ),
-                    ],
                   ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '✨保底',
-                        style: TextStyle(
-                          fontSize: PokoFont.micro,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.2,
-                        ),
-                      ),
-                    ],
+                  child: const Text(
+                    '扭蛋',
+                    style: TextStyle(
+                      fontSize: PokoFont.micro,
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.3,
+                    ),
                   ),
                 ),
               ),
