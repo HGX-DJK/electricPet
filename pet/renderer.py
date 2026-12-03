@@ -4,9 +4,12 @@ import time
 from PyQt6.QtCore import Qt, QRectF, QPointF
 from PyQt6.QtGui import (
     QPainter, QColor, QBrush, QPen, QRadialGradient, QLinearGradient,
-    QFont, QPainterPath, QPolygonF
+    QFont, QPainterPath, QPolygonF, QPixmap
 )
 from pet.audio import sound_manager
+from pet.custom_skins import resolve_custom_skin_image
+
+_CUSTOM_PIXMAP_CACHE = {}
 
 
 # ---------------------------------------------------------------------------
@@ -994,9 +997,11 @@ class PetRenderer:
             painter.rotate(tilt_angle)
         painter.scale(squash_x, squash_y)
 
-        # 4. 根据皮肤绘制本体 (支持 3D 旋转投影与立体背影)
+        # 4. 根据皮肤绘制本体 (支持外置自定义皮肤包 + 3D 旋转投影与立体背影)
         skin_id = self.model.skin_id
-        if skin_id.startswith("dog"):
+        if skin_id.startswith("custom:") and self._draw_custom_skin(painter, skin_id, state):
+            pass
+        elif skin_id.startswith("dog"):
             self._draw_dog(painter, state, skin_id, spin_info)
         elif skin_id.startswith("slime"):
             self._draw_slime(painter, state, skin_id, spin_info)
@@ -1041,6 +1046,26 @@ class PetRenderer:
         # 10. 正在进行的进食/洗澡覆盖物
         if self.eating_timer > 0:
             self._draw_eating_food(painter)
+
+    def _draw_custom_skin(self, painter: QPainter, skin_id: str, state: str) -> bool:
+        """渲染外置自定义皮肤 PNG（带 QPixmap 缓存，无文件时自动回退内置骨骼）。"""
+        img_path = resolve_custom_skin_image(skin_id, state, getattr(self.model, "app_dir", None))
+        if not img_path:
+            return False
+        pix = _CUSTOM_PIXMAP_CACHE.get(img_path)
+        if pix is None:
+            loaded = QPixmap(img_path)
+            if loaded.isNull():
+                return False
+            pix = loaded.scaled(
+                136, 136,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            if len(_CUSTOM_PIXMAP_CACHE) < 64:
+                _CUSTOM_PIXMAP_CACHE[img_path] = pix
+        painter.drawPixmap(int(-pix.width() / 2), int(-pix.height() / 2 - 8), pix)
+        return True
         if self.bath_timer > 0:
             self._draw_bath_bubbles(painter)
 

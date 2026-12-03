@@ -21,7 +21,15 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['tkinter', 'unittest', 'pydoc', 'doctest', 'pdb', 'PIL'],
+    excludes=[
+        'tkinter', 'unittest', 'pydoc', 'doctest', 'pdb', 'PIL',
+        'PyQt6.QtWebEngineCore', 'PyQt6.QtWebEngineWidgets',
+        'PyQt6.QtQml', 'PyQt6.QtQuick', 'PyQt6.QtQuickWidgets',
+        'PyQt6.Qt3DCore', 'PyQt6.QtMultimedia', 'PyQt6.QtMultimediaWidgets',
+        'PyQt6.QtSql', 'PyQt6.QtBluetooth', 'PyQt6.QtNfc', 'PyQt6.QtPdf',
+        'PyQt6.QtPositioning', 'PyQt6.QtSensors', 'PyQt6.QtSerialPort',
+        'PyQt6.QtTest',
+    ],
     noarchive=False,
     optimize=0,
 )

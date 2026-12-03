@@ -6,9 +6,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from pet.ai_client import local_fallback_reply, parse_ai_reply, request_ai_chat
 from pet.audio import sound_manager
+from pet.custom_skins import get_custom_skins_dir, list_custom_skins, resolve_custom_skin_image
 from pet.model import PetModel
 from pet.system_monitor import classify_window_context
+from pet.tts import sanitize_tts_text, speak_async
 
 try:
     from PyQt6.QtWidgets import QApplication
@@ -222,6 +225,119 @@ class TestLaserChase(_IsolatedBase):
             self.assertGreater(w._laser_chase_until, 0.0)
         finally:
             w.close()
+
+
+class TestDeepOptimizations(_IsolatedBase):
+    def test_ai_client_parse_and_fallback(self):
+        text, act = parse_ai_reply("主人好呀！转个圈~ [ACTION:SPIN]")
+        self.assertEqual(text, "主人好呀！转个圈~")
+        self.assertEqual(act, "HAPPY_SPIN")
+
+        reply, act2, is_fb = request_ai_chat("今天写代码好累", api_key="")
+        self.assertTrue(is_fb)
+        self.assertTrue(len(reply) > 0)
+        self.assertIsNotNone(act2)
+
+        fb_text, fb_act = local_fallback_reply("来听歌跳舞吧")
+        self.assertEqual(fb_act, "HEAD_BOB_MUSIC")
+        self.assertTrue(len(fb_text) > 0)
+
+    def test_focus_history_and_persistence(self):
+        m = PetModel()
+        m.record_focus_session(25)
+        m.record_focus_session(15)
+        self.assertEqual(m.total_focus_sessions, 2)
+        self.assertEqual(m.total_focus_minutes, 40)
+        days = m.recent_focus_days(7)
+        self.assertEqual(len(days), 7)
+        self.assertEqual(days[-1][1], 40)
+
+        m.save_to_disk()
+        m2 = PetModel()
+        self.assertEqual(m2.total_focus_sessions, 2)
+        self.assertEqual(m2.total_focus_minutes, 40)
+
+    def test_custom_skins_discovery_and_resolution(self):
+        m = PetModel()
+        skins_root = get_custom_skins_dir(m.app_dir)
+        sample_dir = os.path.join(skins_root, "cyber_fox")
+        os.makedirs(sample_dir, exist_ok=True)
+        idle_path = os.path.join(sample_dir, "idle.png")
+        with open(idle_path, "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n")
+        with open(os.path.join(sample_dir, "manifest.json"), "w", encoding="utf-8") as f:
+            f.write('{"name": "赛博小狐", "icon": "🦊"}')
+
+        found = list_custom_skins(m.app_dir)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["id"], "custom:cyber_fox")
+        self.assertEqual(found[0]["name"], "赛博小狐")
+        self.assertEqual(resolve_custom_skin_image("custom:cyber_fox", "IDLE", m.app_dir), idle_path)
+        self.assertIsNone(resolve_custom_skin_image("custom:../escape", "IDLE", m.app_dir))
+
+
+@unittest.skipUnless(HAS_QT, "需要 PyQt6")
+class TestWindowDeepFeatures(_IsolatedBase):
+    def test_file_drop_classification_and_idle_power_save(self):
+        _ensure_app()
+        m = PetModel()
+        w = PetWindow(m)
+        try:
+            self.assertIn("代码小鱼干", PetWindow.classify_dropped_file("C:/tmp/app.py"))
+            self.assertIn("纪念照", PetWindow.classify_dropped_file("C:/tmp/pic.png"))
+            self.assertIn("文档", PetWindow.classify_dropped_file("C:/tmp/readme.md"))
+
+            w._last_user_activity_time = 0.0
+            w.state = "IDLE"
+            m.is_sleeping = False
+            self.assertEqual(w._desired_frame_ms(), PetWindow.IDLE_POWER_SAVE_MS)
+        finally:
+            w.close()
+
+
+class TestCrossEndBackupAndTts(_IsolatedBase):
+    def test_portable_backup_roundtrip_code_and_json(self):
+        m1 = PetModel()
+        m1.name = "赛博波可"
+        m1.level = 12
+        m1.coins = 888
+        m1.growth = 350.0
+        m1.set_skin("dog_shiba")
+
+        code = m1.export_portable_backup(as_code=True)
+        self.assertTrue(code.startswith("POKO1:"))
+
+        m2 = PetModel()
+        res = m2.import_portable_backup(code)
+        self.assertTrue(res["ok"])
+        self.assertEqual(m2.name, "赛博波可")
+        self.assertEqual(m2.level, 12)
+        self.assertEqual(m2.coins, 888)
+        self.assertEqual(m2.skin_id, "dog_shiba")
+
+        raw_json = m1.export_portable_backup(as_code=False)
+        m3 = PetModel()
+        res3 = m3.import_portable_backup(raw_json)
+        self.assertTrue(res3["ok"])
+        self.assertEqual(m3.coins, 888)
+
+        bad = m3.import_portable_backup("not-valid-backup")
+        self.assertFalse(bad["ok"])
+
+    def test_tts_sanitization_and_disabled_noop(self):
+        self.assertEqual(sanitize_tts_text('你好"$`世界\n'), "你好世界")
+        self.assertFalse(speak_async("hello", enabled=False))
+
+    def test_split_dialogs_reexport_from_menus(self):
+        from pet.menus import (
+            ActionShowDialog, ChatDialog, CyberGachaDialog, FeedingDialog,
+            FocusDialog, PlayDialog, SettingsDialog, StatusDialog, WardrobeDialog,
+        )
+        for cls in (
+            ActionShowDialog, ChatDialog, CyberGachaDialog, FeedingDialog,
+            FocusDialog, PlayDialog, SettingsDialog, StatusDialog, WardrobeDialog,
+        ):
+            self.assertTrue(callable(cls))
 
 
 if __name__ == "__main__":

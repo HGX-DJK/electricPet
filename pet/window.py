@@ -1,4 +1,5 @@
 import math
+import os
 import random
 import time
 from PyQt6.QtCore import Qt, QTimer, QPoint, QRect, QRectF, QPropertyAnimation, QEasingCurve, QAbstractNativeEventFilter
@@ -272,6 +273,7 @@ class PetWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setMouseTracking(True)
+        self.setAcceptDrops(True)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
         # 根据成长与进化缩放因子调整基础大小 (基准 220x220)
@@ -554,9 +556,20 @@ class PetWindow(QWidget):
         scale = self.width() / 220.0
         return int(avail.bottom() - 171.0 * scale)
 
+    IDLE_POWER_SAVE_MS = 66
+
+    def _mark_user_activity(self):
+        self._last_user_activity_time = time.time()
+
     def _desired_frame_ms(self) -> int:
-        """当前状态该用多少毫秒一帧（慢动作 30 FPS / 快动作 60 FPS）。"""
+        """当前状态该用多少毫秒一帧（静止省电 15 FPS / 慢动作 30 FPS / 快动作 60 FPS）。"""
         if self.model.is_sleeping or self.state in self.AMBIENT_STATES:
+            if (
+                self.state == "IDLE"
+                and not self.model.is_sleeping
+                and (time.time() - getattr(self, "_last_user_activity_time", time.time())) > 45.0
+            ):
+                return self.IDLE_POWER_SAVE_MS
             return self.AMBIENT_FRAME_MS
         return self.ACTIVE_FRAME_MS
 
@@ -1081,6 +1094,7 @@ class PetWindow(QWidget):
             self.dialogue.say(PET_COMBO_LINE, duration=4.0)
 
     def mousePressEvent(self, event: QMouseEvent):
+        self._mark_user_activity()
         if self.state in ("PEEK_LEFT", "PEEK_RIGHT"):
             self.pop_out_from_edge()
             return
@@ -1373,6 +1387,41 @@ class PetWindow(QWidget):
 
         # 绘制宠物本体 (传入 drag_vx 驱动风阻倾角与抓起蹬腿动效)
         self.renderer.render(painter, w, h, self.state, self.facing_left, drag_vx=getattr(self, "drag_vx", 0.0))
+
+    @staticmethod
+    def classify_dropped_file(file_path: str) -> str:
+        """识别拖入宠物身上的文件类型，返回趣味反应文案。"""
+        ext = os.path.splitext(file_path or "")[1].lower()
+        name = os.path.basename(file_path or "文件")
+        if ext in (".py", ".dart", ".js", ".ts", ".cpp", ".rs", ".go", ".java"):
+            return f"哇！是香喷喷的【{name}】代码小鱼干！波可帮您吞掉 Bug~ 💻🐟"
+        if ext in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"):
+            return f"这张【{name}】好好看！是要给波可拍纪念照吗？📸✨"
+        if ext in (".md", ".txt", ".pdf", ".doc", ".docx"):
+            return f"正在认真帮主人啃读【{name}】文档... 知识增加了！📖🐾"
+        if ext in (".log", ".json", ".yaml", ".yml", ".toml"):
+            return f"嗅嗅~ 闻到了【{name}】的配置与日志气息，一切正常！🔍⚡"
+        return f"收到主人投喂的神秘包裹【{name}】！波可开心收下啦~ 📦✨"
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dropEvent(self, event):
+        urls = event.mimeData().urls()
+        if not urls:
+            return
+        local_path = urls[0].toLocalFile()
+        if not local_path:
+            return
+        self._mark_user_activity()
+        self.model.add_personality_point("tech", 1)
+        self.model.coins += 1
+        msg = self.classify_dropped_file(local_path)
+        self.play_action("TILT_HEAD", custom_msg=msg, allow_interrupt_focus=False)
+        event.acceptProposedAction()
 
     def closeEvent(self, event):
         try:

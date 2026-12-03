@@ -140,6 +140,16 @@ class PetModel:
         # 最近一次投喂反馈元数据（偏爱美食 / 饱腹提醒）
         self.last_feed_meta = {"is_favorite": False, "is_full": False, "intimacy_bonus": 0}
 
+        # 番茄钟专注统计（近 14 天每日分钟数 + 累计次数/分钟）
+        self.focus_history = {}
+        self.total_focus_sessions = 0
+        self.total_focus_minutes = 0
+
+        # 桌面端可选 AI 对话配置（OpenAI / DeepSeek / MiniMax 兼容接口）
+        self.ai_api_key = ""
+        self.ai_base_url = "https://api.openai.com/v1/chat/completions"
+        self.ai_model = "gpt-4o-mini"
+
         self.load_from_disk()
 
     @staticmethod
@@ -194,6 +204,27 @@ class PetModel:
             self.memories = self.memories[:100]
         self._dirty = True
         return True
+
+    def record_focus_session(self, minutes: int):
+        """记录一次番茄钟专注完成（保留最近 14 天每日专注分钟数）。"""
+        mins = max(1, int(minutes))
+        today = time.strftime("%Y-%m-%d", time.localtime())
+        self.focus_history[today] = int(self.focus_history.get(today, 0)) + mins
+        if len(self.focus_history) > 14:
+            for old_key in sorted(self.focus_history.keys())[:-14]:
+                self.focus_history.pop(old_key, None)
+        self.total_focus_sessions += 1
+        self.total_focus_minutes += mins
+        self._dirty = True
+
+    def recent_focus_days(self, days: int = 7) -> list:
+        """返回最近 N 天的 (YYYY-MM-DD, minutes) 列表，按日期升序。"""
+        now = time.time()
+        out = []
+        for offset in range(days - 1, -1, -1):
+            d = time.strftime("%Y-%m-%d", time.localtime(now - offset * 86400))
+            out.append((d, int(self.focus_history.get(d, 0))))
+        return out
 
     @property
     def bond_info(self) -> dict:
@@ -864,6 +895,7 @@ class PetModel:
                 self.mood = min(100.0, self.mood + 30.0)
                 self.add_personality_point("tech", 5)
                 self.coins += int(round(10 * coin_mult))
+                self.record_focus_session(max(1, int(round(self.study_duration / 60))))
                 self.record_quest_progress("play_1", 1)
                 self.save_to_disk()
                 if self.on_focus_finish:
@@ -942,6 +974,12 @@ class PetModel:
             "quest_day": self.quest_day,
             "daily_quests": self.daily_quests,
             "memories": self.memories,
+            "focus_history": self.focus_history,
+            "total_focus_sessions": self.total_focus_sessions,
+            "total_focus_minutes": self.total_focus_minutes,
+            "ai_api_key": self.ai_api_key,
+            "ai_base_url": self.ai_base_url,
+            "ai_model": self.ai_model,
         }
         tmp_file = self.save_file + ".tmp"
         try:
@@ -1094,6 +1132,19 @@ class PetModel:
         if isinstance(loaded_memories, list):
             self.memories = [m for m in loaded_memories if isinstance(m, dict) and "id" in m][:100]
 
+        loaded_focus = data.get("focus_history")
+        if isinstance(loaded_focus, dict):
+            self.focus_history = {
+                str(k): self._to_int(v, 0, 0, 1440, f"focus_history.{k}")
+                for k, v in list(loaded_focus.items())[-14:]
+            }
+        self.total_focus_sessions = self._to_int(data.get("total_focus_sessions"), 0, 0, None, "total_focus_sessions")
+        self.total_focus_minutes = self._to_int(data.get("total_focus_minutes"), 0, 0, None, "total_focus_minutes")
+
+        self.ai_api_key = str(data.get("ai_api_key") or "")
+        self.ai_base_url = str(data.get("ai_base_url") or self.ai_base_url)
+        self.ai_model = str(data.get("ai_model") or self.ai_model)
+
     def _backup_corrupted_save(self):
         """存档彻底损坏时留一份 .bak，别让默认值把原始数据盖掉。
 
@@ -1106,3 +1157,92 @@ class PetModel:
             safe_print(f"[PetModel] 存档已损坏，已备份到 {bak}")
         except Exception as e:
             safe_print(f"[PetModel] 存档备份失败: {e}")
+
+    def export_portable_backup(self, as_code: bool = True) -> str:
+        """导出跨端通用存档（POKO_PUBLIC_BACKUP v2 JSON 或 POKO1: Base64 存档码）。"""
+        import base64
+        payload = {
+            "version": 2,
+            "format": "POKO_PUBLIC_BACKUP",
+            "savedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "pet": {
+                "name": self.name,
+                "skin_id": self.skin_id,
+                "skinId": self.skin_id,
+                "pet_type": self.pet_type,
+                "hunger": self.hunger,
+                "mood": self.mood,
+                "energy": self.energy,
+                "cleanliness": self.cleanliness,
+                "level": self.level,
+                "exp": self.exp,
+                "intimacy": self.intimacy,
+                "total_days": self.total_days,
+                "growth": self.growth,
+                "weight": self.weight,
+                "total_fed_count": self.total_fed_count,
+                "decorations": self.decorations,
+                "habitat": self.habitat,
+                "personality_stats": self.personality_stats,
+                "coins": self.coins,
+                "unlocked_items": self.unlocked_items,
+                "memories": self.memories,
+                "focus_history": self.focus_history,
+                "total_focus_sessions": self.total_focus_sessions,
+                "total_focus_minutes": self.total_focus_minutes,
+            },
+        }
+        raw_json = json.dumps(payload, ensure_ascii=False)
+        if not as_code:
+            return raw_json
+        b64 = base64.urlsafe_b64encode(raw_json.encode("utf-8")).decode("ascii")
+        return f"POKO1:{b64}"
+
+    def import_portable_backup(self, raw_text: str) -> dict:
+        """导入跨端存档码（POKO1:...）或 JSON 备份文本，安全校验后落盘。"""
+        import base64
+        txt = (raw_text or "").strip()
+        if not txt:
+            return {"ok": False, "error": "存档内容为空"}
+        try:
+            if txt.startswith("POKO1:"):
+                b64_part = txt[6:].strip()
+                txt = base64.urlsafe_b64decode(b64_part.encode("ascii")).decode("utf-8")
+            parsed = json.loads(txt)
+        except Exception as e:
+            return {"ok": False, "error": f"存档解析失败: {e}"}
+
+        if not isinstance(parsed, dict):
+            return {"ok": False, "error": "存档格式无效"}
+
+        pet_data = parsed.get("pet") if parsed.get("format") == "POKO_PUBLIC_BACKUP" else parsed
+        if not isinstance(pet_data, dict):
+            return {"ok": False, "error": "缺少 pet 存档字段"}
+
+        self.name = str(pet_data.get("name") or self.name)
+        skin = pet_data.get("skin_id") or pet_data.get("skinId")
+        if isinstance(skin, str) and skin:
+            self.set_skin(skin)
+        self.hunger = self._to_num(pet_data.get("hunger"), self.hunger, 0.0, 100.0, "import.hunger")
+        self.mood = self._to_num(pet_data.get("mood"), self.mood, 0.0, 100.0, "import.mood")
+        self.energy = self._to_num(pet_data.get("energy"), self.energy, 0.0, 100.0, "import.energy")
+        self.cleanliness = self._to_num(pet_data.get("cleanliness"), self.cleanliness, 0.0, 100.0, "import.cleanliness")
+        self.level = self._to_int(pet_data.get("level"), self.level, 1, 99, "import.level")
+        self.exp = self._to_num(pet_data.get("exp"), self.exp, 0.0, None, "import.exp")
+        self.intimacy = self._to_int(pet_data.get("intimacy"), self.intimacy, 0, None, "import.intimacy")
+        self.growth = self._to_num(pet_data.get("growth"), self.growth, 0.0, None, "import.growth")
+        self.weight = self._to_num(pet_data.get("weight"), self.weight, 0.1, None, "import.weight")
+        self.coins = self._to_int(pet_data.get("coins"), self.coins, 0, None, "import.coins")
+        if isinstance(pet_data.get("decorations"), dict):
+            for k in self.decorations:
+                if k in pet_data["decorations"]:
+                    self.decorations[k] = pet_data["decorations"][k]
+        if isinstance(pet_data.get("unlocked_items"), list):
+            self.unlocked_items = list(dict.fromkeys(list(self.unlocked_items) + pet_data["unlocked_items"]))
+        if isinstance(pet_data.get("personality_stats"), dict):
+            for k in ("tech", "sport", "lazy"):
+                if k in pet_data["personality_stats"]:
+                    self.personality_stats[k] = self._to_int(pet_data["personality_stats"][k], 0, 0, None, f"import.pers.{k}")
+        self.save_to_disk()
+        self._notify_change()
+        return {"ok": True, "name": self.name, "level": self.level}
