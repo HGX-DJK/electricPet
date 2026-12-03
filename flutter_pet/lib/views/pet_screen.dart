@@ -55,7 +55,7 @@ class _Particle {
     required this.text,
     this.shape,
     this.color,
-    this.fontSize = 11,
+    this.fontSize = PokoFont.caption,
   });
 }
 
@@ -1965,6 +1965,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     final capped = count.clamp(1, 3);
     final shapes = ['sparkle', 'orb', 'heart'];
     final palette = [PokoPalette.pink_400, PokoPalette.sky_400, PokoPalette.amber_400];
+    final sizes = [PokoFont.tiny, PokoFont.caption, PokoFont.small];
     for (int i = 0; i < capped; i++) {
       final offsetX = (rnd.nextDouble() - 0.5) * 28;
       final offsetY = (rnd.nextDouble() - 0.5) * 18;
@@ -1973,7 +1974,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         text: '',
         shape: shapes[rnd.nextInt(shapes.length)],
         color: palette[rnd.nextInt(palette.length)],
-        fontSize: 10 + rnd.nextDouble() * 4,
+        fontSize: sizes[rnd.nextInt(sizes.length)],
       ));
     }
     _ensureParticleTimer();
@@ -4780,7 +4781,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                         decoration: BoxDecoration(
                                           color: PokoPalette.slate_900.withValues(alpha: 0.72),
-                                          borderRadius: BorderRadius.circular(99),
+                                          borderRadius: BorderRadius.circular(PokoRadius.pill),
                                           border: Border.all(
                                             color: (p.color ?? PokoPalette.sky_400).withValues(alpha: 0.55),
                                             width: 0.8,
