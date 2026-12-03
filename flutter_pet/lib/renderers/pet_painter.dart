@@ -1,6 +1,10 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models/pet_model.dart';
+import '../services/skin_pack_service.dart';
+
+/// 装饰层绘制模式：full 为完整矢量猫；backOnly / frontOnly 供写实皮肤包前后夹层叠加全部装扮
+enum PetDecorationLayer { full, backOnly, frontOnly }
 
 /// 桌面萌宠 · 波可 (Poko) 纯矢量 CustomPainter 渲染引擎
 /// 支持 14 种才艺绝活特技、灵动生物呼吸、机敏偶发抖耳、动态瞳孔追焦、自然双眨眼与物理道具
@@ -252,6 +256,8 @@ class PetPainter extends CustomPainter {
   /// ⚠️ 渲染器里**局部 +X 恒等于「朝向前方」**（朝向镜像是绘制在最外层的全局变换），
   /// 所以"朝左啃猫草"和"朝右磨猫抓柱"共用这一套参数即可，不必按左右分别写。
   final double focusLean;
+  final PetDecorationLayer decorationLayer;
+  final SkinPackAnchors? decorationAnchors;
 
   PetPainter({
     required this.model,
@@ -272,6 +278,8 @@ class PetPainter extends CustomPainter {
     this.userScale = 1.0,
     this.tiltX = 0.0,
     this.focusLean = 0.0,
+    this.decorationLayer = PetDecorationLayer.full,
+    this.decorationAnchors,
   })  : _skinId = model.skinId,
         _habitat = model.habitat,
         _isSleeping = model.isSleeping,
@@ -448,6 +456,45 @@ class PetPainter extends CustomPainter {
     // 手机重力/陀螺仪倾角动态融入待机与巡视重心
     if (state == 'IDLE' || state == 'WALK' || state == 'LOOK_AROUND') {
       bodySwayX += (tiltX * 8.0);
+    }
+
+    // 写实皮肤包前后装扮夹层模式：直接复用全部 5 槽位配饰、披风羽翼、手持道具与趣味特效
+    if (decorationLayer != PetDecorationLayer.full) {
+      final anchors = decorationAnchors ?? const SkinPackAnchors();
+      final bucket = SkinPackManifest.stateBucket(state);
+      final hideUpperAcc = bucket == 'sleep' || bucket == 'roll' || bucket == 'play';
+      canvas.translate(center.dx, center.dy);
+      if (decorationLayer == PetDecorationLayer.backOnly) {
+        if (!hideUpperAcc) {
+          canvas.save();
+          canvas.translate(anchors.back.dx, anchors.back.dy);
+          _drawBackDecorations(canvas, isBackView: false);
+          canvas.restore();
+        }
+      } else {
+        if (!hideUpperAcc) {
+          canvas.save();
+          canvas.translate(anchors.neck.dx, anchors.neck.dy);
+          _drawDecorations(canvas, isBackView: false);
+          canvas.restore();
+
+          final headBase = const Offset(0, -18) + anchors.head;
+          final faceBase = const Offset(0, -18) + anchors.face;
+          _drawFaceDecorations(canvas, faceBase);
+          _drawHeadDecorations(canvas, headBase);
+
+          canvas.save();
+          canvas.translate(anchors.hand.dx, anchors.hand.dy);
+          _drawHandDecorations(canvas);
+          canvas.restore();
+        }
+        _drawActionProps(canvas, skin);
+        if (model.isSleeping || bucket == 'sleep') {
+          _drawSleepZzz(canvas);
+        }
+      }
+      canvas.restore();
+      return;
     }
 
     // 禅意蒲团软垫 (佛系大懒喵或榻榻米房专属地毯软垫)
@@ -4089,7 +4136,8 @@ class PetPainter extends CustomPainter {
         _habitat != oldDelegate._habitat ||
         _isSleeping != oldDelegate._isSleeping ||
         _personality != oldDelegate._personality ||
-        _decorationsKey != oldDelegate._decorationsKey;
+        _decorationsKey != oldDelegate._decorationsKey ||
+        decorationLayer != oldDelegate.decorationLayer;
   }
 }
 

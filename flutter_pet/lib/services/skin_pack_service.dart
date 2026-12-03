@@ -239,11 +239,11 @@ class SkinPackService {
         mode: 'sequence',
         fps: 10.0,
         anchors: const SkinPackAnchors(
-          head: Offset(0, -26),
-          face: Offset(0, -14),
-          neck: Offset(0, 0),
-          back: Offset(6, 8),
-          hand: Offset(-8, 22),
+          head: Offset(0, -14),
+          face: Offset(0, -12),
+          neck: Offset(0, 6),
+          back: Offset(0, 8),
+          hand: Offset(0, 12),
         ),
         sequenceFrames: {
           'idle': List<String>.generate(

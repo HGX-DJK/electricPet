@@ -1,17 +1,21 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../models/pet_model.dart';
+import '../../renderers/pet_painter.dart';
 import '../../services/skin_pack_service.dart';
 import '../../theme/poko_theme.dart';
 
-/// 外置/高精皮肤包渲染视图（支持高帧率预解码零闪烁序列播放 + 分层微动 + 单图）
+/// 外置/高精皮肤包渲染视图（支持高帧率预解码零闪烁序列播放 + 分层微动 + 全套 5 槽位装扮夹层）
 class CustomSkinPetView extends StatefulWidget {
   final SkinPackManifest pack;
+  final PetModel? petModel;
   final String state;
   final double animTime;
   final bool facingLeft;
   final bool isBlinking;
   final bool isPurring;
+  final bool isNight;
   final Offset? lookOffset;
   final double userScale;
   final double depthScale;
@@ -19,11 +23,13 @@ class CustomSkinPetView extends StatefulWidget {
   const CustomSkinPetView({
     super.key,
     required this.pack,
+    this.petModel,
     required this.state,
     required this.animTime,
     this.facingLeft = false,
     this.isBlinking = false,
     this.isPurring = false,
+    this.isNight = false,
     this.lookOffset,
     this.userScale = 1.0,
     this.depthScale = 1.0,
@@ -227,6 +233,22 @@ class _CustomSkinPetViewState extends State<CustomSkinPetView> {
           alignment: Alignment.bottomCenter,
           children: [
             _buildGroundShadow(hopOffset: hopOffset),
+            if (widget.petModel != null)
+              IgnorePointer(
+                child: CustomPaint(
+                  size: const Size(200, 200),
+                  painter: PetPainter(
+                    model: widget.petModel!,
+                    animTime: animTime,
+                    state: effectiveState,
+                    facingLeft: false,
+                    isPurring: isPurring,
+                    isNight: widget.isNight,
+                    decorationLayer: PetDecorationLayer.backOnly,
+                    decorationAnchors: pack.anchors,
+                  ),
+                ),
+              ),
             Padding(
               padding: EdgeInsets.only(bottom: 10.0 + hopOffset),
               child: Transform.rotate(
@@ -283,6 +305,22 @@ class _CustomSkinPetViewState extends State<CustomSkinPetView> {
                 ),
               ),
             ),
+            if (widget.petModel != null)
+              IgnorePointer(
+                child: CustomPaint(
+                  size: const Size(200, 200),
+                  painter: PetPainter(
+                    model: widget.petModel!,
+                    animTime: animTime,
+                    state: effectiveState,
+                    facingLeft: false,
+                    isPurring: isPurring,
+                    isNight: widget.isNight,
+                    decorationLayer: PetDecorationLayer.frontOnly,
+                    decorationAnchors: pack.anchors,
+                  ),
+                ),
+              ),
           ],
         ),
       );
@@ -314,6 +352,22 @@ class _CustomSkinPetViewState extends State<CustomSkinPetView> {
           alignment: Alignment.bottomCenter,
           children: [
             _buildGroundShadow(hopOffset: effHop),
+            if (widget.petModel != null)
+              IgnorePointer(
+                child: CustomPaint(
+                  size: const Size(200, 200),
+                  painter: PetPainter(
+                    model: widget.petModel!,
+                    animTime: animTime,
+                    state: effectiveState,
+                    facingLeft: false,
+                    isPurring: isPurring,
+                    isNight: widget.isNight,
+                    decorationLayer: PetDecorationLayer.backOnly,
+                    decorationAnchors: pack.anchors,
+                  ),
+                ),
+              ),
             Padding(
               padding: EdgeInsets.only(bottom: 10.0 + effHop),
               child: Transform.rotate(
@@ -326,6 +380,22 @@ class _CustomSkinPetViewState extends State<CustomSkinPetView> {
                 ),
               ),
             ),
+            if (widget.petModel != null)
+              IgnorePointer(
+                child: CustomPaint(
+                  size: const Size(200, 200),
+                  painter: PetPainter(
+                    model: widget.petModel!,
+                    animTime: animTime,
+                    state: effectiveState,
+                    facingLeft: false,
+                    isPurring: isPurring,
+                    isNight: widget.isNight,
+                    decorationLayer: PetDecorationLayer.frontOnly,
+                    decorationAnchors: pack.anchors,
+                  ),
+                ),
+              ),
           ],
         ),
       );

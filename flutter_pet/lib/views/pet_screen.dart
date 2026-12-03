@@ -4537,10 +4537,12 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                                         : (_touchPos ?? _lookTargetPos);
                                     return CustomSkinPetView(
                                       pack: customPack,
+                                      petModel: widget.petModel,
                                       state: _state,
                                       animTime: _animTime,
                                       facingLeft: _facingLeft,
                                       isPurring: _isPurring,
+                                      isNight: isNight,
                                       lookOffset: lookTarget,
                                       userScale: _userScale,
                                       depthScale: depthScale,
