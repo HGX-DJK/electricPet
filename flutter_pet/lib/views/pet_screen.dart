@@ -3993,6 +3993,15 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
             child: Stack(
               fit: StackFit.expand,
               children: [
+                // 0. 写实实景房间底图（默认客厅日/夜 + 日式樱花榻榻米）
+                if (RealisticRoomBackdrop.hasAssetFor(habitat))
+                  Positioned.fill(
+                    child: RealisticRoomBackdrop(
+                      habitat: habitat,
+                      isNight: isNight,
+                      tiltX: _tiltX,
+                    ),
+                  ),
                 // 助眠专注氛围：细雨微动粒子 (Rain ASMR Active，包裹 AnimatedBuilder 实现丝滑流动)
                 if (SoundService.ambientMode == 'rain')
                   Positioned.fill(
@@ -4043,28 +4052,29 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   ),
                 ),
 
-              // 0.1 房间立体景深：根据小窝场景 (Habitat) 自适应定制地台与地面 + 陀螺仪 3D 视差偏移
-              Positioned(
-                top: floorTop,
-                left: -18,
-                right: -18,
-                bottom: 0,
-                child: IgnorePointer(
-                  child: Transform.translate(
-                    offset: Offset(_tiltX * 12.0, 0),
-                    child: RepaintBoundary(
-                      child: HabitatFlooring(
-                        habitat: habitat,
-                        isNight: isNight,
-                        idleAnimation: _idleAnimController,
+              // 0.1 房间立体景深：未配置写实实景底图的小窝场景继续使用矢量地台与背景软装
+              if (!RealisticRoomBackdrop.hasAssetFor(habitat)) ...[
+                Positioned(
+                  top: floorTop,
+                  left: -18,
+                  right: -18,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    child: Transform.translate(
+                      offset: Offset(_tiltX * 12.0, 0),
+                      child: RepaintBoundary(
+                        child: HabitatFlooring(
+                          habitat: habitat,
+                          isNight: isNight,
+                          idleAnimation: _idleAnimController,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
 
-              // 0.2~0.4 场景背景软装与家具：根据小窝场景 DIY 体系自适应呈现
-              ...HabitatBackdropBuilder.buildBackdrop(
+                // 0.2~0.4 场景背景软装与家具：根据小窝场景 DIY 体系自适应呈现
+                ...HabitatBackdropBuilder.buildBackdrop(
                 habitat: habitat,
                 isNight: isNight,
                 screenSize: screenSize,
@@ -4133,6 +4143,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   // 放到前景层后，猫低头探身去啃时草叶正好搭在它嘴边，"面对猫草"才成立。
                 ],
               ),
+              ],
 
               // 维度二：飞跃弹跳的小鱼 (弧线投喂到猫咪嘴边)
               if (_fishPopping && _poppingFishPos != null)

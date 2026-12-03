@@ -30,6 +30,7 @@ flutter:
     # ⚠️ 不要把 assets/app_icon.png 加回来：全项目零引用，纯死重（166 KB），
     #    每个 APK 都白白背着它。桌面端图标走 assets/app.ico 那条线。
     - assets/audio/
+    - assets/rooms/
     - assets/custom_skins/golden_kitten/
     - assets/custom_skins/real_british_shorthair/
     - assets/custom_skins/real_ragdoll/

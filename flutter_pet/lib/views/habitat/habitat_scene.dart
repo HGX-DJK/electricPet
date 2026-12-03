@@ -715,3 +715,92 @@ class HabitatBackdropBuilder {
     ];
   }
 }
+
+/// 写实实景房间背景（支持昼夜交叉淡入淡出与陀螺仪视差）
+class RealisticRoomBackdrop extends StatelessWidget {
+  final String habitat;
+  final bool isNight;
+  final double tiltX;
+
+  const RealisticRoomBackdrop({
+    super.key,
+    required this.habitat,
+    required this.isNight,
+    this.tiltX = 0.0,
+  });
+
+  static bool hasAssetFor(String habitat) =>
+      habitat == 'default' || habitat == 'none' || habitat == 'zen_tatami';
+
+  static String? assetPathFor(String habitat, bool isNight) {
+    switch (habitat) {
+      case 'zen_tatami':
+        return 'assets/rooms/zen_tatami_day.png';
+      case 'default':
+      case 'none':
+        return isNight
+            ? 'assets/rooms/cozy_living_night.png'
+            : 'assets/rooms/cozy_living_day.png';
+      default:
+        return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final assetPath = assetPathFor(habitat, isNight);
+    if (assetPath == null) return const SizedBox.shrink();
+
+    final needsNightVeil = isNight && habitat == 'zen_tatami';
+    return IgnorePointer(
+      child: Transform.scale(
+        scale: 1.06,
+        child: Transform.translate(
+          offset: Offset(tiltX * 10.0, 0),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              AnimatedSwitcher(
+                duration: PokoDuration.grand,
+                switchInCurve: PokoCurves.balanced,
+                switchOutCurve: PokoCurves.balanced,
+                child: Image.asset(
+                  assetPath,
+                  key: ValueKey(assetPath),
+                  fit: BoxFit.cover,
+                  alignment: const Alignment(0.0, 0.25),
+                  filterQuality: FilterQuality.high,
+                  gaplessPlayback: true,
+                ),
+              ),
+              if (needsNightVeil)
+                Container(
+                  color: PokoPalette.night_canvas.withValues(alpha: 0.42),
+                ),
+              // 顶部状态岛轻微可读性渐变遮罩
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 110,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        (isNight ? Colors.black : Colors.white)
+                            .withValues(alpha: isNight ? 0.28 : 0.22),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
