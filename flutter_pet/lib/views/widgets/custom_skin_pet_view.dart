@@ -133,8 +133,9 @@ class CustomSkinPetView extends StatelessWidget {
       final isWalk = bucket == 'walk';
       final isSleep = bucket == 'sleep';
       final isHappy = bucket == 'happy';
+      final isHighFps = pack.fps >= 6.0;
 
-      // 贴近真实猫咪的柔和重心微动，避免僵硬“僵尸跳”
+      // 贴近真实猫咪的柔和重心微动；高帧率实拍序列待机直接由原片驱动呼吸与眨眼
       final double hopOffset;
       final double rockAngle;
       final double breathWave;
@@ -152,12 +153,22 @@ class CustomSkinPetView extends StatelessWidget {
         breathWave = math.sin(animTime * 5.0) * 0.012;
       } else {
         hopOffset = 0.0;
-        rockAngle = math.sin(animTime * 0.85) * 0.006;
-        breathWave = math.sin(animTime * 1.9) * 0.012;
+        rockAngle = isHighFps ? 0.0 : math.sin(animTime * 0.85) * 0.006;
+        breathWave = isHighFps ? 0.0 : math.sin(animTime * 1.9) * 0.012;
       }
 
       final breathScaleY = 1.0 + breathWave;
       final breathScaleX = 1.0 - breathWave * 0.45;
+      final frameWidget = path != null
+          ? (isHighFps
+              ? _buildImage(path)
+              : AnimatedSwitcher(
+                  duration: PokoDuration.settle,
+                  switchInCurve: PokoCurves.enter,
+                  switchOutCurve: PokoCurves.exit,
+                  child: _buildImage(path),
+                ))
+          : const SizedBox.shrink();
       body = SizedBox(
         width: 200,
         height: 200,
@@ -173,12 +184,7 @@ class CustomSkinPetView extends StatelessWidget {
                 child: Transform(
                   alignment: Alignment.bottomCenter,
                   transform: Matrix4.diagonal3Values(breathScaleX, breathScaleY, 1.0),
-                  child: AnimatedSwitcher(
-                    duration: PokoDuration.settle,
-                    switchInCurve: PokoCurves.enter,
-                    switchOutCurve: PokoCurves.exit,
-                    child: path != null ? _buildImage(path) : const SizedBox.shrink(),
-                  ),
+                  child: frameWidget,
                 ),
               ),
             ),

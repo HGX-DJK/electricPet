@@ -223,39 +223,38 @@ class SkinPackService {
     _builtinsRegistered = true;
     _cache.putIfAbsent(
       'custom:golden_kitten',
-      () => const SkinPackManifest(
+      () => SkinPackManifest(
         id: 'custom:golden_kitten',
         name: '金渐层萌猫',
         icon: '🐱',
-        desc: '写实金渐层绿眼小猫多姿态外置皮肤',
+        desc: '写实金渐层绿眼小猫动态皮肤包（12fps 实拍级待机动画）',
         mode: 'sequence',
-        fps: 1.2,
-        anchors: SkinPackAnchors(
-          head: Offset(-20, -24),
-          face: Offset(-20, -14),
-          neck: Offset(-14, -4),
-          back: Offset(10, 6),
-          hand: Offset(-14, 20),
+        fps: 12.0,
+        anchors: const SkinPackAnchors(
+          head: Offset(0, -26),
+          face: Offset(0, -14),
+          neck: Offset(0, 0),
+          back: Offset(6, 8),
+          hand: Offset(-8, 22),
         ),
         sequenceFrames: {
-          'idle': [
-            'assets/custom_skins/golden_kitten/idle_0.png',
-            'assets/custom_skins/golden_kitten/idle_1.png',
-          ],
-          'walk': [
+          'idle': List<String>.generate(
+            60,
+            (i) => 'assets/custom_skins/golden_kitten/idle_$i.png',
+          ),
+          'walk': const [
             'assets/custom_skins/golden_kitten/walk_0.png',
           ],
-          'sleep': [
+          'sleep': const [
             'assets/custom_skins/golden_kitten/sleep_0.png',
           ],
-          'happy': [
+          'happy': const [
             'assets/custom_skins/golden_kitten/happy_0.png',
-            'assets/custom_skins/golden_kitten/happy_1.png',
           ],
         },
-        parts: {},
-        single: {
-          'idle': 'assets/custom_skins/golden_kitten/idle.png',
+        parts: const {},
+        single: const {
+          'idle': 'assets/custom_skins/golden_kitten/idle_0.png',
         },
         isAsset: true,
       ),
