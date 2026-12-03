@@ -938,7 +938,8 @@ class PetModel extends ChangeNotifier {
   /// 桌面端 pet/model.py 的 pet_head() 是同一套设计。
   Map<String, double> petHead() {
     final moodBefore = mood;
-    mood = (mood + 4.5).clamp(0.0, 100.0);
+    final moodGain = personality == 'ATHLETE' ? 9.0 : 4.5;
+    mood = (mood + moodGain).clamp(0.0, 100.0);
     intimacy += 3;
     addExp(4.0);
     addPersonalityPoint('sport', 1);
@@ -1088,12 +1089,15 @@ class PetModel extends ChangeNotifier {
 
   /// 按时间流逝状态扣减 (每秒调用)
   void tickDecay(double dt) {
+    final pers = personality;
     if (isSleeping) {
-      energy = (energy + dt * 1.5).clamp(0.0, 100.0);
+      final sleepRate = pers == 'LAZY' ? 1.5 * 1.30 : 1.5;
+      energy = (energy + dt * sleepRate).clamp(0.0, 100.0);
       hunger = (hunger - dt * 0.2).clamp(0.0, 100.0);
     } else {
+      final moodRate = pers == 'LAZY' ? decayRates['mood']! * 0.65 : decayRates['mood']!;
       hunger = (hunger - dt * decayRates['hunger']!).clamp(0.0, 100.0);
-      mood = (mood - dt * decayRates['mood']!).clamp(0.0, 100.0);
+      mood = (mood - dt * moodRate).clamp(0.0, 100.0);
       cleanliness = (cleanliness - dt * decayRates['cleanliness']!).clamp(0.0, 100.0);
       energy = (energy - dt * decayRates['energy']!).clamp(0.0, 100.0);
     }

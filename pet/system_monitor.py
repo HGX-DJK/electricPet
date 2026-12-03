@@ -191,3 +191,46 @@ system_monitor = SystemHardwareMonitor()
 
 def get_system_stats() -> Dict[str, Any]:
     return system_monitor.get_system_stats()
+
+
+def get_active_window_title() -> str:
+    """获取当前前台活动窗口标题（纯本地只读，零网络/隐私上报）。"""
+    if sys.platform != "win32":
+        return ""
+    try:
+        user32 = getattr(ctypes, "windll", None)
+        if user32 is None:
+            return ""
+        u32 = user32.user32
+        hwnd = u32.GetForegroundWindow()
+        if not hwnd:
+            return ""
+        length = u32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return ""
+        buf = ctypes.create_unicode_buffer(length + 1)
+        u32.GetWindowTextW(hwnd, buf, length + 1)
+        return buf.value or ""
+    except Exception:
+        return ""
+
+
+def classify_window_context(title: str) -> str:
+    """根据前台窗口标题关键词识别轻量场景：coding / media / reading / ''。"""
+    if not title:
+        return ""
+    low = title.lower()
+    if any(k in low for k in (
+        "visual studio code", "vscode", "pycharm", "intellij", "webstorm",
+        "cursor", "antigravity", "powershell", "terminal", "cmd.exe", "github"
+    )):
+        return "coding"
+    if any(k in low for k in (
+        "bilibili", "youtube", "netflix", "spotify", "vlc", "网易云", "qq音乐"
+    )):
+        return "media"
+    if any(k in low for k in (
+        "notion", "obsidian", ".pdf", "word", "wps", "excel"
+    )):
+        return "reading"
+    return ""

@@ -3053,6 +3053,62 @@ class StatusDialog(ModernBaseDialog):
 
         layout.addWidget(pers_card)
 
+        # 6. 今日元气小目标 & 最近成长手账
+        quest_card = QFrame()
+        quest_card.setStyleSheet(qss("""
+            QFrame {
+                background: @slate_900_85@;
+                border: 1px solid @slate_700@;
+                border-radius: 10px;
+            }
+        """))
+        q_layout = QVBoxLayout(quest_card)
+        q_layout.setContentsMargins(10, 8, 10, 8)
+        q_layout.setSpacing(3)
+
+        q_title = QLabel("🎯 今日元气小目标")
+        q_title.setFont(QFont("Microsoft YaHei UI", 9, QFont.Weight.Bold))
+        q_title.setStyleSheet(qss("color: @sky_400@; background: transparent; border: none;"))
+        q_layout.addWidget(q_title)
+
+        for qid, q in model.daily_quests.items():
+            row_q = QHBoxLayout()
+            row_q.setContentsMargins(0, 0, 0, 0)
+            is_claimed = bool(q.get("claimed"))
+            is_ready = (not is_claimed) and q.get("progress", 0) >= q.get("target", 1)
+            done_mark = "✅" if is_claimed else ("🎁" if is_ready else "⬜")
+            q_lbl = QLabel(f"{done_mark} {q['title']} ({q['progress']}/{q['target']})  +{q['reward']}🪙")
+            q_lbl.setFont(QFont("Microsoft YaHei UI", 8))
+            q_lbl.setStyleSheet(qss("color: @emerald_400@; background: transparent; border: none;" if is_claimed else "color: @slate_300@; background: transparent; border: none;"))
+            row_q.addWidget(q_lbl)
+            row_q.addStretch()
+            if is_ready:
+                claim_btn = QPushButton("领取")
+                claim_btn.setFixedHeight(20)
+                claim_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                claim_btn.setStyleSheet(qss("QPushButton { background: @amber_500@; color: @slate_900@; border-radius: 5px; padding: 0 8px; font-size: 10px; font-weight: bold; }"))
+                def _make_claim(target_qid=qid, btn=claim_btn, lbl=q_lbl, qobj=q):
+                    def _do():
+                        got = model.claim_quest(target_qid)
+                        if got > 0:
+                            btn.hide()
+                            lbl.setText(f"✅ {qobj['title']} ({qobj['progress']}/{qobj['target']})  +{qobj['reward']}🪙")
+                            lbl.setStyleSheet(qss("color: @emerald_400@; background: transparent; border: none;"))
+                            p_coins.setText(f"🪙 赛博金币: {model.coins}")
+                    return _do
+                claim_btn.clicked.connect(_make_claim())
+                row_q.addWidget(claim_btn)
+            q_layout.addLayout(row_q)
+
+        if getattr(model, "memories", None):
+            latest = model.memories[0]
+            mem_lbl = QLabel(f"📖 最新手账: {latest.get('emoji', '🐾')} {latest.get('title', '')}")
+            mem_lbl.setFont(QFont("Microsoft YaHei UI", 8))
+            mem_lbl.setStyleSheet(qss("color: @amber_400@; background: transparent; border: none; padding-top: 2px;"))
+            q_layout.addWidget(mem_lbl)
+
+        layout.addWidget(quest_card)
+
     def _add_stat_bar(self, layout, label_text, value, color_hex):
         box = QVBoxLayout()
         box.setSpacing(3)

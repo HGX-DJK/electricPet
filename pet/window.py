@@ -856,7 +856,12 @@ class PetWindow(QWidget):
                 try:
                     from pet.system_monitor import get_system_stats
                     hw = get_system_stats()
-                    if hw["cpu"] >= 85 and not getattr(self, "is_boss_hidden", False) and not self.model.is_sleeping:
+                    if (
+                        hw.get("cpu_ok", True)
+                        and hw["cpu"] >= 85
+                        and not getattr(self, "is_boss_hidden", False)
+                        and not self.model.is_sleeping
+                    ):
                         if hasattr(self, "renderer"):
                             self.renderer.is_sweating = True
                         self.model.add_personality_point("tech", 1)
@@ -868,6 +873,33 @@ class PetWindow(QWidget):
                             self.renderer.is_sweating = False
                 except Exception:
                     pass
+
+            # 轻量级桌面场景感知彩蛋 (每 45 秒采样一次，5 分钟冷却防打扰)
+            if (
+                now - getattr(self, "_last_context_check_time", 0.0) >= 45.0
+                and not getattr(self, "is_boss_hidden", False)
+                and not self.model.is_sleeping
+                and not self.model.is_studying
+            ):
+                self._last_context_check_time = now
+                if now - getattr(self, "_last_context_react_time", 0.0) >= 300.0:
+                    try:
+                        from pet.system_monitor import get_active_window_title, classify_window_context
+                        ctx = classify_window_context(get_active_window_title())
+                        if ctx and random.random() < 0.35:
+                            self._last_context_react_time = now
+                            if ctx == "coding":
+                                self.model.add_personality_point("tech", 1)
+                                self.dialogue.say(random.choice([
+                                    "看到主人在认真写代码呢！波可帮您盯着 Bug 哦~ 💻✨",
+                                    "键盘敲得飞起！累了记得喝口水、让波可陪您放松一下~ ⚡",
+                                ]), duration=4.5)
+                            elif ctx == "media":
+                                self.dialogue.say("在看视频还是听歌呀？波可也搬好小板凳一起围观~ 🍿🎵", duration=4.5)
+                            elif ctx == "reading":
+                                self.dialogue.say("认真阅读文档中~ 需要波可开启番茄钟陪读吗？📖🐾", duration=4.5)
+                    except Exception:
+                        pass
         except Exception as e:
             # 同上：带完整堆栈记录，别让状态循环里的故障悄无声息
             log_exception("PetWindow.StatusTick", e)
@@ -987,6 +1019,7 @@ class PetWindow(QWidget):
         """
         self.model.coins += 5
         self.model.add_exp(10)
+        self.model.record_quest_progress("pet_5", 1)
         # 奖励必须立刻落盘 —— 这是对玩家的一笔承诺，不能只活在内存里。
         self.model.save_to_disk()
         self.play_action(
@@ -1168,6 +1201,7 @@ class PetWindow(QWidget):
                 self.setCursor(Qt.CursorShape.OpenHandCursor)
                 # 单击宠物触发抚摸并平滑浮现伴侣操作岛
                 if not getattr(self, '_stroke_triggered', False):
+                    self._last_click_pet_time = time.time()
                     self._handle_pet_touch(is_click=True)
                     self.renderer.trigger_pet()
                 if self.model.sound_enabled and random.random() < 0.35:
@@ -1237,10 +1271,11 @@ class PetWindow(QWidget):
 
     def mouseDoubleClickEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
-            # 双击宠物互动：累积活力性格点数并奖励金币
+            # 双击宠物互动：累积活力性格点数并奖励金币（避免与刚刚的单击松开重复结算 pet_head）
             self.model.add_personality_point("sport", 1)
             self.model.coins += 1
-            self.model.pet_head()
+            if time.time() - getattr(self, "_last_click_pet_time", 0.0) > 0.6:
+                self.model.pet_head()
             self.renderer.trigger_pet()
             choice = random.choice([
                 "CARDBOARD_BOX", "CATCH_MOUSE", "PLAY_YARN", "HAPPY_SPIN", "TILT_HEAD",

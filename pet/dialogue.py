@@ -125,6 +125,7 @@ class SpeechBubbleWidget(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
 
         self._current_anim = None
+        self._last_sync_key = None
         self.hide_timer = QTimer(self)
         self.hide_timer.setSingleShot(True)
         self.hide_timer.timeout.connect(self._do_fade_out)
@@ -180,6 +181,7 @@ class SpeechBubbleWidget(QWidget):
         main_layout.addWidget(self.card)
 
     def show_message(self, text, duration=5.0, badge="🐾 波可"):
+        self._last_sync_key = None
         self.hide_timer.stop()
         if self._current_anim and self._current_anim.state() == QPropertyAnimation.State.Running:
             self._current_anim.stop()
@@ -255,6 +257,21 @@ class SpeechBubbleWidget(QWidget):
         """精准根据宠物与快捷岛坐标对齐，紧贴头顶或足底，绝对不乱飘移或遮挡"""
         if not self.isVisible():
             return
+
+        dock_vis = bool(dock_widget and dock_widget.isVisible())
+        dock_y = dock_widget.y() if dock_vis else None
+        sync_key = (
+            pet_window.x(),
+            pet_window.y(),
+            pet_window.width(),
+            pet_window.height(),
+            dock_vis,
+            dock_y,
+            self.text_lbl.text(),
+        )
+        if sync_key == self._last_sync_key:
+            return
+        self._last_sync_key = sync_key
 
         screen = QApplication.screenAt(pet_window.geometry().center())
         if not screen:

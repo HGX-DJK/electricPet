@@ -124,8 +124,73 @@ class PetModel:
         self.on_focus_finish = None
         self.on_personality_change = None
         self.on_daily_milestone = None
+        self.on_quest_complete = None
+
+        # 脏标记与自动落盘节流（避免异常退出丢数据）
+        self._dirty = False
+        self._auto_save_accum = 0.0
+
+        # 每日元气小目标（每日重置）
+        self.quest_day = 1
+        self.daily_quests = self._default_daily_quests()
+
+        # 成长手账 / 时光纪念（按 id 去重，最多保留 100 条）
+        self.memories = []
 
         self.load_from_disk()
+
+    @staticmethod
+    def _default_daily_quests():
+        return {
+            "feed_1": {"title": "投喂 1 次美食", "progress": 0, "target": 1, "reward": 15, "claimed": False},
+            "pet_5": {"title": "连摸触发 1 次贴贴", "progress": 0, "target": 1, "reward": 15, "claimed": False},
+            "play_1": {"title": "互动玩耍或专注 1 次", "progress": 0, "target": 1, "reward": 20, "claimed": False},
+        }
+
+    def record_quest_progress(self, quest_id: str, delta: int = 1):
+        """推进每日小目标进度；首次达成时通知外部（奖励由 claim_quest 领取）。"""
+        q = self.daily_quests.get(quest_id)
+        if not q or q.get("claimed"):
+            return False
+        was_done = q.get("progress", 0) >= q.get("target", 1)
+        q["progress"] = min(q["target"], int(q.get("progress", 0)) + delta)
+        self._dirty = True
+        if not was_done and q["progress"] >= q["target"]:
+            sound_manager.play("sparkle")
+            if self.on_quest_complete:
+                self.on_quest_complete(q["title"], int(q.get("reward", 10)))
+            self._notify_change()
+            return True
+        return False
+
+    def claim_quest(self, quest_id: str) -> int:
+        """领取已达成的每日小目标金币奖励，返回实际到账金币数。"""
+        q = self.daily_quests.get(quest_id)
+        if not q or q.get("claimed") or q.get("progress", 0) < q.get("target", 1):
+            return 0
+        q["claimed"] = True
+        reward = int(q.get("reward", 10))
+        self.coins += reward
+        sound_manager.play("sparkle")
+        self.save_to_disk()
+        self._notify_change()
+        return reward
+
+    def record_memory(self, mem_id: str, title: str, desc: str, emoji: str = "🐾"):
+        """记录一条成长手账里程碑（按 mem_id 去重）。"""
+        if any(m.get("id") == mem_id for m in self.memories):
+            return False
+        self.memories.insert(0, {
+            "id": mem_id,
+            "title": title,
+            "desc": desc,
+            "emoji": emoji,
+            "time": time.time(),
+        })
+        if len(self.memories) > 100:
+            self.memories = self.memories[:100]
+        self._dirty = True
+        return True
 
     @property
     def stage(self):
@@ -261,9 +326,16 @@ class PetModel:
             self.personality_stats[category] = 0
         old_personality = self.personality
         self.personality_stats[category] += pts
+        self._dirty = True
         new_personality = self.personality
         if new_personality != old_personality and new_personality != "BALANCED":
             sound_manager.play("level_up")
+            self.record_memory(
+                f"personality_{new_personality}",
+                f"性格觉醒：{self.personality_info['name']}",
+                self.personality_info["desc"],
+                "🎭",
+            )
             if self.on_personality_change:
                 self.on_personality_change(new_personality, self.personality_info["name"])
         self._notify_change()
@@ -271,6 +343,7 @@ class PetModel:
     def set_habitat(self, habitat_id: str):
         """切换赛博小窝家园主题"""
         self.habitat = habitat_id
+        self._dirty = True
         sound_manager.play("pop")
         self._notify_change()
 
@@ -403,8 +476,16 @@ class PetModel:
 
         if leveled_up:
             sound_manager.play("level_up")
+            if self.level in (5, 10, 20, 50, 99):
+                self.record_memory(
+                    f"level_{self.level}",
+                    f"突破 Lv.{self.level} 里程碑",
+                    f"和主人一起成长到了 {self.level} 级！",
+                    "⭐",
+                )
             if self.on_level_up:
                 self.on_level_up(self.level)
+        self._dirty = True
         self._notify_change()
 
     def feed(self, food_code):
@@ -467,14 +548,24 @@ class PetModel:
 
         sound_manager.play(item["sound"])
         self.add_exp(item["exp"])
+        if self.total_fed_count == 1:
+            self.record_memory("first_feed", "第一顿美味大餐", f"尝到了人生第一份「{item['name']}」！", "🍼")
+        self.record_quest_progress("feed_1", 1)
 
         # 检查是否触发进化！
         new_stage = self.stage
         if new_stage != old_stage:
             sound_manager.play("level_up")
+            self.record_memory(
+                f"evolve_{new_stage}",
+                f"奇迹蜕变：{self.stage_info['name']}",
+                self.stage_info["desc"],
+                "🌟",
+            )
             if self.on_evolve:
                 self.on_evolve(new_stage, self.stage_info["name"])
 
+        self._dirty = True
         self._notify_change()
         return item["name"], item["growth"]
 
@@ -490,12 +581,14 @@ class PetModel:
             self.pet_type = "penguin"
         else:
             self.pet_type = "cat"
+        self._dirty = True
         self._notify_change()
 
     def set_decoration(self, slot, item_code):
         """装备或卸下特定部位的装饰配件"""
         if slot in self.decorations:
             self.decorations[slot] = item_code
+            self._dirty = True
             sound_manager.play("pop")
             self._notify_change()
 
@@ -513,9 +606,11 @@ class PetModel:
         桌面端这一环是空白的 —— 现在补上。
         """
         mood_before = self.mood
-        self.mood = min(100.0, self.mood + self.PET_MOOD_GAIN)
+        mood_gain = self.PET_MOOD_GAIN * (2.0 if self.personality == "ATHLETE" else 1.0)
+        self.mood = min(100.0, self.mood + mood_gain)
         sound_manager.play("purr")
         self.add_exp(self.PET_EXP_GAIN)
+        self._dirty = True
         return {
             # 返回**实际**增量而不是标称值：心情已经 99 时只能加 1 点，
             # 台词里写「+8 心情」就是说假话。Flutter 端 petHead() 同理。
@@ -525,16 +620,20 @@ class PetModel:
         }
 
     def play_minigame(self, game_type="rps"):
-        self.mood = min(100.0, self.mood + 25.0)
+        mood_gain = 25.0 * (2.0 if self.personality == "ATHLETE" else 1.0)
+        self.mood = min(100.0, self.mood + mood_gain)
         self.energy = max(10.0, self.energy - 12.0)
         sound_manager.play("sparkle")
         self.add_exp(20)
+        self.record_quest_progress("play_1", 1)
+        self._dirty = True
 
     def bath(self):
         self.cleanliness = 100.0
         self.mood = min(100.0, self.mood + 15.0)
         sound_manager.play("pop")
         self.add_exp(15)
+        self._dirty = True
 
     def toggle_sleep(self):
         self.is_sleeping = not self.is_sleeping
@@ -584,17 +683,30 @@ class PetModel:
         current_days = max(1, int((time.time() - self.birth_time) / 86400) + 1)
         if current_days > self.total_days:
             self.total_days = current_days
+        if current_days > self.quest_day:
+            self.quest_day = current_days
+            self.daily_quests = self._default_daily_quests()
+            self._dirty = True
         if current_days > self.last_daily_claim_day:
             self.last_daily_claim_day = current_days
             self.add_exp(30.0)
             self.coins += 20
             sound_manager.play("level_up")
+            if current_days in (7, 30, 100, 365):
+                self.record_memory(
+                    f"day_{current_days}",
+                    f"陪伴满 {current_days} 天",
+                    f"波可已经陪伴主人走过 {current_days} 个日夜啦！",
+                    "🎂",
+                )
             if self.on_daily_milestone:
                 self.on_daily_milestone(current_days)
             self.save_to_disk()
 
+        pers = self.personality
         if self.is_sleeping:
-            self.energy = min(100.0, self.energy + delta_seconds * 0.12)
+            sleep_rate = 0.12 * (1.30 if pers == "LAZY" else 1.0)
+            self.energy = min(100.0, self.energy + delta_seconds * sleep_rate)
             self.hunger = max(0.0, self.hunger - delta_seconds * 0.005)
             self._sleep_seconds = getattr(self, "_sleep_seconds", 0.0) + delta_seconds
             if self._sleep_seconds >= 20.0:
@@ -606,7 +718,8 @@ class PetModel:
             self.cleanliness = max(0.0, self.cleanliness - delta_seconds * 0.004)
 
         if self.hunger < 20 or self.cleanliness < 20:
-            self.mood = max(0.0, self.mood - delta_seconds * 0.015)
+            mood_decay = 0.015 * (0.65 if pers == "LAZY" else 1.0)
+            self.mood = max(0.0, self.mood - delta_seconds * mood_decay)
         else:
             self.mood = min(100.0, self.mood + delta_seconds * 0.002)
 
@@ -615,12 +728,20 @@ class PetModel:
             if self.study_time_left <= 0:
                 self.is_studying = False
                 sound_manager.play("alarm")
-                self.add_exp(50)
+                focus_mult = 1.20 if pers == "HACKER" else 1.0
+                self.add_exp(int(round(50 * focus_mult)))
                 self.mood = min(100.0, self.mood + 30.0)
                 self.add_personality_point("tech", 5)
-                self.coins += 10
+                self.coins += int(round(10 * focus_mult))
+                self.record_quest_progress("play_1", 1)
+                self.save_to_disk()
                 if self.on_focus_finish:
                     self.on_focus_finish()
+
+        if self._dirty:
+            self._auto_save_accum += delta_seconds
+            if self._auto_save_accum >= 30.0:
+                self.save_to_disk()
 
         self._notify_change()
 
@@ -686,13 +807,18 @@ class PetModel:
             "auto_start": self.auto_start,
             "enable_gravity": self.enable_gravity,
             "last_pos_x": self.last_pos_x,
-            "last_pos_y": self.last_pos_y
+            "last_pos_y": self.last_pos_y,
+            "quest_day": self.quest_day,
+            "daily_quests": self.daily_quests,
+            "memories": self.memories,
         }
         tmp_file = self.save_file + ".tmp"
         try:
             with open(tmp_file, "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
             os.replace(tmp_file, self.save_file)
+            self._dirty = False
+            self._auto_save_accum = 0.0
         except Exception as e:
             # ⚠️ 打包版是 console=False，print 根本不输出 ——
             # 写盘失败对用户来说就是「改了没保存」，却没有任何提示。
@@ -818,6 +944,24 @@ class PetModel:
 
         days_passed = max(1, int((time.time() - self.birth_time) / 86400) + 1)
         self.total_days = days_passed
+
+        self.quest_day = self._to_int(data.get("quest_day"), self.total_days, 1, None, "quest_day")
+        loaded_quests = data.get("daily_quests")
+        if isinstance(loaded_quests, dict) and self.quest_day >= self.total_days:
+            defaults = self._default_daily_quests()
+            for qid, qdef in defaults.items():
+                saved_q = loaded_quests.get(qid)
+                if isinstance(saved_q, dict):
+                    qdef["progress"] = self._to_int(saved_q.get("progress"), 0, 0, qdef["target"], f"daily_quests.{qid}.progress")
+                    qdef["claimed"] = bool(saved_q.get("claimed", False))
+            self.daily_quests = defaults
+        else:
+            self.quest_day = self.total_days
+            self.daily_quests = self._default_daily_quests()
+
+        loaded_memories = data.get("memories")
+        if isinstance(loaded_memories, list):
+            self.memories = [m for m in loaded_memories if isinstance(m, dict) and "id" in m][:100]
 
     def _backup_corrupted_save(self):
         """存档彻底损坏时留一份 .bak，别让默认值把原始数据盖掉。

@@ -180,6 +180,12 @@ def main():
         window.dialogue.say(f"🎉 升级啦！波可升到了 Lv.{new_lvl}！和主人的感情更深厚了呢~ (✧ω✧)", duration=6.0)
     model.on_level_up = on_level_up
 
+    # 每日小目标达成祝贺
+    def on_quest_complete(title, reward):
+        if not getattr(window, "is_boss_hidden", False):
+            window.dialogue.say(f"🎯 每日小目标达成：{title}！奖励 +{reward} 枚赛博金币 ✨", duration=5.0, badge="🎯 每日目标")
+    model.on_quest_complete = on_quest_complete
+
     # 番茄钟专注完成回调绑定 (系统托盘原生通知 + 萌宠撒花祝贺)
     def on_focus_finish():
         if getattr(window, "is_boss_hidden", False):
