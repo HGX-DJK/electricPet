@@ -2398,6 +2398,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       _facingLeft = (targetX < _petX);
       _state = 'WALK';
     });
+    _squishController.forward(from: 0.0); // 起步轻微蹬地果冻弹性
     _ensureParticleTimer();
     _showDialogueBubble(msg, duration: const Duration(seconds: 3));
 
@@ -2419,11 +2420,19 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
   /// 漫步到达巡视目的地后的智能有机交互触发
   void _onArrivedAtDestination(String? targetName) {
     _roamTimer?.cancel();
+    _squishController.forward(from: 0.0); // 抵达落点轻柔缓冲回弹
     final floorTop = (_lastScreenSize.height * 0.33).clamp(240.0, 290.0);
     final nestX = _lastScreenSize.width / 2;
     final nestY = floorTop + 130.0;
 
     switch (targetName) {
+      case 'finger_beckon':
+        _playAction('SIT_WAG_TAIL');
+        _vibrate('light');
+        widget.petModel.addIntimacy(1);
+        _spawnParticles(Offset(_petX, _petY - 38), emoji: '💕', count: 3);
+        _showDialogueBubble('蹭蹭主人的指尖~ 随叫随到就是我！💕🐾');
+        break;
       case 'CAT_GRASS':
         _startNibblingGrass(floorTop);
         break;
@@ -4489,6 +4498,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                           _petY = _petY.clamp(minSafeY, maxSafeY);
 
                           _facingLeft = (details.focalPointDelta.dx < -0.8);
+                          // 拎起拖拽时的物理摆锤惯性倾角（随横向拖动平滑摆动）
+                          final targetDragTilt = (details.focalPointDelta.dx * 0.022).clamp(-0.24, 0.24);
+                          _bodyTiltAngle = _bodyTiltAngle * 0.65 + targetDragTilt * 0.35;
                         }
                         _touchPos = details.localFocalPoint;
 
@@ -4551,6 +4563,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                         _touchPos = null;
                         _petProgress = 0.0;
                         _dragDirectionReversals = 0;
+                        _bodyTiltAngle = 0.0;
 
                         if (!wasDragging) {
                           if (_state == 'DANGLING') _state = 'IDLE';
@@ -4590,13 +4603,18 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                       animation: _petAnimations,
                       builder: (context, child) {
                         final customPack = SkinPackService.getPack(widget.petModel.skinId);
+                        // 2.5D 房间纵深近大远小透视：走近前景地毯略放大，走向背景沙发/猫爬架自然缩小
+                        final depthT = ((_petY - floorTop) /
+                                math.max(1.0, screenSize.height - floorTop - 110.0))
+                            .clamp(0.0, 1.0);
+                        final depthScale = 0.86 + depthT * 0.22;
                         final tilt = customPack != null ? _bodyTiltAngle * 0.55 : _bodyTiltAngle;
                         final sx = customPack != null
                             ? 1.0 + (_squishScaleX.value - 1.0) * 0.5
-                            : _squishScaleX.value;
+                            : _squishScaleX.value * depthScale;
                         final sy = customPack != null
                             ? 1.0 + (_squishScaleY.value - 1.0) * 0.5
-                            : _squishScaleY.value;
+                            : _squishScaleY.value * depthScale;
                         return Transform.rotate(
                           angle: tilt,
                           child: Transform.scale(
@@ -4606,10 +4624,6 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                               child: Builder(
                                 builder: (context) {
                                   if (customPack != null) {
-                                    final depthT = ((_petY - floorTop) /
-                                            math.max(1.0, screenSize.height - floorTop - 110.0))
-                                        .clamp(0.0, 1.0);
-                                    final depthScale = 0.84 + depthT * 0.24;
                                     final lookTarget = (_isYarnFlying || _isYarnDragging)
                                         ? Offset(_yarnX - _petX, _yarnY - _petY)
                                         : (_touchPos ?? _lookTargetPos);

@@ -416,17 +416,20 @@ class PetPainter extends CustomPainter {
       canvas.translate(math.sin(animTime * 6.0) * 8.0, math.cos(animTime * 6.0) * 4.0);
       canvas.rotate(math.sin(animTime * 6.0) * 0.08);
     } else if (state == 'WALK') {
-      // 漫步巡视小碎步：欢快轻盈起伏与重心交替
-      breathY = -math.sin(animTime * 10.0).abs() * 4.0;
-      scaleX = 1.0 + math.sin(animTime * 10.0) * 0.03;
-      scaleY = 1.0 - math.sin(animTime * 10.0) * 0.02;
-      bodySwayX = math.sin(animTime * 5.0) * 2.5;
+      // 漫步巡视小碎步：轻快弹跳起伏 + 可爱左右摇摆重心（告别僵硬平移）
+      final walkPhase = animTime * 10.0;
+      breathY = -math.sin(walkPhase).abs() * 6.0;
+      scaleX = 1.0 + math.sin(walkPhase) * 0.035;
+      scaleY = 1.0 - math.sin(walkPhase) * 0.025;
+      bodySwayX = math.sin(walkPhase * 0.5) * 3.0;
+      spinTiltAngle = math.sin(walkPhase) * 0.048;
     } else if (state == 'DRAGGING' || state == 'DANGLING') {
-      // 方向一：物理悬空与被拎起体态 (身体受重力微拉长，四爪悬空)
-      scaleX = 0.94;
-      scaleY = 1.08;
-      breathY = math.sin(animTime * 3.5) * 2.5;
-      bodySwayX = math.sin(animTime * 2.5) * 2.0;
+      // 方向一：物理悬空与被拎起体态 (身体受重力微拉长，自然轻荡)
+      scaleX = 0.93;
+      scaleY = 1.09;
+      breathY = math.sin(animTime * 4.0) * 3.0;
+      bodySwayX = math.sin(animTime * 2.8) * 2.5;
+      spinTiltAngle = math.sin(animTime * 3.2) * 0.055;
     } else if (state == 'HIGH_FIVE') {
       // 方向二：默契击掌 (身体微前倾)
       scaleX = 1.03;
@@ -444,11 +447,12 @@ class PetPainter extends CustomPainter {
       scaleY = 0.95;
       breathY = 14.0;
     } else if (state == 'SPRINT') {
-      // 方向五：罐头召唤全速冲刺狂奔！
-      scaleX = 1.18;
-      scaleY = 0.84;
-      breathY = -math.sin(animTime * 26.0).abs() * 8.0;
+      // 方向五：罐头召唤全速冲刺狂奔！(前倾加速 + 弹性腾空步幅)
+      scaleX = 1.16 + math.sin(animTime * 24.0).abs() * 0.04;
+      scaleY = 0.86 - math.sin(animTime * 24.0).abs() * 0.03;
+      breathY = -math.sin(animTime * 24.0).abs() * 10.0;
       bodySwayX = math.sin(animTime * 18.0) * 3.5;
+      spinTiltAngle = 0.09 + math.sin(animTime * 24.0) * 0.03;
     } else if (state == 'CAT_STRETCH') {
       // 方向六：猫式伸展拉伸瑜伽 (前爪贴地、屁股与尾巴高翘)
       scaleX = 1.25;
@@ -509,8 +513,19 @@ class PetPainter extends CustomPainter {
     // 禅意蒲团软垫 (佛系大懒喵或榻榻米房专属地毯软垫)
     _drawZenCushion(canvas, center);
 
-    // 独立地面阴影：绘制在脚底地板上，随跳跃高度柔和缩放与淡化，绝不随纸片翻折在半空中飘
-    _drawGroundedShadow(canvas, center, (state == 'HAPPY_SPIN') ? breathY : 0.0);
+    // 独立地面阴影：随走路/冲刺/听歌弹跳与悬空拎起实时缩放淡化，强化空间立体落脚感
+    final double shadowLiftY;
+    if (state == 'DANGLING' || state == 'DRAGGING') {
+      shadowLiftY = -28.0; // 被拎在半空：阴影明显散开淡化
+    } else if (state == 'HAPPY_SPIN' ||
+        state == 'WALK' ||
+        state == 'SPRINT' ||
+        state == 'HEAD_BOB_MUSIC') {
+      shadowLiftY = breathY;
+    } else {
+      shadowLiftY = 0.0;
+    }
+    _drawGroundedShadow(canvas, center, shadowLiftY);
 
     canvas.translate(center.dx + bodySwayX, center.dy + breathY);
     if (spinTiltAngle != 0.0) {
@@ -950,6 +965,19 @@ class PetPainter extends CustomPainter {
       // 打瞌睡点头
       final nodAngle = math.max(0.0, math.sin(animTime * 2.0)) * 0.18;
       canvas.rotate(nodAngle);
+    } else if (state == 'WALK') {
+      // 漫步时头部延迟一拍的跟随点动 (Follow-through Head Bob)，更有活物灵动感
+      final headBob = -math.sin(animTime * 10.0 - 0.65).abs() * 2.8;
+      canvas.rotate(math.sin(animTime * 10.0 - 0.5) * 0.035);
+      headCenter = Offset(1.5, -18 + headBob);
+    } else if (state == 'SPRINT') {
+      // 冲刺时小脑袋微前探压低，盯紧前方目标
+      canvas.rotate(0.06);
+      headCenter = Offset(4.0, -15 + math.sin(animTime * 24.0 - 0.6) * 2.0);
+    } else if (state == 'DANGLING' || state == 'DRAGGING') {
+      // 被拎起时脑袋微微缩起晃动，呆萌可爱
+      canvas.rotate(math.sin(animTime * 4.5) * 0.05);
+      headCenter = Offset(0, -16 + math.sin(animTime * 4.0) * 1.2);
     } else if (state == 'PLAY_YARN') {
       // 专注盯球：小脑瓜灵巧低头并随爪爪扑球节奏微幅歪头注视
       final yarnHeadTilt = math.sin(animTime * 7.0) * 0.08;
@@ -1753,6 +1781,19 @@ class PetPainter extends CustomPainter {
       // 俯视盯小老鼠
       gazeX = math.sin(animTime * 4.5) * 4.0;
       gazeY = 3.5;
+    } else if (state == 'WALK') {
+      // 漫步时头部延迟一拍的跟随点动 (Follow-through Head Bob)，更有活物灵动感
+      final headBob = -math.sin(animTime * 10.0 - 0.65).abs() * 2.8;
+      canvas.rotate(math.sin(animTime * 10.0 - 0.5) * 0.035);
+      headCenter = Offset(1.5, -18 + headBob);
+    } else if (state == 'SPRINT') {
+      // 冲刺时小脑袋微前探压低，盯紧前方目标
+      canvas.rotate(0.06);
+      headCenter = Offset(4.0, -15 + math.sin(animTime * 24.0 - 0.6) * 2.0);
+    } else if (state == 'DANGLING' || state == 'DRAGGING') {
+      // 被拎起时脑袋微微缩起晃动，呆萌可爱
+      canvas.rotate(math.sin(animTime * 4.5) * 0.05);
+      headCenter = Offset(0, -16 + math.sin(animTime * 4.0) * 1.2);
     } else if (state == 'PLAY_YARN') {
       // 玩毛线球：专注低头盯球，瞳孔随球在双爪间快速晃动
       gazeX = math.sin(animTime * 7.0) * 3.5;
@@ -1775,6 +1816,8 @@ class PetPainter extends CustomPainter {
         isNight ||
         touchPos != null ||
         petProgress > 0 ||
+        state == 'DANGLING' ||
+        state == 'DRAGGING' ||
         state == 'CATCH_MOUSE' ||
         state == 'PLAY_YARN' ||
         state == 'HAPPY_SPIN';
@@ -2308,22 +2351,6 @@ class PetPainter extends CustomPainter {
       return;
     }
 
-    // 方向一：悬空拎起体态：双前爪向中间收拢悬垂，双后脚爪自然垂下微晃
-    if (state == 'DANGLING' || state == 'DRAGGING') {
-      final dangleWiggle = math.sin(animTime * 5.0) * 2.5;
-      // 前爪向中收拢悬垂
-      canvas.drawOval(Rect.fromCenter(center: Offset(-14, 50 + dangleWiggle), width: 20, height: 16), pawPaint);
-      canvas.drawOval(Rect.fromCenter(center: Offset(-14, 50 + dangleWiggle), width: 20, height: 16), pawBorder);
-      canvas.drawOval(Rect.fromCenter(center: Offset(14, 50 - dangleWiggle), width: 20, height: 16), pawPaint);
-      canvas.drawOval(Rect.fromCenter(center: Offset(14, 50 - dangleWiggle), width: 20, height: 16), pawBorder);
-      // 后爪悬挂向下微摆
-      canvas.drawOval(Rect.fromCenter(center: Offset(-20, 68 - dangleWiggle), width: 18, height: 14), pawPaint);
-      canvas.drawOval(Rect.fromCenter(center: Offset(-20, 68 - dangleWiggle), width: 18, height: 14), pawBorder);
-      canvas.drawOval(Rect.fromCenter(center: Offset(20, 68 + dangleWiggle), width: 18, height: 14), pawPaint);
-      canvas.drawOval(Rect.fromCenter(center: Offset(20, 68 + dangleWiggle), width: 18, height: 14), pawBorder);
-      return;
-    }
-
     // 方向二：指尖击掌：左前爪稳稳撑地，右前爪向前高高抬起展示粉嫩肉垫
     final hasWhiteSock = (skin.id == 'cat_black' || skin.id == 'cat_tuxedo' || skin.id == 'cat_ragdoll' || skin.id == 'cat_golden_shaded' || skin.id == 'cat_silver_shaded');
     final double pawW;
@@ -2340,6 +2367,47 @@ class PetPainter extends CustomPainter {
     } else {
       pawW = 22.0;
       pawH = 16.0;
+    }
+
+    // 方向一：悬空拎起体态：分瓣山竹肉爪向中收拢悬垂并呆萌交替扑腾乱蹬
+    if (state == 'DANGLING' || state == 'DRAGGING') {
+      final dangleKickL = math.sin(animTime * 9.5) * 4.0;
+      final dangleKickR = -math.sin(animTime * 9.5) * 4.0;
+      // 前爪向中收拢悬垂扑腾
+      _drawPlumpSegmentedPaw(
+        canvas,
+        Offset(-14, 48 + dangleKickL),
+        pawW * 0.92,
+        pawH * 0.95,
+        Color(skin.primaryColor),
+        hasWhiteSock: hasWhiteSock,
+      );
+      _drawPlumpSegmentedPaw(
+        canvas,
+        Offset(14, 48 + dangleKickR),
+        pawW * 0.92,
+        pawH * 0.95,
+        Color(skin.primaryColor),
+        hasWhiteSock: hasWhiteSock,
+      );
+      // 后爪悬挂向下微摆
+      _drawPlumpSegmentedPaw(
+        canvas,
+        Offset(-20, 68 + dangleKickR * 0.7),
+        pawW * 0.84,
+        pawH * 0.86,
+        Color(skin.primaryColor),
+        hasWhiteSock: hasWhiteSock,
+      );
+      _drawPlumpSegmentedPaw(
+        canvas,
+        Offset(20, 68 + dangleKickL * 0.7),
+        pawW * 0.84,
+        pawH * 0.86,
+        Color(skin.primaryColor),
+        hasWhiteSock: hasWhiteSock,
+      );
+      return;
     }
 
     if (state == 'HAPPY_SPIN') {
@@ -2439,15 +2507,29 @@ class PetPainter extends CustomPainter {
       return;
     }
 
-    // 方向五：全速冲刺狂奔 (罐头召唤)
+    // 方向五：全速冲刺狂奔 (罐头召唤：山竹肉爪带弧度交替腾空大步奔跑)
     if (state == 'SPRINT') {
       final runCycle = animTime * 24.0;
-      final leftStride = math.sin(runCycle) * 12.0;
-      final rightStride = -math.sin(runCycle) * 12.0;
-      canvas.drawOval(Rect.fromCenter(center: Offset(-20 + leftStride, 58), width: 24, height: 16), pawPaint);
-      canvas.drawOval(Rect.fromCenter(center: Offset(-20 + leftStride, 58), width: 24, height: 16), pawBorder);
-      canvas.drawOval(Rect.fromCenter(center: Offset(20 + rightStride, 58), width: 24, height: 16), pawPaint);
-      canvas.drawOval(Rect.fromCenter(center: Offset(20 + rightStride, 58), width: 24, height: 16), pawBorder);
+      final leftStride = math.sin(runCycle) * 11.0;
+      final rightStride = -math.sin(runCycle) * 11.0;
+      final leftLift = math.cos(runCycle).clamp(0.0, 1.0) * 9.0;
+      final rightLift = (-math.cos(runCycle)).clamp(0.0, 1.0) * 9.0;
+      _drawPlumpSegmentedPaw(
+        canvas,
+        Offset(-20 + leftStride, 59 - leftLift),
+        pawW,
+        pawH,
+        Color(skin.primaryColor),
+        hasWhiteSock: hasWhiteSock,
+      );
+      _drawPlumpSegmentedPaw(
+        canvas,
+        Offset(20 + rightStride, 59 - rightLift),
+        pawW,
+        pawH,
+        Color(skin.primaryColor),
+        hasWhiteSock: hasWhiteSock,
+      );
       return;
     }
 
