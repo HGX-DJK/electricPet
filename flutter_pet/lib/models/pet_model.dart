@@ -450,6 +450,32 @@ class PetModel extends ChangeNotifier {
     return legacyMap[rawId] ?? 'custom:golden_kitten';
   }
 
+  /// 将旧版写实皮肤 ID 映射回同品种高颜值卡通皮肤 ID
+  static String normalizeCartoonSkinId(String? rawId) {
+    if (rawId == null || rawId.isEmpty) return 'cat_calico';
+    if (!rawId.startsWith('custom:') && availableSkins.containsKey(rawId)) {
+      return rawId;
+    }
+    const reverseMap = <String, String>{
+      'custom:golden_kitten': 'cat_golden_shaded',
+      'custom:real_british_shorthair': 'cat_british_blue',
+      'custom:real_ragdoll': 'cat_ragdoll',
+      'custom:real_maine_coon': 'cat_maine_coon',
+      'custom:real_siamese': 'cat_siamese',
+      'custom:real_persian': 'cat_persian_white',
+      'custom:real_scottish_fold': 'cat_silver_shaded',
+      'custom:real_bengal': 'cat_american_tabby',
+      'custom:real_turkish_angora': 'cat_persian_white',
+      'custom:real_domestic_shorthair': 'cat_calico',
+      'custom:real_orange_tabby': 'cat_orange',
+      'custom:real_calico': 'cat_calico',
+      'custom:real_black_cat': 'cat_black',
+      'custom:real_white_cat': 'cat_persian_white',
+      'custom:real_tuxedo_cat': 'cat_tuxedo',
+    };
+    return reverseMap[rawId] ?? 'cat_calico';
+  }
+
   static const List<Map<String, dynamic>> foodMenu = [
     {'id': 'dried_fish', 'name': '香酥小鱼干', 'icon': '🐟', 'hunger': 18.0, 'mood': 10.0, 'exp': 15.0, 'personality': ['sport', 2]},
     {'id': 'canned_tuna', 'name': '特级金枪鱼罐头', 'icon': '🥫', 'hunger': 35.0, 'mood': 25.0, 'exp': 30.0, 'personality': ['sport', 3]},
@@ -1442,16 +1468,22 @@ class PetModel extends ChangeNotifier {
       'questDay': questDay,
       'dailyQuests': dailyQuests.map((k, v) => MapEntry(k, Map<String, dynamic>.from(v))),
       'memories': memories.map((m) => m.toMap()).toList(),
+      'cartoonSkinMigrated': true,
     };
   }
 
   void applyDataMap(Map<String, dynamic> data) {
     name = data['name'] ?? name;
     final loadedSkin = data['skinId'] as String?;
+    final migratedToCartoon = data['cartoonSkinMigrated'] == true;
     if (preferRealisticSkins) {
       skinId = normalizeRealisticSkinId(loadedSkin);
     } else if (loadedSkin != null) {
-      skinId = loadedSkin;
+      if (!migratedToCartoon && loadedSkin.startsWith('custom:')) {
+        skinId = normalizeCartoonSkinId(loadedSkin);
+      } else {
+        skinId = loadedSkin;
+      }
     }
     hunger = (data['hunger'] as num?)?.toDouble() ?? hunger;
     mood = (data['mood'] as num?)?.toDouble() ?? mood;

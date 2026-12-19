@@ -341,8 +341,11 @@ class _WardrobeDialogState extends State<WardrobeDialog> with SingleTickerProvid
     Color subColor,
   ) {
     final t = context.poko(isNight);
-    // 展示写实高精猫咪品种列表（不再展示旧版手绘矢量猫）
-    final skins = PetModel.realisticSkins.values.toList();
+    // 主推高颜值卡通手绘品种（排重 cat_white），写实贴纸皮肤作为彩蛋附在末尾可选
+    final skins = [
+      ...PetModel.availableSkins.values.where((s) => s.id != 'cat_white'),
+      ...PetModel.realisticSkins.values,
+    ];
 
     final currentSkin = model.currentSkin;
 

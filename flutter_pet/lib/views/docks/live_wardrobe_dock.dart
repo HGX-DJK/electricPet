@@ -126,7 +126,11 @@ class LiveWardrobeDock extends StatelessWidget {
     final cardBg = isNight ? const Color(0xFF231B45) : PokoPalette.slate_50;
     final titleColor = isNight ? Colors.white : PokoPalette.slate_800;
 
-    final skins = PetModel.realisticSkins.values.toList();
+    // 主推高颜值卡通手绘品种（排重 cat_white），写实贴纸皮肤作为彩蛋附在末尾可选
+    final skins = [
+      ...PetModel.availableSkins.values.where((s) => s.id != 'cat_white'),
+      ...PetModel.realisticSkins.values,
+    ];
 
 
     return Positioned(

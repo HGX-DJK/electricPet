@@ -124,6 +124,14 @@ class PetPainter extends CustomPainter {
     )..layout();
   });
 
+  /// 日系绘本风暖棕手绘描边色（与插画房间暖棕墨线完全同源）
+  static Color _storybookInkColor(String skinId, {double alpha = 0.78}) {
+    if (skinId == 'cat_black' || skinId == 'cat_tuxedo') {
+      return const Color(0xFF1F1B24).withValues(alpha: alpha);
+    }
+    return const Color(0xFF4A3528).withValues(alpha: alpha);
+  }
+
   /// 躯干静态绘制缓存（按 skin.id 缓存 3 个原生 ui.Gradient + 4 个 Paint + 2 个 Rect，
   /// 避免 60fps 下每帧重复创建原生着色器与画笔）
   static final Map<String, _BodyPaintCache> _bodyCache = <String, _BodyPaintCache>{};
@@ -167,21 +175,22 @@ class PetPainter extends CustomPainter {
       final bodyRect = Rect.fromCenter(center: Offset(0, bodyY), width: bodyW, height: bodyH);
       final bodyPaint = Paint()
         ..shader = RadialGradient(
-          center: const Alignment(-0.24, -0.32),
-          radius: 0.88,
+          center: const Alignment(-0.22, -0.35),
+          radius: 0.92,
           colors: [
-            _lighten(baseColor, 0.16),
+            _lighten(baseColor, 0.10),
             baseColor,
-            _darken(baseColor, 0.16),
+            _darken(baseColor, 0.08),
           ],
-          stops: const [0.0, 0.65, 1.0],
+          stops: const [0.0, 0.68, 1.0],
         ).createShader(bodyRect)
         ..style = PaintingStyle.fill;
 
       final borderPaint = Paint()
-        ..color = _darken(baseColor, 0.28).withValues(alpha: 0.24)
+        ..color = _storybookInkColor(skin.id)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6;
+        ..strokeWidth = 2.3
+        ..strokeJoin = StrokeJoin.round;
 
       final rimPaint = Paint()
         ..shader = RadialGradient(
@@ -189,13 +198,13 @@ class PetPainter extends CustomPainter {
           radius: 0.98,
           colors: [
             Colors.transparent,
-            _lighten(baseColor, 0.28).withValues(alpha: 0.0),
-            _lighten(baseColor, 0.28).withValues(alpha: 0.32),
+            _lighten(baseColor, 0.24).withValues(alpha: 0.0),
+            _lighten(baseColor, 0.24).withValues(alpha: 0.22),
           ],
-          stops: const [0.0, 0.82, 1.0],
+          stops: const [0.0, 0.84, 1.0],
         ).createShader(bodyRect)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2;
+        ..strokeWidth = 1.6;
 
       final chinOcclusionRect = Rect.fromCenter(
         center: Offset(0, bodyY - bodyH * 0.35),
@@ -555,25 +564,25 @@ class PetPainter extends CustomPainter {
     final scale = (1.0 - jumpHeight * 0.012).clamp(0.45, 1.0);
     final groundY = center.dy + 72;
 
-    // 1. 半影漫反射柔和外晕 (Diffuse Penumbra) - 模拟空间环境光散射
-    final penumbraWidth = 124.0 * scale;
-    final penumbraHeight = 22.0 * scale;
-    final penumbraAlpha = (0x1C * (1.0 - jumpHeight * 0.018)).clamp(4, 0x1C).toInt();
+    // 1. 半影漫反射柔和暖棕外晕 (Warm Storybook Penumbra) - 与插画原木地板/编织地毯自然融合
+    final penumbraWidth = 130.0 * scale;
+    final penumbraHeight = 24.0 * scale;
+    final penumbraAlpha = (0x24 * (1.0 - jumpHeight * 0.018)).clamp(4, 0x24).toInt();
     final penumbraPaint = Paint()
-      ..color = Color.fromARGB(penumbraAlpha, 0, 0, 0)
+      ..color = Color.fromARGB(penumbraAlpha, 74, 48, 30)
       ..style = PaintingStyle.fill;
     canvas.drawOval(
       Rect.fromCenter(center: Offset(center.dx, groundY), width: penumbraWidth, height: penumbraHeight),
       penumbraPaint,
     );
 
-    // 2. 本影接触暗核 (Contact Umbra) - 赋予猫爪与地面紧实有力的物理贴地感，跳跃腾空时自然淡化散开
-    final umbraWidth = 86.0 * scale;
-    final umbraHeight = 11.0 * scale;
-    final umbraAlpha = (0x36 * (1.0 - jumpHeight * 0.032)).clamp(0, 0x36).toInt();
+    // 2. 本影接触暗核 (Warm Contact Umbra) - 赋予猫爪与地面紧实有力的物理贴地感，跳跃腾空时自然淡化散开
+    final umbraWidth = 90.0 * scale;
+    final umbraHeight = 12.0 * scale;
+    final umbraAlpha = (0x3A * (1.0 - jumpHeight * 0.032)).clamp(0, 0x3A).toInt();
     if (umbraAlpha > 0) {
       final umbraPaint = Paint()
-        ..color = Color.fromARGB(umbraAlpha, 0, 0, 0)
+        ..color = Color.fromARGB(umbraAlpha, 62, 38, 22)
         ..style = PaintingStyle.fill;
       canvas.drawOval(
         Rect.fromCenter(center: Offset(center.dx, groundY + 1.0), width: umbraWidth, height: umbraHeight),
@@ -666,6 +675,12 @@ class PetPainter extends CustomPainter {
       path.moveTo(25, 45);
       path.cubicTo(55, 35, 65 + tailWag, -5, 52 + tailWag, -25);
     }
+    final tailOutlinePaint = Paint()
+      ..color = _storybookInkColor(skin.id, alpha: 0.72)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = tailWidth + 4.2
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(path, tailOutlinePaint);
     canvas.drawPath(path, tailPaint);
 
     // 炸毛微互动：沿尾巴向外爆出软萌锯齿毛刺 (Spiky Bristles)
@@ -745,6 +760,11 @@ class PetPainter extends CustomPainter {
                 ? Offset(26 + tailWag, 28)
                 : Offset(52 + tailWag, -25)));
     final double tipRadius = isLonghair ? 12.0 : (isOtter ? 9.5 : (isSleek ? 4.5 : 7.0));
+    canvas.drawCircle(
+      tipOffset,
+      tipRadius + 1.8,
+      Paint()..color = _storybookInkColor(skin.id, alpha: 0.62),
+    );
     canvas.drawCircle(tipOffset, tipRadius, tipPaint);
 
     canvas.restore(); // 结束尾巴的局部镜像
@@ -969,40 +989,39 @@ class PetPainter extends CustomPainter {
     final headBaseColor = Color(skin.primaryColor);
     final headBounds = Rect.fromCenter(center: headCenter, width: 136, height: 110);
     final headShader = RadialGradient(
-      center: const Alignment(-0.22, -0.32),
-      radius: 0.90,
+      center: const Alignment(-0.20, -0.34),
+      radius: 0.92,
       colors: [
-        _lighten(headBaseColor, 0.18),
+        _lighten(headBaseColor, 0.10),
         headBaseColor,
-        _darken(headBaseColor, 0.15),
+        _darken(headBaseColor, 0.07),
       ],
-      stops: const [0.0, 0.60, 1.0],
+      stops: const [0.0, 0.65, 1.0],
     ).createShader(headBounds);
 
     final headPaint = Paint()
       ..shader = headShader
       ..style = PaintingStyle.fill;
+    final headOutlinePaint = Paint()
+      ..color = _storybookInkColor(skin.id)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.3
+      ..strokeJoin = StrokeJoin.round;
 
     if (skin.id == 'cat_british_blue' || skin.id == 'cat_golden_shaded' || skin.id == 'cat_silver_shaded') {
       // 英短蓝猫/金渐层/银渐层经典“包子脸”大发腮！
-      canvas.drawOval(
-        Rect.fromCenter(center: headCenter, width: 128, height: 92),
-        headPaint,
-      );
-      // 左右圆滚滚饱满发腮颊肉 (Jowls)
-      canvas.drawOval(
-        Rect.fromCenter(center: Offset(headCenter.dx - 48, headCenter.dy + 14), width: 38, height: 38),
-        headPaint,
-      );
-      canvas.drawOval(
-        Rect.fromCenter(center: Offset(headCenter.dx + 48, headCenter.dy + 14), width: 38, height: 38),
-        headPaint,
-      );
-      // 双下巴圆润下唇弧线
-      canvas.drawOval(
-        Rect.fromCenter(center: Offset(headCenter.dx, headCenter.dy + 34), width: 52, height: 20),
-        headPaint,
-      );
+      final chubbyRect = Rect.fromCenter(center: headCenter, width: 128, height: 92);
+      final leftJowl = Rect.fromCenter(center: Offset(headCenter.dx - 48, headCenter.dy + 14), width: 38, height: 38);
+      final rightJowl = Rect.fromCenter(center: Offset(headCenter.dx + 48, headCenter.dy + 14), width: 38, height: 38);
+      final chinRect = Rect.fromCenter(center: Offset(headCenter.dx, headCenter.dy + 34), width: 52, height: 20);
+      canvas.drawOval(leftJowl, headOutlinePaint);
+      canvas.drawOval(rightJowl, headOutlinePaint);
+      canvas.drawOval(chinRect, headOutlinePaint);
+      canvas.drawOval(chubbyRect, headOutlinePaint);
+      canvas.drawOval(chubbyRect, headPaint);
+      canvas.drawOval(leftJowl, headPaint);
+      canvas.drawOval(rightJowl, headPaint);
+      canvas.drawOval(chinRect, headPaint);
     } else if (skin.id == 'cat_siamese') {
       // 暹罗猫东方楔形 V 脸 (Sleek Wedge Head - 尖锐贵气小下巴，无发腮)
       final wedgeHead = Path()
@@ -1013,47 +1032,45 @@ class PetPainter extends CustomPainter {
         ..cubicTo(headCenter.dx - 38, headCenter.dy + 18, headCenter.dx - 48, headCenter.dy - 10, headCenter.dx - 48, headCenter.dy - 32)
         ..close();
       canvas.drawPath(wedgeHead, headPaint);
+      canvas.drawPath(wedgeHead, headOutlinePaint);
     } else if (skin.id == 'cat_ragdoll' || skin.id == 'cat_persian_white' || skin.id == 'cat_maine_coon' || skin.id == 'cat_sakura_peach') {
       // 布偶/临清狮子/缅因/樱花：仙气长毛侧脸飞毛 (Fluffy Cheek Tufts)
-      canvas.drawOval(
-        Rect.fromCenter(center: headCenter, width: 114, height: 94),
-        headPaint,
-      );
+      final fluffyRect = Rect.fromCenter(center: headCenter, width: 114, height: 94);
       // 左侧脸颊 3 层飘逸向外爆出的长毛尖
       final leftTufts = Path()
         ..moveTo(headCenter.dx - 42, headCenter.dy - 8)
-        ..lineTo(headCenter.dx - 66, headCenter.dy - 2)
-        ..lineTo(headCenter.dx - 48, headCenter.dy + 8)
-        ..lineTo(headCenter.dx - 68, headCenter.dy + 16)
-        ..lineTo(headCenter.dx - 46, headCenter.dy + 24)
-        ..lineTo(headCenter.dx - 60, headCenter.dy + 30)
-        ..lineTo(headCenter.dx - 30, headCenter.dy + 38)
+        ..quadraticBezierTo(headCenter.dx - 56, headCenter.dy - 7, headCenter.dx - 64, headCenter.dy - 1)
+        ..quadraticBezierTo(headCenter.dx - 54, headCenter.dy + 4, headCenter.dx - 48, headCenter.dy + 8)
+        ..quadraticBezierTo(headCenter.dx - 60, headCenter.dy + 11, headCenter.dx - 66, headCenter.dy + 16)
+        ..quadraticBezierTo(headCenter.dx - 54, headCenter.dy + 21, headCenter.dx - 46, headCenter.dy + 24)
+        ..quadraticBezierTo(headCenter.dx - 54, headCenter.dy + 28, headCenter.dx - 58, headCenter.dy + 30)
+        ..quadraticBezierTo(headCenter.dx - 44, headCenter.dy + 36, headCenter.dx - 30, headCenter.dy + 38)
         ..close();
-      canvas.drawPath(leftTufts, headPaint);
-
-      // 右侧脸颊 3 层飘逸长毛尖
       final rightTufts = Path()
         ..moveTo(headCenter.dx + 42, headCenter.dy - 8)
-        ..lineTo(headCenter.dx + 66, headCenter.dy - 2)
-        ..lineTo(headCenter.dx + 48, headCenter.dy + 8)
-        ..lineTo(headCenter.dx + 68, headCenter.dy + 16)
-        ..lineTo(headCenter.dx + 46, headCenter.dy + 24)
-        ..lineTo(headCenter.dx + 60, headCenter.dy + 30)
-        ..lineTo(headCenter.dx + 30, headCenter.dy + 38)
+        ..quadraticBezierTo(headCenter.dx + 56, headCenter.dy - 7, headCenter.dx + 64, headCenter.dy - 1)
+        ..quadraticBezierTo(headCenter.dx + 54, headCenter.dy + 4, headCenter.dx + 48, headCenter.dy + 8)
+        ..quadraticBezierTo(headCenter.dx + 60, headCenter.dy + 11, headCenter.dx + 66, headCenter.dy + 16)
+        ..quadraticBezierTo(headCenter.dx + 54, headCenter.dy + 21, headCenter.dx + 46, headCenter.dy + 24)
+        ..quadraticBezierTo(headCenter.dx + 54, headCenter.dy + 28, headCenter.dx + 58, headCenter.dy + 30)
+        ..quadraticBezierTo(headCenter.dx + 44, headCenter.dy + 36, headCenter.dx + 30, headCenter.dy + 38)
         ..close();
+      canvas.drawPath(leftTufts, headOutlinePaint);
+      canvas.drawPath(rightTufts, headOutlinePaint);
+      canvas.drawOval(fluffyRect, headOutlinePaint);
+      canvas.drawOval(fluffyRect, headPaint);
+      canvas.drawPath(leftTufts, headPaint);
       canvas.drawPath(rightTufts, headPaint);
     } else if (skin.id == 'cat_orange') {
       // 中华大橘：暖融融大圆头
-      canvas.drawOval(
-        Rect.fromCenter(center: headCenter, width: 122, height: 98),
-        headPaint,
-      );
+      final orangeRect = Rect.fromCenter(center: headCenter, width: 122, height: 98);
+      canvas.drawOval(orangeRect, headPaint);
+      canvas.drawOval(orangeRect, headOutlinePaint);
     } else {
       // 标准圆润大脑袋
-      canvas.drawOval(
-        Rect.fromCenter(center: headCenter, width: 116, height: 96),
-        headPaint,
-      );
+      final stdRect = Rect.fromCenter(center: headCenter, width: 116, height: 96);
+      canvas.drawOval(stdRect, headPaint);
+      canvas.drawOval(stdRect, headOutlinePaint);
     }
 
     // 额头缎面微光 (Forehead Silk Sheen - 模拟光线在额穹的柔润高光)
@@ -1233,19 +1250,23 @@ class PetPainter extends CustomPainter {
     // 正面视角：五官沿 3D 球形头面轻柔滑动
     final faceCenter = Offset(headCenter.dx + featureShiftX, headCenter.dy);
 
-    // 腮红 (慢眨眼猫咪之吻时双颊泛起粉红微晕)
-    final blushAlpha = (isSlowBlink || petProgress > 0 || state == 'HAPPY_SPIN' || state == 'KNEADING_BISCUITS') ? 0xA0 : 0x55;
-    final blushPaint = Paint()
-      ..color = Color.fromARGB(blushAlpha, 244, 63, 94)
-      ..style = PaintingStyle.fill;
-    canvas.drawOval(
-      Rect.fromCenter(center: Offset(faceCenter.dx - 36, faceCenter.dy + 14), width: 18, height: 11),
-      blushPaint,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(center: Offset(faceCenter.dx + 36, faceCenter.dy + 14), width: 18, height: 11),
-      blushPaint,
-    );
+    // 腮红 (日系手绘柔雾桃粉腮红：慢眨眼/抚摸/开心时红晕更饱满)
+    final blushOpacity = (isSlowBlink || petProgress > 0 || state == 'HAPPY_SPIN' || state == 'KNEADING_BISCUITS') ? 0.52 : 0.28;
+    for (final side in const [-1.0, 1.0]) {
+      final blushRect = Rect.fromCenter(
+        center: Offset(faceCenter.dx + side * 35, faceCenter.dy + 14),
+        width: 22,
+        height: 13,
+      );
+      final blushPaint = Paint()
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFFFF8FA3).withValues(alpha: blushOpacity),
+            const Color(0xFFFF8FA3).withValues(alpha: 0.0),
+          ],
+        ).createShader(blushRect);
+      canvas.drawOval(blushRect, blushPaint);
+    }
 
     // 眼睛与瞳孔
     _drawEyes(canvas, skin, faceCenter);
@@ -1459,45 +1480,43 @@ class PetPainter extends CustomPainter {
       return;
     }
 
-    // 3. 中华三花 / 橘猫 / 美短 / 布偶 / 黑猫 / 临清狮子
+    // 3. 中华三花 / 橘猫 / 美短 / 布偶 / 黑猫 / 临清狮子（圆润柔和日系手绘猫耳 + 暖棕描边）
     final leftEarBaseColor = (skin.id == 'cat_calico')
         ? const Color(0xFFE28743)
         : (isPointCat ? Color(skin.secondaryColor) : Color(skin.primaryColor));
     final rightEarBaseColor = (skin.id == 'cat_calico')
         ? const Color(0xFF1E293B)
         : (isPointCat ? Color(skin.secondaryColor) : Color(skin.primaryColor));
+    final earOutlinePaint = Paint()
+      ..color = _storybookInkColor(skin.id)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeJoin = StrokeJoin.round;
 
     // 左耳
     drawLeft(() {
       final leftEar = Path()
-        ..moveTo(headCenter.dx - 45, headCenter.dy - 25)
-        ..lineTo(headCenter.dx - 42 + leftTwitch, headCenter.dy - 64)
-        ..lineTo(headCenter.dx - 12, headCenter.dy - 44)
+        ..moveTo(headCenter.dx - 46, headCenter.dy - 24)
+        ..quadraticBezierTo(headCenter.dx - 49 + leftTwitch * 0.6, headCenter.dy - 58, headCenter.dx - 40 + leftTwitch, headCenter.dy - 63)
+        ..quadraticBezierTo(headCenter.dx - 26 + leftTwitch * 0.4, headCenter.dy - 59, headCenter.dx - 12, headCenter.dy - 43)
         ..close();
       canvas.drawPath(leftEar, Paint()..color = leftEarBaseColor);
+      canvas.drawPath(leftEar, earOutlinePaint);
 
       if (!isBackView) {
-        final leftBounds = Rect.fromLTRB(headCenter.dx - 38, headCenter.dy - 55, headCenter.dx - 18, headCenter.dy - 28);
+        final leftBounds = Rect.fromLTRB(headCenter.dx - 39, headCenter.dy - 55, headCenter.dx - 18, headCenter.dy - 28);
         final leftEarInner = Path()
-          ..moveTo(headCenter.dx - 38, headCenter.dy - 28)
-          ..lineTo(headCenter.dx - 37 + leftTwitch, headCenter.dy - 55)
-          ..lineTo(headCenter.dx - 18, headCenter.dy - 42)
+          ..moveTo(headCenter.dx - 39, headCenter.dy - 28)
+          ..quadraticBezierTo(headCenter.dx - 41 + leftTwitch * 0.7, headCenter.dy - 50, headCenter.dx - 35 + leftTwitch, headCenter.dy - 54)
+          ..quadraticBezierTo(headCenter.dx - 26 + leftTwitch * 0.4, headCenter.dy - 51, headCenter.dx - 18, headCenter.dy - 41)
           ..close();
         canvas.drawPath(leftEarInner, createInnerEarPaint(leftBounds));
 
-        // 亨利小囊折痕 (Henry's Pocket)
-        final notchPaint = Paint()
-          ..color = _darken(leftEarBaseColor, 0.28).withValues(alpha: 0.40)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2
-          ..strokeCap = StrokeCap.round;
-        canvas.drawLine(Offset(headCenter.dx - 44, headCenter.dy - 27), Offset(headCenter.dx - 47, headCenter.dy - 32), notchPaint);
-
         // 基础耳窝微毛 (Base Ear Tufts)
         final microTuftPaint = Paint()
-          ..color = Colors.white.withValues(alpha: 0.55)
+          ..color = Colors.white.withValues(alpha: 0.62)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2
+          ..strokeWidth = 1.4
           ..strokeCap = StrokeCap.round;
         canvas.drawLine(Offset(headCenter.dx - 30, headCenter.dy - 30), Offset(headCenter.dx - 36, headCenter.dy - 38), microTuftPaint);
         canvas.drawLine(Offset(headCenter.dx - 26, headCenter.dy - 32), Offset(headCenter.dx - 32, headCenter.dy - 42), microTuftPaint);
@@ -1507,34 +1526,27 @@ class PetPainter extends CustomPainter {
     // 右耳
     drawRight(() {
       final rightEar = Path()
-        ..moveTo(headCenter.dx + 45, headCenter.dy - 25)
-        ..lineTo(headCenter.dx + 42 - rightTwitch, headCenter.dy - 64)
-        ..lineTo(headCenter.dx + 12, headCenter.dy - 44)
+        ..moveTo(headCenter.dx + 46, headCenter.dy - 24)
+        ..quadraticBezierTo(headCenter.dx + 49 - rightTwitch * 0.6, headCenter.dy - 58, headCenter.dx + 40 - rightTwitch, headCenter.dy - 63)
+        ..quadraticBezierTo(headCenter.dx + 26 - rightTwitch * 0.4, headCenter.dy - 59, headCenter.dx + 12, headCenter.dy - 43)
         ..close();
       canvas.drawPath(rightEar, Paint()..color = rightEarBaseColor);
+      canvas.drawPath(rightEar, earOutlinePaint);
 
       if (!isBackView) {
-        final rightBounds = Rect.fromLTRB(headCenter.dx + 18, headCenter.dy - 55, headCenter.dx + 38, headCenter.dy - 28);
+        final rightBounds = Rect.fromLTRB(headCenter.dx + 18, headCenter.dy - 55, headCenter.dx + 39, headCenter.dy - 28);
         final rightEarInner = Path()
-          ..moveTo(headCenter.dx + 38, headCenter.dy - 28)
-          ..lineTo(headCenter.dx + 37 - rightTwitch, headCenter.dy - 55)
-          ..lineTo(headCenter.dx + 18, headCenter.dy - 42)
+          ..moveTo(headCenter.dx + 39, headCenter.dy - 28)
+          ..quadraticBezierTo(headCenter.dx + 41 - rightTwitch * 0.7, headCenter.dy - 50, headCenter.dx + 35 - rightTwitch, headCenter.dy - 54)
+          ..quadraticBezierTo(headCenter.dx + 26 - rightTwitch * 0.4, headCenter.dy - 51, headCenter.dx + 18, headCenter.dy - 41)
           ..close();
         canvas.drawPath(rightEarInner, createInnerEarPaint(rightBounds));
 
-        // 亨利小囊折痕 (Henry's Pocket)
-        final notchPaint = Paint()
-          ..color = _darken(rightEarBaseColor, 0.28).withValues(alpha: 0.40)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2
-          ..strokeCap = StrokeCap.round;
-        canvas.drawLine(Offset(headCenter.dx + 44, headCenter.dy - 27), Offset(headCenter.dx + 47, headCenter.dy - 32), notchPaint);
-
         // 基础耳窝微毛 (Base Ear Tufts)
         final microTuftPaint = Paint()
-          ..color = Colors.white.withValues(alpha: 0.55)
+          ..color = Colors.white.withValues(alpha: 0.62)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2
+          ..strokeWidth = 1.4
           ..strokeCap = StrokeCap.round;
         canvas.drawLine(Offset(headCenter.dx + 30, headCenter.dy - 30), Offset(headCenter.dx + 36, headCenter.dy - 38), microTuftPaint);
         canvas.drawLine(Offset(headCenter.dx + 26, headCenter.dy - 32), Offset(headCenter.dx + 32, headCenter.dy - 42), microTuftPaint);
@@ -1789,257 +1801,142 @@ class PetPainter extends CustomPainter {
         continue;
       }
 
-      // 眼白
-      final eyeWhitePaint = Paint()..color = Colors.white;
-      canvas.drawOval(Rect.fromCenter(center: eyeCenter, width: 22, height: 26), eyeWhitePaint);
-
-      // 1. 内眼角微粉泪阜 (Inner Canthus / Caruncle - 生物级自然红润)
-      final isLeftEye = (eyeCenter == leftEyeCenter);
-      final canthusX = isLeftEye ? eyeCenter.dx + 10.8 : eyeCenter.dx - 10.8;
-      final canthusPaint = Paint()..color = const Color(0x75F472B6);
-      canvas.drawCircle(Offset(canthusX, eyeCenter.dy + 3.5), 1.8, canthusPaint);
-
-      // 金渐层 & 银渐层标志性天然浓密眼线 (Distinctive Natural Eyeliner)
-      if (skin.id == 'cat_golden_shaded' || skin.id == 'cat_silver_shaded') {
-        final eyelinerPaint = Paint()
-          ..color = const Color(0xFF1E293B)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5;
-        canvas.drawOval(Rect.fromCenter(center: eyeCenter, width: 22.8, height: 26.8), eyelinerPaint);
-      }
+      // 眼白（柔和温润奶白）
+      final eyeRect = Rect.fromCenter(center: eyeCenter, width: 22.5, height: 25.5);
+      final eyeWhitePaint = Paint()..color = const Color(0xFFFFFBF7);
+      canvas.drawOval(eyeRect, eyeWhitePaint);
 
       final irisCenter = Offset(eyeCenter.dx + gazeX, eyeCenter.dy + gazeY);
-      final irisRect = Rect.fromCenter(center: irisCenter, width: 17.5, height: 21.5);
+      final irisRect = Rect.fromCenter(center: irisCenter, width: 18.0, height: 21.0);
 
-      // 2. 角膜缘柔和深色暗环 (Limbal Ring)
+      // 1. 柔和绘本暗环 (Soft Limbal Rim)
       final limbalPaint = Paint()
-        ..color = (skin.id == 'cat_golden_shaded' || skin.id == 'cat_silver_shaded')
-            ? const Color(0x75000000)
-            : const Color(0x38000000);
-      canvas.drawOval(Rect.fromCenter(center: irisCenter, width: 18.5, height: 22.5), limbalPaint);
+        ..color = _darken(irisColor, 0.42).withValues(alpha: 0.55);
+      canvas.drawOval(Rect.fromCenter(center: irisCenter, width: 19.0, height: 22.0), limbalPaint);
 
-      // 3. 虹膜 3D 宝石凹面渐变 (Iris Gemstone Gradient)
+      // 2. 虹膜清透宝石渐变 (Clean Anime Gemstone Gradient)
       final irisShader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          _darken(irisColor, 0.38),
+          _darken(irisColor, 0.28),
           irisColor,
-          _lighten(irisColor, 0.40),
+          _lighten(irisColor, 0.36),
         ],
-        stops: const [0.0, 0.50, 1.0],
+        stops: const [0.0, 0.52, 1.0],
       ).createShader(irisRect);
       canvas.drawOval(irisRect, Paint()..shader = irisShader);
 
-      // 4. 虹膜放射状微晶体肌理线条 (Radial Iris Striations - 真实宝石与猫眼晶状体光泽)
-      final striationLight = Paint()
-        ..color = _lighten(irisColor, 0.50).withValues(alpha: 0.32)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.85
-        ..strokeCap = StrokeCap.round;
-      final striationDark = Paint()
-        ..color = _darken(irisColor, 0.45).withValues(alpha: 0.28)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.85
-        ..strokeCap = StrokeCap.round;
-      for (int i = 0; i < 8; i++) {
-        final a = i * (math.pi / 4.0) + 0.18;
-        final cosA = math.cos(a);
-        final sinA = math.sin(a);
-        final p1 = Offset(irisCenter.dx + cosA * 4.0, irisCenter.dy + sinA * 5.0);
-        final p2 = Offset(irisCenter.dx + cosA * 7.6, irisCenter.dy + sinA * 9.5);
-        canvas.drawLine(p1, p2, (i % 2 == 0) ? striationLight : striationDark);
-      }
-
-      // 5. 下缘焦散透光弧 (Bottom Caustic Crescent Glow - 琉璃通透感)
+      // 3. 下缘琉璃透光弧 (Bottom Caustic Crescent Glow)
       final causticPaint = Paint()
-        ..color = _lighten(irisColor, 0.75).withValues(alpha: 0.55)
+        ..color = _lighten(irisColor, 0.72).withValues(alpha: 0.65)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
+        ..strokeWidth = 1.6
         ..strokeCap = StrokeCap.round;
       final causticPath = Path()
-        ..moveTo(irisCenter.dx - 4.5, irisCenter.dy + 6.0)
-        ..quadraticBezierTo(irisCenter.dx, irisCenter.dy + 8.4, irisCenter.dx + 4.5, irisCenter.dy + 6.0);
+        ..moveTo(irisCenter.dx - 4.8, irisCenter.dy + 5.8)
+        ..quadraticBezierTo(irisCenter.dx, irisCenter.dy + 8.4, irisCenter.dx + 4.8, irisCenter.dy + 5.8);
       canvas.drawPath(causticPath, causticPaint);
 
-      // 6. 瞳孔绘制
+      // 4. 瞳孔绘制（圆润灵动卡通猫瞳 + 璀璨双星芒高光）
       if (isDilated) {
-        // 捕猎/追光/黑夜/兴奋：黑曜石巨瞳 (曜石般圆滚大眼 + 双重璀璨大星芒高光)
+        // 捕猎/追光/黑夜/兴奋：黑曜石巨瞳
         final huntPulse = isHunting ? (math.sin(animTime * 14.0) * 0.5) : 0.0;
-        final pupilW = 15.2 + huntPulse;
-        final pupilH = 17.8 + huntPulse;
+        final pupilW = 14.6 + huntPulse;
+        final pupilH = 16.8 + huntPulse;
 
-        final pupilPaint = Paint()..color = const Color(0xFF070B14);
+        final pupilPaint = Paint()..color = const Color(0xFF231815);
         canvas.drawOval(
           Rect.fromCenter(center: irisCenter, width: pupilW, height: pupilH),
           pupilPaint,
         );
 
-        // 双重璀璨星芒高光 (主大高光 + 副小高光 + 卫星微光)
         final starPaint = Paint()..color = Colors.white;
-        canvas.drawCircle(Offset(irisCenter.dx - 3.2, irisCenter.dy - 4.2), 3.6, starPaint);
-        canvas.drawCircle(Offset(irisCenter.dx + 3.4, irisCenter.dy + 3.2), 2.0, starPaint);
-        canvas.drawCircle(Offset(irisCenter.dx - 0.4, irisCenter.dy - 6.2), 1.2, starPaint);
+        canvas.drawCircle(Offset(irisCenter.dx - 3.4, irisCenter.dy - 4.2), 3.7, starPaint);
+        canvas.drawCircle(Offset(irisCenter.dx + 3.4, irisCenter.dy + 3.0), 2.0, starPaint);
+        canvas.drawCircle(Offset(irisCenter.dx - 0.5, irisCenter.dy - 6.2), 1.2, starPaint);
       } else {
-        // 日常/清爽/白昼：灵动清透杏仁猫瞳 (Slender Almond Pupil)
-        final pupilPaint = Paint()..color = const Color(0xFF090D16);
-        final almondPupil = Path()
-          ..moveTo(irisCenter.dx, irisCenter.dy - 8.2)
-          ..quadraticBezierTo(irisCenter.dx - 3.8, irisCenter.dy, irisCenter.dx, irisCenter.dy + 8.2)
-          ..quadraticBezierTo(irisCenter.dx + 3.8, irisCenter.dy, irisCenter.dx, irisCenter.dy - 8.2)
-          ..close();
-        canvas.drawPath(almondPupil, pupilPaint);
+        // 日常/白昼：圆润清透大眼瞳（告别锐利冷感竖缝，更加软萌治愈）
+        final pupilPaint = Paint()..color = const Color(0xFF231815);
+        canvas.drawOval(
+          Rect.fromCenter(center: irisCenter, width: 9.6, height: 13.2),
+          pupilPaint,
+        );
 
-        // 清透晶莹多重高光
         final starPaint = Paint()..color = Colors.white;
-        canvas.drawCircle(Offset(irisCenter.dx - 2.4, irisCenter.dy - 4.0), 2.6, starPaint);
-        canvas.drawCircle(Offset(irisCenter.dx + 2.0, irisCenter.dy + 2.8), 1.5, starPaint);
-        canvas.drawCircle(Offset(irisCenter.dx - 0.2, irisCenter.dy - 6.0), 1.0, starPaint);
+        canvas.drawCircle(Offset(irisCenter.dx - 2.8, irisCenter.dy - 4.0), 3.1, starPaint);
+        canvas.drawCircle(Offset(irisCenter.dx + 2.4, irisCenter.dy + 2.8), 1.6, starPaint);
       }
 
-      // 7. 上眼睑投射到眼球的深邃环境阴影 (Upper Eyelid Ambient Shadow)
+      // 5. 柔和上眼睑阴影与暖棕上睫毛弧线（绘本感点睛之笔）
       final eyelidShadowShader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          Color(0x55000000),
-          Color(0x00000000),
+          Color(0x283B2820),
+          Color(0x003B2820),
         ],
         stops: [0.0, 1.0],
-      ).createShader(Rect.fromLTWH(eyeCenter.dx - 11, eyeCenter.dy - 13, 22, 10));
-      canvas.drawOval(Rect.fromLTWH(eyeCenter.dx - 11, eyeCenter.dy - 13, 22, 10), Paint()..shader = eyelidShadowShader);
+      ).createShader(Rect.fromLTWH(eyeCenter.dx - 11, eyeCenter.dy - 13, 22, 8));
+      canvas.drawOval(Rect.fromLTWH(eyeCenter.dx - 11, eyeCenter.dy - 13, 22, 8), Paint()..shader = eyelidShadowShader);
 
-      // 8. 下眼睑湿润水光反射弧 (Lower Eyelid Wet Tear Film Meniscus)
-      final tearFilmPaint = Paint()
-        ..color = Colors.white.withValues(alpha: 0.58)
+      final upperLashPaint = Paint()
+        ..color = const Color(0xFF3B2820)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.95
+        ..strokeWidth = (skin.id == 'cat_golden_shaded' || skin.id == 'cat_silver_shaded') ? 2.4 : 2.0
         ..strokeCap = StrokeCap.round;
-      final tearFilmPath = Path()
-        ..moveTo(eyeCenter.dx - 8.5, eyeCenter.dy + 11.2)
-        ..quadraticBezierTo(eyeCenter.dx, eyeCenter.dy + 13.0, eyeCenter.dx + 8.5, eyeCenter.dy + 11.2);
-      canvas.drawPath(tearFilmPath, tearFilmPaint);
+      final lashPath = Path()
+        ..moveTo(eyeCenter.dx - 11.0, eyeCenter.dy - 3.5)
+        ..quadraticBezierTo(eyeCenter.dx, eyeCenter.dy - 15.0, eyeCenter.dx + 11.0, eyeCenter.dy - 3.5);
+      canvas.drawPath(lashPath, upperLashPaint);
     }
-
-    // 9. 眉上灵动感知触须 (Superciliary Vibrissae - 猫咪逼真灵魂微触须)
-    final browWhiskerColor = (skin.id == 'cat_black' || skin.id == 'cat_tuxedo') ? const Color(0xC0F1F5F9) : const Color(0x6064748B);
-    final browWhiskerPaint = Paint()
-      ..color = browWhiskerColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.15
-      ..strokeCap = StrokeCap.round;
-
-    // 左眉上触须 (2 根上扬外卷微触须)
-    final leftBrow1 = Path()
-      ..moveTo(leftEyeCenter.dx - 2, leftEyeCenter.dy - 14)
-      ..quadraticBezierTo(leftEyeCenter.dx - 8, leftEyeCenter.dy - 23, leftEyeCenter.dx - 16, leftEyeCenter.dy - 28);
-    final leftBrow2 = Path()
-      ..moveTo(leftEyeCenter.dx + 2, leftEyeCenter.dy - 15)
-      ..quadraticBezierTo(leftEyeCenter.dx - 1, leftEyeCenter.dy - 26, leftEyeCenter.dx - 8, leftEyeCenter.dy - 33);
-    canvas.drawPath(leftBrow1, browWhiskerPaint);
-    canvas.drawPath(leftBrow2, browWhiskerPaint);
-
-    // 右眉上触须 (2 根对称上扬外卷微触须)
-    final rightBrow1 = Path()
-      ..moveTo(rightEyeCenter.dx + 2, rightEyeCenter.dy - 14)
-      ..quadraticBezierTo(rightEyeCenter.dx + 8, rightEyeCenter.dy - 23, rightEyeCenter.dx + 16, rightEyeCenter.dy - 28);
-    final rightBrow2 = Path()
-      ..moveTo(rightEyeCenter.dx - 2, rightEyeCenter.dy - 15)
-      ..quadraticBezierTo(rightEyeCenter.dx + 1, rightEyeCenter.dy - 26, rightEyeCenter.dx + 8, rightEyeCenter.dy - 33);
-    canvas.drawPath(rightBrow1, browWhiskerPaint);
-    canvas.drawPath(rightBrow2, browWhiskerPaint);
   }
 
   void _drawNoseAndMouth(Canvas canvas, Offset headCenter) {
     final noseCenter = Offset(headCenter.dx, headCenter.dy + 11);
 
-    // 1. 鼓鼓饱满的双侧胡须肉垫 (Puffy Muzzle Whisker Pads / 包子嘴)
-    final padHighlight = Colors.white.withValues(alpha: 0.18);
-    const padShadow = Color(0x16000000);
-
-    // 左胡须垫
-    final leftPadCenter = Offset(noseCenter.dx - 8.5, noseCenter.dy + 4.5);
-    final leftPadRect = Rect.fromCenter(center: leftPadCenter, width: 17, height: 12.5);
+    // 1. 软萌饱满的双侧胡须肉垫 (Puffy Muzzle Whisker Pads / 绘本包子嘴)
+    final padHighlight = Colors.white.withValues(alpha: 0.28);
+    final leftPadCenter = Offset(noseCenter.dx - 8.2, noseCenter.dy + 4.5);
+    final leftPadRect = Rect.fromCenter(center: leftPadCenter, width: 16.5, height: 12.0);
     canvas.drawOval(leftPadRect, Paint()..color = padHighlight);
-    canvas.drawOval(leftPadRect.shift(const Offset(0, 1.2)), Paint()..color = padShadow..style = PaintingStyle.stroke..strokeWidth = 0.9);
 
-    // 右胡须垫
-    final rightPadCenter = Offset(noseCenter.dx + 8.5, noseCenter.dy + 4.5);
-    final rightPadRect = Rect.fromCenter(center: rightPadCenter, width: 17, height: 12.5);
+    final rightPadCenter = Offset(noseCenter.dx + 8.2, noseCenter.dy + 4.5);
+    final rightPadRect = Rect.fromCenter(center: rightPadCenter, width: 16.5, height: 12.0);
     canvas.drawOval(rightPadRect, Paint()..color = padHighlight);
-    canvas.drawOval(rightPadRect.shift(const Offset(0, 1.2)), Paint()..color = padShadow..style = PaintingStyle.stroke..strokeWidth = 0.9);
 
-    // 肉垫微毛囊点 (Whisker Follicle Micro-dots)
-    final folliclePaint = Paint()..color = const Color(0x3564748B);
-    for (final dot in [
-      Offset(leftPadCenter.dx - 3.5, leftPadCenter.dy - 1.5),
-      Offset(leftPadCenter.dx + 1.2, leftPadCenter.dy - 2.2),
-      Offset(leftPadCenter.dx - 1.0, leftPadCenter.dy + 1.8),
-      Offset(leftPadCenter.dx - 4.5, leftPadCenter.dy + 2.0),
-    ]) {
-      canvas.drawCircle(dot, 0.75, folliclePaint);
-    }
-    for (final dot in [
-      Offset(rightPadCenter.dx + 3.5, rightPadCenter.dy - 1.5),
-      Offset(rightPadCenter.dx - 1.2, rightPadCenter.dy - 2.2),
-      Offset(rightPadCenter.dx + 1.0, rightPadCenter.dy + 1.8),
-      Offset(rightPadCenter.dx + 4.5, rightPadCenter.dy + 2.0),
-    ]) {
-      canvas.drawCircle(dot, 0.75, folliclePaint);
-    }
-
-    // 2. 立体皮革质感圆润心形小肉鼻 (Leather 3D Heart Nose)
-    final noseRect = Rect.fromCenter(center: noseCenter, width: 9.0, height: 6.8);
+    // 2. 软萌暖粉心形小肉鼻 (Storybook Cute Pink Nose)
+    final noseRect = Rect.fromCenter(center: noseCenter, width: 8.6, height: 6.4);
     final noseShader = const LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
       colors: [
-        Color(0xFFFDA4AF),
+        Color(0xFFFFB3C1),
         Color(0xFFFB7185),
-        Color(0xFFE11D48),
       ],
-      stops: [0.0, 0.45, 1.0],
     ).createShader(noseRect);
 
     final nosePath = Path()
-      ..moveTo(noseCenter.dx - 4.4, noseCenter.dy - 2.2)
-      ..quadraticBezierTo(noseCenter.dx, noseCenter.dy - 3.4, noseCenter.dx + 4.4, noseCenter.dy - 2.2)
-      ..quadraticBezierTo(noseCenter.dx + 4.0, noseCenter.dy + 1.2, noseCenter.dx, noseCenter.dy + 3.4)
-      ..quadraticBezierTo(noseCenter.dx - 4.0, noseCenter.dy + 1.2, noseCenter.dx - 4.4, noseCenter.dy - 2.2)
+      ..moveTo(noseCenter.dx - 4.2, noseCenter.dy - 2.0)
+      ..quadraticBezierTo(noseCenter.dx, noseCenter.dy - 3.2, noseCenter.dx + 4.2, noseCenter.dy - 2.0)
+      ..quadraticBezierTo(noseCenter.dx + 3.8, noseCenter.dy + 1.2, noseCenter.dx, noseCenter.dy + 3.2)
+      ..quadraticBezierTo(noseCenter.dx - 3.8, noseCenter.dy + 1.2, noseCenter.dx - 4.2, noseCenter.dy - 2.0)
       ..close();
     canvas.drawPath(nosePath, Paint()..shader = noseShader);
 
-    // 鼻梁湿润高光微斑 (Moist Bridge Specular Glint)
-    final noseGlintPaint = Paint()..color = Colors.white.withValues(alpha: 0.85);
+    // 小鼻头圆润高光
     canvas.drawOval(
-      Rect.fromCenter(center: Offset(noseCenter.dx - 0.8, noseCenter.dy - 1.3), width: 3.2, height: 1.3),
-      noseGlintPaint,
+      Rect.fromCenter(center: Offset(noseCenter.dx - 0.8, noseCenter.dy - 1.1), width: 2.8, height: 1.2),
+      Paint()..color = Colors.white.withValues(alpha: 0.82),
     );
 
-    // 左右一对逼真月牙小鼻孔 (Nostril Slits / Nares)
-    final nostrilPaint = Paint()
-      ..color = const Color(0xFF881337)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.95
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
-      Offset(noseCenter.dx - 2.4, noseCenter.dy + 0.6),
-      Offset(noseCenter.dx - 1.1, noseCenter.dy + 2.0),
-      nostrilPaint,
-    );
-    canvas.drawLine(
-      Offset(noseCenter.dx + 2.4, noseCenter.dy + 0.6),
-      Offset(noseCenter.dx + 1.1, noseCenter.dy + 2.0),
-      nostrilPaint,
-    );
-
-    // 人中中缝微垂直暗槽 (Philtrum Groove)
+    // 人中短竖线（暖棕手绘线）
     final philtrumPaint = Paint()
-      ..color = const Color(0xFF334155)
+      ..color = const Color(0xFF4A3528)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.3
+      ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(noseCenter.dx, noseCenter.dy + 3.2), Offset(noseCenter.dx, noseCenter.dy + 5.2), philtrumPaint);
+    canvas.drawLine(Offset(noseCenter.dx, noseCenter.dy + 3.0), Offset(noseCenter.dx, noseCenter.dy + 5.2), philtrumPaint);
 
     // 嘴巴绘制
     if (state == 'STRETCH_YAWN' || state == 'CAT_STRETCH') {
@@ -2107,11 +2004,11 @@ class PetPainter extends CustomPainter {
       return;
     }
 
-    // 治愈 ω 微笑猫嘴
+    // 治愈 ω 微笑猫嘴（暖棕绘本线条）
     final mouthPaint = Paint()
-      ..color = const Color(0xFF334155)
+      ..color = const Color(0xFF4A3528)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
+      ..strokeWidth = 2.3
       ..strokeCap = StrokeCap.round;
 
     final mouthLeft = Path()
@@ -2256,11 +2153,11 @@ class PetPainter extends CustomPainter {
     canvas.drawLine(Offset(cleft1X, toeY - toeRadius * 0.75), Offset(cleft1X, toeY + toeRadius * 0.85), creasePaint);
     canvas.drawLine(Offset(cleft2X, toeY - toeRadius * 0.75), Offset(cleft2X, toeY + toeRadius * 0.85), creasePaint);
 
-    // 4. 爪边缘自然毛色同色系柔和轮廓
+    // 4. 爪边缘暖棕绘本描边
     final borderPaint = Paint()
-      ..color = _darken(pawColor, 0.28).withValues(alpha: 0.24)
+      ..color = const Color(0xFF4A3528).withValues(alpha: 0.68)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4;
+      ..strokeWidth = 1.9;
     canvas.drawOval(baseRect, borderPaint);
 
     // 4.5 爪尖微隐晶莹半透明白爪刃 (Retracted Claw Sheaths - 生动逼真微细节)

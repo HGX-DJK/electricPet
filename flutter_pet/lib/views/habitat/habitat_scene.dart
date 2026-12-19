@@ -716,23 +716,42 @@ class HabitatBackdropBuilder {
   }
 }
 
-/// 写实实景房间背景（支持昼夜交叉淡入淡出与陀螺仪视差）
+/// 房间全景底图（卡通模式自动使用日系绘本插画房；写实皮肤自动切换写实实景房，支持昼夜交叉淡入淡出与陀螺仪视差）
 class RealisticRoomBackdrop extends StatelessWidget {
   final String habitat;
   final bool isNight;
   final double tiltX;
+  final bool illustrated;
 
   const RealisticRoomBackdrop({
     super.key,
     required this.habitat,
     required this.isNight,
     this.tiltX = 0.0,
+    this.illustrated = true,
   });
 
   static bool hasAssetFor(String habitat) =>
       habitat == 'default' || habitat == 'none' || habitat == 'zen_tatami';
 
-  static String? assetPathFor(String habitat, bool isNight) {
+  static String? assetPathFor(
+    String habitat,
+    bool isNight, {
+    bool illustrated = true,
+  }) {
+    if (illustrated) {
+      switch (habitat) {
+        case 'zen_tatami':
+          return 'assets/rooms/zen_illustrated_day.jpg';
+        case 'default':
+        case 'none':
+          return isNight
+              ? 'assets/rooms/cozy_illustrated_night.jpg'
+              : 'assets/rooms/cozy_illustrated_day.jpg';
+        default:
+          return null;
+      }
+    }
     switch (habitat) {
       case 'zen_tatami':
         return 'assets/rooms/zen_tatami_day.png';
@@ -748,7 +767,7 @@ class RealisticRoomBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final assetPath = assetPathFor(habitat, isNight);
+    final assetPath = assetPathFor(habitat, isNight, illustrated: illustrated);
     if (assetPath == null) return const SizedBox.shrink();
 
     final needsNightVeil = isNight && habitat == 'zen_tatami';
@@ -770,7 +789,9 @@ class RealisticRoomBackdrop extends StatelessWidget {
                   width: double.infinity,
                   height: double.infinity,
                   fit: BoxFit.cover,
-                  alignment: const Alignment(0.0, 0.25),
+                  alignment: illustrated
+                      ? Alignment.center
+                      : const Alignment(0.0, 0.25),
                   filterQuality: FilterQuality.high,
                   gaplessPlayback: true,
                 ),

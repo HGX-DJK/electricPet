@@ -4000,14 +4000,14 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // 0. 写实实景房间底图（默认客厅日/夜 + 日式樱花榻榻米）
-                if (widget.petModel.preferRealisticSkins &&
-                    RealisticRoomBackdrop.hasAssetFor(habitat))
+                // 0. 房间全景底图（卡通模式展示日系手绘插画房，写实皮肤切换实景房）
+                if (RealisticRoomBackdrop.hasAssetFor(habitat))
                   Positioned.fill(
                     child: RealisticRoomBackdrop(
                       habitat: habitat,
                       isNight: isNight,
                       tiltX: _tiltX,
+                      illustrated: !widget.petModel.skinId.startsWith('custom:'),
                     ),
                   ),
                 // 助眠专注氛围：细雨微动粒子 (Rain ASMR Active，包裹 AnimatedBuilder 实现丝滑流动)
@@ -4060,9 +4060,88 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   ),
                 ),
 
-              // 0.1 房间立体景深：未启用写实实景底图的小窝场景继续使用矢量地台与背景软装
-              if (!(widget.petModel.preferRealisticSkins &&
-                  RealisticRoomBackdrop.hasAssetFor(habitat))) ...[
+              // 0.1 房间立体景深：全景插画/实景房保留窗景天气切换、串灯与纪念拍立得互动
+              if (RealisticRoomBackdrop.hasAssetFor(habitat) && habitat != 'zen_tatami') ...[
+                Positioned(
+                  top: 92,
+                  left: 18,
+                  right: 18,
+                  child: AnimatedOpacity(
+                    opacity: _isImmersiveMode ? 0.0 : 1.0,
+                    duration: PokoDuration.base,
+                    child: IgnorePointer(
+                      ignoring: _isImmersiveMode,
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: _tiltNotifier,
+                        builder: (_, tilt, child) => Transform.translate(
+                          offset: Offset(tilt * -6.0, 0),
+                          child: child,
+                        ),
+                        child: FairyLightsRow(isNight: isNight, onTap: _onFairyLightsTap),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 138,
+                  left: 18,
+                  child: AnimatedOpacity(
+                    opacity: _isImmersiveMode ? 0.0 : 1.0,
+                    duration: PokoDuration.base,
+                    child: IgnorePointer(
+                      ignoring: _isImmersiveMode,
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: _tiltNotifier,
+                        builder: (_, tilt, child) => Transform.translate(
+                          offset: Offset(tilt * -8.0, 0),
+                          child: child,
+                        ),
+                        child: PolaroidFrame(isNight: isNight, photoAngle: _photoAngle, onTap: _onPhotoTap),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 96,
+                  left: screenSize.width / 2 - 58,
+                  width: 116,
+                  height: 112,
+                  child: BouncyTouchFeedback(
+                    key: const ValueKey('french_arch_window'),
+                    scaleDown: 0.96,
+                    onTap: _cycleWindowWeather,
+                    child: Container(
+                      color: Colors.transparent,
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: (isNight ? PokoPalette.night_canvas : Colors.white)
+                              .withValues(alpha: isNight ? 0.62 : 0.72),
+                          borderRadius: BorderRadius.circular(PokoRadius.pill),
+                          border: Border.all(
+                            color: (isNight ? Colors.white : PokoPalette.amber_800)
+                                .withValues(alpha: 0.18),
+                          ),
+                        ),
+                        child: Text(
+                          _windowWeather == 1
+                              ? '🌧️ 细雨'
+                              : (_windowWeather == 2
+                                  ? '🌸 落樱'
+                                  : (_windowWeather == 3 ? '🌙 星空' : '☀️ 晴空')),
+                          style: TextStyle(
+                            fontSize: PokoFont.microSm,
+                            fontWeight: FontWeight.w600,
+                            color: isNight ? Colors.white : PokoPalette.slate_800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              if (!RealisticRoomBackdrop.hasAssetFor(habitat)) ...[
                 Positioned(
                   top: floorTop,
                   left: -18,
@@ -4257,9 +4336,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   },
                 ),
 
-              // 萌宠专属舒睡暖绒圆垫 (实景客厅自带真实米白地毯，避免再叠一层扁平 2D 黄色椭圆)
-              if (!(widget.petModel.preferRealisticSkins &&
-                  RealisticRoomBackdrop.hasAssetFor(habitat)))
+              // 萌宠专属舒睡暖绒圆垫：全景插画/实景房自带手绘地毯，热区由 CatRugHitbox 独立提供
+              if (!RealisticRoomBackdrop.hasAssetFor(habitat))
                 CatRugBed(
                   nestX: nestX,
                   nestY: nestY,
