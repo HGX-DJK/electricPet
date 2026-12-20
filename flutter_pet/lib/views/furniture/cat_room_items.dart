@@ -458,14 +458,93 @@ class CatScratchingPost extends StatelessWidget {
     );
   }
 
-  /// 插画房：原木直接立在地板上。
+  /// 插画房：画出来的剑麻立柱（底座 + 缠绳柱身 + 顶层小平台），直接立在地板上。
   Widget _buildBlended(bool isScratching) {
+    final woodLight = isNight ? const Color(0xFF6B4F38) : const Color(0xFFE7C9A0);
+    final woodDark = isNight ? const Color(0xFF4A3626) : const Color(0xFFC99E6B);
+    final woodEdge = isNight ? PokoPalette.amber_900 : PokoPalette.amber_700;
+    final ropeLight = isNight ? PokoPalette.slate_500 : PokoPalette.amber_100;
+    final ropeDark = isNight ? PokoPalette.slate_700 : PokoPalette.amber_300;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          isScratching ? '🐾' : '🪵',
-          style: const TextStyle(fontSize: PokoFont.displayLg),
+        SizedBox(
+          width: 44,
+          height: 62,
+          child: Stack(
+            alignment: Alignment.bottomCenter,
+            children: [
+              // 实木底座
+              Positioned(
+                bottom: 0,
+                child: Container(
+                  width: 42,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [woodLight, woodDark],
+                    ),
+                    borderRadius: const BorderRadius.all(Radius.elliptical(21, 5.5)),
+                    border: Border.all(color: woodEdge, width: 1.0),
+                  ),
+                ),
+              ),
+              // 缠满剑麻绳的柱身
+              Positioned(
+                bottom: 6,
+                child: Container(
+                  width: 15,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [ropeDark, ropeLight, ropeDark],
+                    ),
+                    borderRadius: BorderRadius.circular(PokoRadius.xs),
+                    border: Border.all(color: woodEdge, width: 1.0),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: List.generate(
+                      6,
+                      (i) => Container(
+                        height: 1.0,
+                        color: Colors.black.withValues(alpha: isNight ? 0.30 : 0.18),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // 顶层小平台
+              Positioned(
+                top: 0,
+                child: Container(
+                  width: 38,
+                  height: 13,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [woodLight, woodDark],
+                    ),
+                    borderRadius: const BorderRadius.all(Radius.elliptical(19, 6.5)),
+                    border: Border.all(color: woodEdge, width: 1.0),
+                  ),
+                ),
+              ),
+              // 磨爪时的小爪印
+              if (isScratching)
+                const Positioned(
+                  top: -2,
+                  right: -2,
+                  child: Text('🐾', style: TextStyle(fontSize: PokoFont.small)),
+                ),
+            ],
+          ),
         ),
         FloorContactShadow(width: 48, isNight: isNight, height: 8),
         const SizedBox(height: 1),

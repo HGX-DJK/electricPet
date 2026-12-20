@@ -518,11 +518,17 @@ void main() {
     expect(foodBowlFinder, findsOneWidget);
     expect(waterBowlFinder, findsOneWidget);
 
-    // 验证食水双碗竖向排布在立式一体化托盘中且靠左紧凑、绝不遮挡中央萌宠
+    // 验证食水双碗在**横排矮托盘**里左右并排、靠左紧凑（不遮挡中央萌宠），
+    // 并且整只托盘都在底部悬浮栏之上 —— 竖排三格面板在插画房间里会被底栏吃掉一截。
     final foodRect = tester.getRect(foodBowlFinder);
     final waterRect = tester.getRect(waterBowlFinder);
-    expect(foodRect.top, lessThan(waterRect.top));
-    expect(waterRect.right, lessThan(100.0));
+    expect(foodRect.left, lessThan(waterRect.left));
+    expect((foodRect.center.dy - waterRect.center.dy).abs(), lessThan(2.0));
+    expect(waterRect.right, lessThan(180.0));
+
+    final barRect = tester.getRect(find.byKey(const ValueKey('bottom_floating_bar')));
+    expect(waterRect.bottom, lessThan(barRect.top));
+    expect(foodRect.bottom, lessThan(barRect.top));
 
     // 3. 验证床头小夜灯与全屋光影沉浸切换
     final lampOnFinder = find.text('ON');

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../furniture/cat_dining_station.dart';
 import 'habitat_scene.dart';
 
 /// 房间底图的放大系数。
@@ -120,6 +121,12 @@ class RoomLayout {
     required this.nestY,
     required this.ceilingY,
     required this.polaroid,
+    required this.dining,
+    required this.foodSpot,
+    required this.waterSpot,
+    required this.canSpot,
+    required this.diningStandY,
+    required this.lampTop,
     this.windowGlass,
   });
 
@@ -143,6 +150,20 @@ class RoomLayout {
   /// 插画窗户玻璃区域（屏幕矩形）；null 表示不画窗天气。
   final Rect? windowGlass;
 
+  /// 食水托盘（屏幕矩形）。
+  final Rect dining;
+
+  /// 食碗 / 水碗 / 敲罐三件物品的中心（屏幕坐标）。
+  final Offset foodSpot;
+  final Offset waterSpot;
+  final Offset canSpot;
+
+  /// 猫走到托盘边"站"的位置：站在托盘后沿，爪子正好搭在碗边。
+  final double diningStandY;
+
+  /// 小夜灯顶边（同样要避开底部悬浮栏）。
+  final double lampTop;
+
   static RoomLayout of({
     required Size screen,
     required String habitat,
@@ -157,24 +178,47 @@ class RoomLayout {
     final spec = path == null ? null : _kRoomSpecs[path];
     if (spec == null) {
       final floorTop = (screen.height * 0.33).clamp(240.0, 290.0);
+      final nestY = floorTop + 130.0;
       return RoomLayout._(
         screen: screen,
         hasRoom: false,
         floorTop: floorTop,
         nestX: screen.width / 2,
-        nestY: floorTop + 130.0,
+        nestY: nestY,
         ceilingY: 92.0,
         polaroid: const Offset(18.0, 138.0),
+        dining: Rect.fromLTWH(16.0, nestY + 36.0, 62.0, 176.0),
+        foodSpot: Offset(38.0, nestY + 52.0),
+        waterSpot: Offset(78.0, nestY + 72.0),
+        canSpot: Offset(78.0, nestY + 85.0),
+        diningStandY: nestY + 72.0,
+        lampTop: nestY + 86.0,
       );
     }
 
     final floorTop = _project(screen, spec, 0.0, spec.floorV).dy;
     final rawNestY = _project(screen, spec, 0.5, spec.nestV).dy;
-    // 猫窝不能压到底部悬浮栏：食水托盘挂在猫窝下方 36px、自身高约 140px，
-    // 悬浮栏顶边在屏幕底部往上约 72px。
+    // 猫窝不能压到底部悬浮栏（悬浮栏顶边在屏幕底部往上约 72px）：
+    // 猫身半径约 55px，脚下还要留出横排托盘的位置。
     final minNestY = floorTop + 70.0;
-    final maxNestY = math.max(minNestY, screen.height - 276.0);
+    final maxNestY = math.max(minNestY, screen.height - 190.0);
     final nestY = rawNestY.clamp(minNestY, maxNestY);
+
+    // 横排矮托盘：摆在猫脚边的前侧地板上，并且整只托盘都在底部悬浮栏之上。
+    const traySize = CatDiningStation.blendedTraySize;
+    final minTrayTop = floorTop + 40.0;
+    final maxTrayTop = math.max(minTrayTop, screen.height - 84.0 - traySize.height);
+    final dining = Rect.fromLTWH(
+      12.0,
+      (nestY + 62.0).clamp(minTrayTop, maxTrayTop),
+      traySize.width,
+      traySize.height,
+    );
+
+    final lampTop = math.min(
+      nestY + 86.0,
+      math.max(floorTop + 40.0, screen.height - 84.0 - 62.0),
+    );
 
     final window = spec.window;
     return RoomLayout._(
@@ -185,6 +229,12 @@ class RoomLayout {
       nestY: nestY,
       ceilingY: _project(screen, spec, 0.0, spec.ceilingV).dy,
       polaroid: _project(screen, spec, spec.polaroidUV.dx, spec.polaroidUV.dy),
+      dining: dining,
+      foodSpot: dining.topLeft + CatDiningStation.blendedFoodCenter,
+      waterSpot: dining.topLeft + CatDiningStation.blendedWaterCenter,
+      canSpot: dining.topLeft + CatDiningStation.blendedCanCenter,
+      diningStandY: dining.top - 30.0,
+      lampTop: lampTop,
       windowGlass: window == null
           ? null
           : Rect.fromPoints(

@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import '../../theme/poko_theme.dart';
 import '../../widgets/bouncy_touch_feedback.dart';
 
-/// 软装家具：左侧就餐角 · 萌宠立式三联食水一体托盘
+/// 软装家具：左侧就餐角 · 萌宠食水托盘
+///
+/// [blended] 为 true（插画房）时走**横排矮托盘**：两只碗加一只罐头并排摆在木托盘上，
+/// 贴着地板、只占一行高度，不会被底部悬浮栏压住；竖排三格面板在插画房间里既像界面卡片，
+/// 又会被底栏吃掉一截。为 false（没有插画底图的场景）时保留原来的竖排三格面板。
 class CatDiningStation extends StatelessWidget {
   final bool isNight;
   final bool isHungry;
@@ -14,7 +18,7 @@ class CatDiningStation extends StatelessWidget {
   final VoidCallback onWaterBowlTap;
   final VoidCallback onCanSummonTap;
 
-  /// 插画房：整只托盘走实木外观，不再是白色界面卡片。
+  /// 插画房：横排矮托盘。
   final bool blended;
 
   const CatDiningStation({
@@ -31,49 +35,233 @@ class CatDiningStation extends StatelessWidget {
     required this.onCanSummonTap,
   });
 
+  /// 横排托盘尺寸与三件物品中心（相对托盘左上角）。
+  ///
+  /// [RoomLayout] 用它们换算猫的站位与互动落点，改这里时两边一起改。
+  static const Size blendedTraySize = Size(150, 54);
+  static const Offset blendedFoodCenter = Offset(28, 27);
+  static const Offset blendedWaterCenter = Offset(75, 27);
+  static const Offset blendedCanCenter = Offset(122, 27);
+
   @override
   Widget build(BuildContext context) {
+    return blended ? _buildBlendedTray() : _buildCardedPanel();
+  }
+
+  // ---------------------------------------------------------------- 横排矮托盘
+
+  Widget _buildBlendedTray() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
       decoration: BoxDecoration(
-        // 插画房：实木托盘（白天浅橡木 / 夜晚胡桃木），坐在地板上带一层落地阴影
-        gradient: blended
-            ? LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: isNight
-                    ? const [Color(0xFF5A4230), Color(0xFF3F2D20)]
-                    : const [Color(0xFFE9CDA6), Color(0xFFD4AE80)],
-              )
-            : null,
-        color: blended
-            ? null
-            : (isNight
-                ? const Color(0xFF1B1635).withValues(alpha: 0.92)
-                : Colors.white.withValues(alpha: 0.96)),
-        borderRadius: BorderRadius.circular(blended ? PokoRadius.md : PokoRadius.lg),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: isNight
+              ? const [Color(0xFF5A4230), Color(0xFF3F2D20)]
+              : const [Color(0xFFE9CDA6), Color(0xFFD4AE80)],
+        ),
+        borderRadius: BorderRadius.circular(PokoRadius.md),
         border: Border.all(
-          color: blended
-              ? (isNight ? PokoPalette.amber_900 : PokoPalette.amber_700)
-              : (isNight
-                  ? PokoPalette.indigo_500.withValues(alpha: 0.35)
-                  : PokoPalette.slate_200),
-          width: blended ? 1.2 : 1.4,
+          color: isNight ? PokoPalette.amber_900 : PokoPalette.amber_700,
+          width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isNight ? 0.4 : (blended ? 0.22 : 0.08)),
-            blurRadius: blended ? 12 : 10,
-            offset: Offset(0, blended ? 5 : 3),
+            color: Colors.black.withValues(alpha: isNight ? 0.42 : 0.24),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
-          if (!blended)
-            BoxShadow(
-              color: isNight
-                  ? PokoPalette.indigo_500.withValues(alpha: 0.12)
-                  : Colors.white.withValues(alpha: 0.85),
-              blurRadius: 2,
-              offset: const Offset(0, 1),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildFlatItem(
+            key: const ValueKey('cat_food_bowl'),
+            active: showFoodTray || isHungry,
+            accent: PokoPalette.rose_500,
+            onTap: onFoodBowlTap,
+            onDoubleTap: onFoodBowlDoubleTap,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('🥣', style: TextStyle(fontSize: PokoFont.bodyLg)),
+                        SizedBox(width: 1),
+                        Text('🐟', style: TextStyle(fontSize: PokoFont.small)),
+                      ],
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      showFoodTray ? '投喂中' : '食碗',
+                      style: TextStyle(
+                        fontSize: PokoFont.micro,
+                        fontWeight: FontWeight.bold,
+                        color: showFoodTray
+                            ? (isNight ? PokoPalette.rose_300 : PokoPalette.rose_700)
+                            : (isNight ? PokoPalette.amber_100 : PokoPalette.amber_900),
+                      ),
+                    ),
+                  ],
+                ),
+                if (isHungry)
+                  Positioned(
+                    top: -17,
+                    left: -8,
+                    right: -8,
+                    child: IgnorePointer(
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [PokoPalette.red_500, Color(0xFFF97316)],
+                            ),
+                            borderRadius: BorderRadius.circular(PokoRadius.xs),
+                          ),
+                          child: const Text(
+                            '求投喂 🥣',
+                            style: TextStyle(
+                              fontSize: PokoFont.nano,
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
+          ),
+          const SizedBox(width: 3),
+          _buildFlatItem(
+            key: const ValueKey('cat_water_bowl'),
+            active: isWaterRippling || isDrinking,
+            accent: PokoPalette.sky_600,
+            onTap: onWaterBowlTap,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildWaterBowlGraphic(active: isWaterRippling || isDrinking),
+                const SizedBox(height: 1),
+                Text(
+                  isDrinking ? '舔水中' : (isWaterRippling ? '波光粼粼' : '水碗'),
+                  style: TextStyle(
+                    fontSize: PokoFont.micro,
+                    fontWeight: FontWeight.bold,
+                    color: (isWaterRippling || isDrinking)
+                        ? (isNight ? PokoPalette.sky_200 : PokoPalette.sky_800)
+                        : (isNight ? PokoPalette.amber_100 : PokoPalette.amber_900),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 3),
+          _buildFlatItem(
+            key: const ValueKey('can_summon_button'),
+            active: false,
+            accent: PokoPalette.amber_500,
+            onTap: onCanSummonTap,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('🥫', style: TextStyle(fontSize: PokoFont.bodyLg)),
+                    SizedBox(width: 1),
+                    Text('🔔', style: TextStyle(fontSize: PokoFont.small)),
+                  ],
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  '敲罐',
+                  style: TextStyle(
+                    fontSize: PokoFont.micro,
+                    fontWeight: FontWeight.bold,
+                    color: isNight ? PokoPalette.amber_100 : PokoPalette.amber_900,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 托盘上的一格：平时只有实物，互动时才亮起一圈柔光。
+  Widget _buildFlatItem({
+    required Key key,
+    required bool active,
+    required Color accent,
+    required VoidCallback onTap,
+    VoidCallback? onDoubleTap,
+    required Widget child,
+  }) {
+    return BouncyTouchFeedback(
+      key: key,
+      scaleDown: 0.92,
+      onTap: onTap,
+      onDoubleTap: onDoubleTap,
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+            decoration: BoxDecoration(
+              color: active ? accent.withValues(alpha: 0.18) : Colors.transparent,
+              borderRadius: BorderRadius.circular(PokoRadius.sm),
+              border: Border.all(
+                color: active ? accent : Colors.transparent,
+                width: 1.2,
+              ),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- 竖排三格面板
+
+  Widget _buildCardedPanel() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 5),
+      decoration: BoxDecoration(
+        color: isNight
+            ? const Color(0xFF1B1635).withValues(alpha: 0.92)
+            : Colors.white.withValues(alpha: 0.96),
+        borderRadius: BorderRadius.circular(PokoRadius.lg),
+        border: Border.all(
+          color: isNight
+              ? PokoPalette.indigo_500.withValues(alpha: 0.35)
+              : PokoPalette.slate_200,
+          width: 1.4,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isNight ? 0.35 : 0.08),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+          BoxShadow(
+            color: isNight
+                ? PokoPalette.indigo_500.withValues(alpha: 0.12)
+                : Colors.white.withValues(alpha: 0.85),
+            blurRadius: 2,
+            offset: const Offset(0, 1),
+          ),
         ],
       ),
       child: Column(
@@ -86,11 +274,9 @@ class CatDiningStation extends StatelessWidget {
             width: 24,
             height: 1.0,
             margin: const EdgeInsets.symmetric(vertical: 3),
-            color: blended
-                ? Colors.black.withValues(alpha: isNight ? 0.28 : 0.16)
-                : (isNight
-                    ? const Color(0xFF3730A3).withValues(alpha: 0.4)
-                    : PokoPalette.slate_200),
+            color: isNight
+                ? const Color(0xFF3730A3).withValues(alpha: 0.4)
+                : PokoPalette.slate_200,
           ),
           // 中间：清澈小水碗 (点击波光粼粼涟漪，解渴补水)
           _buildWaterBowl(),
@@ -99,11 +285,9 @@ class CatDiningStation extends StatelessWidget {
             width: 24,
             height: 1.0,
             margin: const EdgeInsets.symmetric(vertical: 3),
-            color: blended
-                ? Colors.black.withValues(alpha: isNight ? 0.28 : 0.16)
-                : (isNight
-                    ? const Color(0xFF3730A3).withValues(alpha: 0.4)
-                    : PokoPalette.slate_200),
+            color: isNight
+                ? const Color(0xFF3730A3).withValues(alpha: 0.4)
+                : PokoPalette.slate_200,
           ),
           // 底部：敲敲罐头召唤按钮 (点击发出清脆开饭叮叮声，猫咪全速冲刺狂奔而来)
           _buildCanSummonButton(),
@@ -126,21 +310,17 @@ class CatDiningStation extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
             decoration: BoxDecoration(
               color: showFoodTray
-                  ? PokoPalette.rose_500.withValues(alpha: blended ? 0.22 : 0.18)
-                  : (blended
-                      ? Colors.black.withValues(alpha: isNight ? 0.22 : 0.10)
-                      : (isNight ? const Color(0xFF140F2A) : PokoPalette.slate_100)),
+                  ? PokoPalette.rose_500.withValues(alpha: 0.18)
+                  : (isNight ? const Color(0xFF140F2A) : PokoPalette.slate_100),
               borderRadius: BorderRadius.circular(PokoRadius.md),
               border: Border.all(
                 color: showFoodTray
                     ? PokoPalette.rose_500
                     : (isHungry
                         ? PokoPalette.rose_500
-                        : (blended
-                            ? Colors.transparent
-                            : (isNight
-                                ? PokoPalette.indigo_700.withValues(alpha: 0.3)
-                                : PokoPalette.slate_200))),
+                        : (isNight
+                            ? PokoPalette.indigo_700.withValues(alpha: 0.3)
+                            : PokoPalette.slate_200)),
                 width: isHungry ? 1.4 : 1.0,
               ),
               boxShadow: isHungry
@@ -171,10 +351,8 @@ class CatDiningStation extends StatelessWidget {
                     fontSize: PokoFont.micro,
                     fontWeight: FontWeight.bold,
                     color: showFoodTray
-                      ? (blended && !isNight ? PokoPalette.rose_700 : PokoPalette.rose_500)
-                      : (blended
-                          ? (isNight ? PokoPalette.amber_100 : PokoPalette.amber_900)
-                          : (isNight ? PokoPalette.indigo_300 : PokoPalette.slate_500)),
+                        ? PokoPalette.rose_500
+                        : (isNight ? PokoPalette.indigo_300 : PokoPalette.slate_500),
                   ),
                 ),
               ],
@@ -228,22 +406,16 @@ class CatDiningStation extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         decoration: BoxDecoration(
-          color: blended
-              ? (active
-                  ? PokoPalette.sky_100.withValues(alpha: isNight ? 0.35 : 0.6)
-                  : Colors.black.withValues(alpha: isNight ? 0.22 : 0.10))
-              : (isNight
-                  ? (active ? PokoPalette.slate_800 : const Color(0xFF140F2A))
-                  : (active ? PokoPalette.sky_100 : PokoPalette.slate_50)),
+          color: isNight
+              ? (active ? PokoPalette.slate_800 : const Color(0xFF140F2A))
+              : (active ? PokoPalette.sky_100 : PokoPalette.slate_50),
           borderRadius: BorderRadius.circular(PokoRadius.md),
           border: Border.all(
             color: active
                 ? PokoPalette.sky_600
-                : (blended
-                    ? Colors.transparent
-                    : (isNight
-                        ? PokoPalette.sky_400.withValues(alpha: 0.4)
-                        : PokoPalette.sky_200)),
+                : (isNight
+                    ? PokoPalette.sky_400.withValues(alpha: 0.4)
+                    : PokoPalette.sky_200),
             width: active ? 1.4 : 1.0,
           ),
           boxShadow: active
@@ -259,73 +431,7 @@ class CatDiningStation extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // 真实陶瓷注水碗 (含水面反光与同心涟漪波纹)
-            SizedBox(
-              width: 32,
-              height: 20,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  // 陶瓷碗外壁与厚度阴影
-                  Container(
-                    width: 32,
-                    height: 19,
-                    decoration: BoxDecoration(
-                      color: isNight ? PokoPalette.slate_700 : PokoPalette.slate_200,
-                      borderRadius: BorderRadius.circular(PokoRadius.sm),
-                      border: Border.all(
-                        color: isNight ? PokoPalette.slate_600 : Colors.white,
-                        width: 1.2,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.12),
-                          blurRadius: 3,
-                          offset: const Offset(0, 1.5),
-                        ),
-                      ],
-                    ),
-                  ),
-                  // 碗内湛蓝清泉水体
-                  Container(
-                    width: 26,
-                    height: 14,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [PokoPalette.sky_400, PokoPalette.sky_600],
-                      ),
-                      borderRadius: BorderRadius.circular(PokoRadius.xs),
-                    ),
-                  ),
-                  // 水面高光与波光涟漪
-                  if (active)
-                    _WaterRippleEffect(isNight: isNight)
-                  else
-                    // 静止微光高光点
-                    Positioned(
-                      top: 4,
-                      left: 6,
-                      child: Container(
-                        width: 5,
-                        height: 2,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.75),
-                          borderRadius: BorderRadius.circular(1),
-                        ),
-                      ),
-                    ),
-                  // 漂浮小水珠或小气泡
-                  Center(
-                    child: Text(
-                      isDrinking ? '🫧' : (active ? '💧' : ''),
-                      style: const TextStyle(fontSize: PokoFont.micro),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _buildWaterBowlGraphic(active: active),
             const SizedBox(height: 2),
             Text(
               isDrinking ? '舔水中' : (active ? '波光粼粼' : '水碗'),
@@ -333,14 +439,82 @@ class CatDiningStation extends StatelessWidget {
                 fontSize: PokoFont.micro,
                 fontWeight: FontWeight.bold,
                 color: active
-                  ? (blended && !isNight ? PokoPalette.sky_800 : PokoPalette.sky_600)
-                  : (blended
-                      ? (isNight ? PokoPalette.sky_200 : PokoPalette.sky_800)
-                      : (isNight ? PokoPalette.sky_300 : PokoPalette.sky_700)),
+                    ? PokoPalette.sky_600
+                    : (isNight ? PokoPalette.sky_300 : PokoPalette.sky_700),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// 真实陶瓷注水碗 (含水面反光与同心涟漪波纹)
+  Widget _buildWaterBowlGraphic({required bool active}) {
+    return SizedBox(
+      width: 32,
+      height: 20,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // 陶瓷碗外壁与厚度阴影
+          Container(
+            width: 32,
+            height: 19,
+            decoration: BoxDecoration(
+              color: isNight ? PokoPalette.slate_700 : PokoPalette.slate_200,
+              borderRadius: BorderRadius.circular(PokoRadius.sm),
+              border: Border.all(
+                color: isNight ? PokoPalette.slate_600 : Colors.white,
+                width: 1.2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.12),
+                  blurRadius: 3,
+                  offset: const Offset(0, 1.5),
+                ),
+              ],
+            ),
+          ),
+          // 碗内湛蓝清泉水体
+          Container(
+            width: 26,
+            height: 14,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [PokoPalette.sky_400, PokoPalette.sky_600],
+              ),
+              borderRadius: BorderRadius.circular(PokoRadius.xs),
+            ),
+          ),
+          // 水面高光与波光涟漪
+          if (active)
+            _WaterRippleEffect(isNight: isNight)
+          else
+            // 静止微光高光点
+            Positioned(
+              top: 4,
+              left: 6,
+              child: Container(
+                width: 5,
+                height: 2,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.75),
+                  borderRadius: BorderRadius.circular(1),
+                ),
+              ),
+            ),
+          // 漂浮小水珠或小气泡
+          Center(
+            child: Text(
+              isDrinking ? '🫧' : (active ? '💧' : ''),
+              style: const TextStyle(fontSize: PokoFont.micro),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -354,16 +528,12 @@ class CatDiningStation extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
         decoration: BoxDecoration(
-          color: blended
-              ? Colors.black.withValues(alpha: isNight ? 0.22 : 0.10)
-              : (isNight ? const Color(0xFF140F2A) : PokoPalette.slate_100),
+          color: isNight ? const Color(0xFF140F2A) : PokoPalette.slate_100,
           borderRadius: BorderRadius.circular(PokoRadius.md),
           border: Border.all(
-            color: blended
-                ? Colors.transparent
-                : (isNight
-                    ? PokoPalette.amber_500.withValues(alpha: 0.4)
-                    : PokoPalette.amber_200),
+            color: isNight
+                ? PokoPalette.amber_500.withValues(alpha: 0.4)
+                : PokoPalette.amber_200,
             width: 1.0,
           ),
         ),
@@ -384,9 +554,7 @@ class CatDiningStation extends StatelessWidget {
               style: TextStyle(
                 fontSize: PokoFont.micro,
                 fontWeight: FontWeight.bold,
-                color: blended
-                  ? (isNight ? PokoPalette.amber_200 : PokoPalette.amber_900)
-                  : (isNight ? PokoPalette.amber_400 : PokoPalette.amber_600),
+                color: isNight ? PokoPalette.amber_400 : PokoPalette.amber_600,
               ),
             ),
           ],

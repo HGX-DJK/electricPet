@@ -643,8 +643,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
           }
 
           // 剑麻猫抓柱实体物理碰撞反弹 (右上角障碍物自然反弹)
-          final postCenterX = _lastScreenSize.width - 48.0;
-          final postCenterY = floorTop + 42.0;
+          final postCenter = _postCenter(_lastScreenSize);
+          final postCenterX = postCenter.dx;
+          final postCenterY = postCenter.dy;
           if ((_yarnX - postCenterX).abs() < 28.0 && (_yarnY - postCenterY).abs() < 38.0) {
             _yarnVx = -_yarnVx.abs() * 0.82; // 弹向左侧
             _yarnVy = -_yarnVy * 0.72;
@@ -1551,10 +1552,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         _scheduleOneShot(const Duration(milliseconds: 1800), () {
           if (!_isDragging && !widget.petModel.isSleeping) {
             final roomLayout = _roomLayout(_lastScreenSize);
-            final nestY = roomLayout.nestY;
             _startWalkingTo(
-              78.0,
-              nestY + 72.0,
+              roomLayout.waterSpot.dx,
+              roomLayout.diningStandY,
               'WATER_BOWL',
               '吃得香喷喷，嘴巴有点干啦~ 踱步去水碗喝口清甜的水水！💧🐾',
             );
@@ -2355,8 +2355,10 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         },
         // 目标 C: 左下前侧地板 · 精致小猫碗 (前景开阔区)
         {
-          'x': 85.0,
-          'y': (nestY + 95.0).clamp(floorTop + 60.0, screenSize.height - 120.0),
+          'x': roomLayout.hasRoom ? roomLayout.foodSpot.dx : 85.0,
+          'y': roomLayout.hasRoom
+              ? roomLayout.diningStandY
+              : (nestY + 95.0).clamp(floorTop + 60.0, screenSize.height - 120.0),
           'name': 'FOOD_BOWL',
           'msg': '小步溜达到小食碗边，闻闻酥脆小鱼干！🥣',
         },
@@ -3207,9 +3209,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     });
 
     // 精准定位在右上角猫抓柱真实几何中心
-    final floorTop = _roomLayout(_lastScreenSize).floorTop;
-    final postCenterX = _lastScreenSize.width - 24.0 - 24.0;
-    final postCenterY = floorTop + 16.0 + 26.0;
+    final postCenter = _postCenter(_lastScreenSize);
+    final postCenterX = postCenter.dx;
+    final postCenterY = postCenter.dy;
 
     // 若猫咪距离猫抓柱较远，迈着欢快小碎步跑过去磨爪
     if (walkIfFar && ((_petX - postCenterX).abs() > 100.0) && !_isDragging && !widget.petModel.isSleeping) {
@@ -3486,6 +3488,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
   void _startDrinkingWater(double nestY) {
     _stopRoaming();
     _idleSeconds = 0;
+    final water = _roomLayout(_lastScreenSize).waterSpot;
     SoundService.playWaterLap();
     _vibrate('light');
     setState(() {
@@ -3495,13 +3498,13 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     });
 
     // 饮水过程水花四溅微粒子
-    _spawnParticles(Offset(45.0, nestY + 80.0), emoji: '💧', count: 4);
-    _spawnParticles(Offset(52.0, nestY + 75.0), emoji: '🫧', count: 2);
+    _spawnParticles(Offset(water.dx - 6, water.dy - 8), emoji: '💧', count: 4);
+    _spawnParticles(Offset(water.dx + 1, water.dy - 13), emoji: '🫧', count: 2);
     _showDialogueBubble('吧唧吧唧~ 纯净水甘甜清冽，小猫咕嘟咕嘟喝水啦！💧(ฅ^ω^ฅ)', duration: const Duration(seconds: 3));
 
     _scheduleOneShot(const Duration(milliseconds: 1200), () {
       if (_state == 'DRINK_WATER') {
-        _spawnParticles(Offset(45.0, nestY + 80.0), emoji: '💧', count: 3);
+        _spawnParticles(Offset(water.dx - 6, water.dy - 8), emoji: '💧', count: 3);
       }
     });
 
@@ -3562,8 +3565,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _showDialogueBubble('罐头？！是开饭敲罐头的声音！！小猫全速飞奔而来啦——！！🥫💨', duration: const Duration(seconds: 4));
 
     // 全速冲刺位移至餐盘前方
-    const targetX = 85.0;
-    final targetY = nestY + 85.0;
+    final summonLayout = _roomLayout(_lastScreenSize);
+    final targetX = summonLayout.hasRoom ? summonLayout.canSpot.dx : 85.0;
+    final targetY = summonLayout.hasRoom ? summonLayout.diningStandY : nestY + 85.0;
     final startX = _petX;
     final startY = _petY;
     int step = 0;
@@ -3996,7 +4000,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     SoundService.playPop();
     setState(() {
       _fishPopping = true;
-      _poppingFishPos = Offset(38.0, nestY + 52.0);
+      _poppingFishPos = _roomLayout(_lastScreenSize).foodSpot;
     });
     _ensureParticleTimer();
     _vibrate('medium');
@@ -4137,6 +4141,15 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _showDialogueBubble('钻进温暖被窝啦~ 晚安主人，做个香甜好梦！🛌✨', duration: const Duration(seconds: 4));
   }
 
+  /// 猫抓柱的几何中心（插画房是画出来的立柱，比卡片版高一些）。
+  Offset _postCenter(Size size) {
+    final roomLayout = _roomLayout(size);
+    return Offset(
+      size.width - 24.0 - 22.0,
+      roomLayout.floorTop + 16.0 + (roomLayout.hasRoom ? 40.0 : 26.0),
+    );
+  }
+
   /// 当前屏幕尺寸下的房间锚点（地板线 / 猫窝 / 窗户 / 串灯高度）。
   ///
   /// 有插画或实景底图时按底图换算，家具才能真正"站"在画里的地板上；
@@ -4204,7 +4217,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     // 维度二：毛线球位于前侧宽敞开阔地板上
     if (!_yarnInitialized && screenSize.width > 0) {
       _yarnX = screenSize.width * 0.5;
-      _yarnY = nestY + 155.0;
+      _yarnY = math.min(nestY + 155.0, screenSize.height - 110.0);
       _yarnInitialized = true;
     }
 
@@ -4442,7 +4455,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
               if (_isNightLampOn)
                 Positioned(
                   right: -30.0,
-                  top: nestY + 20.0,
+                  top: roomLayout.lampTop - 66.0,
                   child: IgnorePointer(
                     child: SizedBox(
                       width: 260,
@@ -4481,7 +4494,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
               // 软装家具 4：右侧照明角 · 床头猫咪小台灯 (置于右侧地板，轻触“啪嗒”拉绳开关台灯)
               Positioned(
                 right: 20.0,
-                top: nestY + 86.0,
+                top: roomLayout.lampTop,
                 child: AnimatedOpacity(
                   opacity: _isWardrobeMode ? 0.0 : 1.0,
                   duration: PokoDuration.normal,
@@ -4873,8 +4886,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
               // 软装家具 3：左侧就餐角 · 萌宠立式三联食水一体托盘 (换装模式自动淡出，纯净聚焦)
               Positioned(
-                left: 16.0,
-                top: nestY + 36.0,
+                left: roomLayout.dining.left,
+                top: roomLayout.dining.top,
                 child: AnimatedOpacity(
                   opacity: _isWardrobeMode ? 0.0 : 1.0,
                   duration: PokoDuration.normal,
@@ -4910,16 +4923,17 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                         setState(() {
                           _isWaterRippling = true;
                         });
-                        _spawnParticles(Offset(42, nestY + 80), emoji: '💧', count: 5);
-                        _spawnParticles(Offset(48, nestY + 70), emoji: '✨', count: 3);
-                        _spawnTextParticle(Offset(32, nestY + 55), '注满清冽甘泉 💧✨', PokoPalette.sky_600);
+                        _spawnParticles(Offset(roomLayout.waterSpot.dx - 6, roomLayout.waterSpot.dy - 8), emoji: '💧', count: 5);
+                        _spawnParticles(Offset(roomLayout.waterSpot.dx, roomLayout.waterSpot.dy - 18), emoji: '✨', count: 3);
+                        _spawnTextParticle(Offset(roomLayout.waterSpot.dx - 16, roomLayout.waterSpot.dy - 33), '注满清冽甘泉 💧✨', PokoPalette.sky_600);
 
                         if (_state == 'DRINK_WATER') {
                           _showDialogueBubble('添入新鲜甘泉啦！水质格外清冽冰凉~ 咕嘟咕嘟！💧✨', duration: const Duration(seconds: 3), speak: true);
                           return;
                         }
 
-                        final isNearBowl = (_petX - 78.0).abs() < 80 && (_petY - (nestY + 72.0)).abs() < 75;
+                        final isNearBowl = (_petX - roomLayout.waterSpot.dx).abs() < 80 &&
+                            (_petY - roomLayout.diningStandY).abs() < 75;
 
                         if (isNearBowl) {
                           _showDialogueBubble('闻到清甜纯净水的气味啦~ 凑近水碗吧唧吧唧喝大口！💧(ฅ^ω^ฅ)', duration: const Duration(seconds: 3), speak: true);
@@ -4927,8 +4941,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                         } else {
                           _showDialogueBubble('听到清脆的倒水声啦！踱步过去喝清甜纯净水~ 💧🐾', duration: const Duration(seconds: 3), speak: true);
                           _startWalkingTo(
-                            78.0,
-                            nestY + 72.0,
+                            roomLayout.waterSpot.dx,
+                            roomLayout.diningStandY,
                             'WATER_BOWL',
                             '添了清澈纯净水~ 踱步去水碗喝口清甜水水！💧🐾',
                           );
