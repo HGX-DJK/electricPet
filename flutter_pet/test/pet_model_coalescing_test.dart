@@ -80,21 +80,49 @@ Future<Map<String, dynamic>?> _readPersisted() async {
 /// 所以这里只能靠"等它停下来"来判断，不能假设它是同步的。
 Future<void> _waitForWritesToSettle(_CountingPrefsStore store) async {
   // 先给写盘链路留出启动时间（模型内部是先 await 再取快照）
-  await Future<void>.delayed(const Duration(milliseconds: 60));
+  await Future<void>.delayed(const Duration(milliseconds: 100));
   var previous = store.writeCount;
   var stable = 0;
-  for (var i = 0; i < 200; i++) {
+  for (var i = 0; i < 300; i++) {
     await Future<void>.delayed(const Duration(milliseconds: 10));
     final current = store.writeCount;
     if (current == previous) {
       stable++;
-      // 连续 50ms 没有新增写盘 → 认为已落定
-      if (stable >= 5) return;
+      // 连续 80ms 没有新增写盘 → 认为已落定
+      if (stable >= 8) return;
     } else {
       stable = 0;
       previous = current;
     }
   }
+}
+
+/// 等到**宠物存档**至少写盘 [minWrites] 次。
+///
+/// 单靠"写盘次数不再变化"判断落定有个致命竞态：写盘还没开始时次数一直是 0，
+/// 于是会被立刻判成"已落定"，接着读盘就读到旧状态。CI 机器负载高时这个窗口
+/// 特别容易踩中 —— 所以凡是要断言写盘次数或落盘内容的地方，都先用它把写盘**等出来**。
+Future<void> _waitForWriteCount(_CountingPrefsStore store, int minWrites) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 10));
+  while (DateTime.now().isBefore(deadline)) {
+    if (store.petDataWrites >= minWrites) return;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+}
+
+/// 轮询等待"落盘内容满足预期"，超时返回最后一次读到的内容。
+Future<Map<String, dynamic>> _waitForPersisted(
+  bool Function(Map<String, dynamic> data) matches, {
+  Duration timeout = const Duration(seconds: 10),
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  Map<String, dynamic>? last;
+  while (DateTime.now().isBefore(deadline)) {
+    last = await _readPersisted();
+    if (last != null && matches(last)) return last;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  return last ?? <String, dynamic>{};
 }
 
 void main() {
@@ -129,14 +157,16 @@ void main() {
 
       // 通知走微任务合并，让微任务跑完
       await Future<void>.delayed(Duration.zero);
+      await _waitForWriteCount(store, 1);
       await _waitForWritesToSettle(store);
 
       expect(notifications, 1, reason: '一次交互只应触发一次通知（= 一次整树重建）');
       expect(store.petDataWrites, 1, reason: '一次交互只应写盘一次');
 
-      final persisted = await _readPersisted();
-      expect(persisted, isNotNull);
-      expect(persisted!['mood'], isNot(moodBefore), reason: '落盘的数据必须反映本次交互');
+      final persisted = await _waitForPersisted(
+        (d) => d['mood'] != moodBefore,
+      );
+      expect(persisted['mood'], isNot(moodBefore), reason: '落盘的数据必须反映本次交互');
     });
 
     test('一次投喂 = 1 次通知 + 1 次写盘', () async {
@@ -151,6 +181,7 @@ void main() {
       model.feed('dried_fish');
 
       await Future<void>.delayed(Duration.zero);
+      await _waitForWriteCount(store, 1);
       await _waitForWritesToSettle(store);
 
       expect(notifications, 1);
@@ -169,6 +200,7 @@ void main() {
       model.toggleSleep();
 
       await Future<void>.delayed(Duration.zero);
+      await _waitForWriteCount(store, 1);
       await _waitForWritesToSettle(store);
 
       expect(notifications, 1);
@@ -182,11 +214,13 @@ void main() {
       store.reset();
 
       model.feed('dried_fish');
-      await _waitForWritesToSettle(store);
 
-      final persisted = await _readPersisted();
-      expect(persisted, isNotNull);
-      final data = persisted!;
+      // 关键：等**落盘内容**满足预期，而不是等"写盘次数不再变化"。
+      // 后者在写盘还没开始时就会误判为已落定，于是读到投喂前的旧状态。
+      final data = await _waitForPersisted(
+        (d) => (d['totalFedCount'] as num? ?? 0) >= 1,
+      );
+      await _waitForWritesToSettle(store);
 
       // 投喂这条链路会连锁经过 addExp / recordMemory / addPersonalityPoint，
       // 合并成一次写盘后，快照必须已经包含全部这些变更。
@@ -222,6 +256,7 @@ void main() {
       model.setDecoration('head', 'ribbon');
 
       gated.releaseFirstWrite.complete();
+      await _waitForWriteCount(gated, 2);
       await _waitForWritesToSettle(gated);
 
       expect(
@@ -229,9 +264,10 @@ void main() {
         2,
         reason: '快照之后来了新变更，必须补一次写盘',
       );
-      final persisted = await _readPersisted();
-      expect(persisted, isNotNull);
-      final decorations = (persisted!['decorations'] as Map).cast<String, dynamic>();
+      final persisted = await _waitForPersisted(
+        (d) => (d['decorations'] as Map?)?['head'] == 'ribbon',
+      );
+      final decorations = (persisted['decorations'] as Map).cast<String, dynamic>();
       expect(decorations['head'], 'ribbon', reason: '后补的变更必须真的落盘');
     });
 
@@ -242,10 +278,12 @@ void main() {
       store.reset();
 
       model.petHead();
+      await _waitForWriteCount(store, 1);
       await _waitForWritesToSettle(store);
       final afterFirst = store.petDataWrites;
 
       model.wash();
+      await _waitForWriteCount(store, 2);
       await _waitForWritesToSettle(store);
 
       expect(afterFirst, 1);
