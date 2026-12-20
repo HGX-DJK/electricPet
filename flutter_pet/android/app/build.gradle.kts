@@ -28,10 +28,17 @@ val hasReleaseSigning = releaseStoreFilePath != null &&
 
 android {
     namespace = "com.electricpet.poko"
-    compileSdk = flutter.compileSdkVersion
+    // ⚠️ 不用 flutter.compileSdkVersion：Flutter 默认还是 36，而
+    //    flutter_local_notifications 23.2.0 与 androidx.core 1.19.0 的 AAR 元数据
+    //    要求 compileSdk ≥ 37，低于 37 会在 checkReleaseAarMetadata 阶段直接失败。
+    //    只动 compileSdk（能用哪些新 API），targetSdk / minSdk 保持 Flutter 默认不变。
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // flutter_local_notifications 依赖 java.time 等核心库，必须开 desugaring，
+        // 否则它的 AAR 元数据检查同样会失败。
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -72,6 +79,11 @@ android {
             }
         }
     }
+}
+
+dependencies {
+    // 与 flutter_local_notifications 自身使用的 desugar 版本保持一致
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
 kotlin {
