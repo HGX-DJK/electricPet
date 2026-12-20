@@ -57,12 +57,12 @@ const Map<String, RoomSpec> _kRoomSpecs = <String, RoomSpec>{
     polaroidUV: Offset(0.41, 0.42),
     window: Rect.fromLTRB(0.335, 0.155, 0.665, 0.40),
   ),
-  // 夜晚插画房：构图不同（左侧落地灯、右侧书架），圆毯在画面最下方
+  // 夜晚插画房：构图不同（左侧落地灯、右侧书架），圆毯位于木地板中段与白天客厅呼应
   'assets/rooms/cozy_illustrated_night.jpg': RoomSpec(
     imageSize: Size(756, 1344),
     alignment: Alignment.center,
     floorV: 0.545,
-    nestV: 0.80,
+    nestV: 0.66,
     ceilingV: 0.105,
     polaroidUV: Offset(0.42, 0.445),
     window: Rect.fromLTRB(0.335, 0.115, 0.69, 0.43),
