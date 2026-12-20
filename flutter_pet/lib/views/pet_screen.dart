@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/pet_model.dart';
@@ -24,12 +25,19 @@ import 'widgets/custom_skin_pet_view.dart';
 import '../services/sensor_service.dart';
 import '../services/haptic_service.dart';
 import 'dialogs/gacha_dialog.dart';
+import '../models/stats_model.dart';
+import '../services/focus_timer.dart';
+import '../services/reminder_service.dart';
+import 'dialogs/focus_timer_sheet.dart';
+import 'dialogs/stats_sheet.dart';
+import 'dialogs/reminder_sheet.dart';
 import '../widgets/smart_dialogue_bubble.dart';
 import '../widgets/poko_tap_target.dart';
 import 'physics/floor_footprints.dart';
 import 'physics/yarn_ball_widget.dart';
 import 'habitat/habitat_scene.dart';
 import 'habitat/atmospheric_lighting_layer.dart';
+import 'habitat/ambient_effects.dart';
 import 'habitat/touch_light_overlay.dart';
 import 'furniture/cat_dining_station.dart';
 import 'furniture/cat_room_items.dart';
@@ -159,7 +167,14 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
   Timer? _decayTimer;
   Timer? _dialogueTimer;
-  Timer? _particleTimer;
+  Ticker? _motionTicker;
+  Duration? _lastMotionElapsed;
+
+  /// 旧的固定步长（24ms）。
+  ///
+  /// Ticker 帧按真实 dt 推进，所有「每步增量」都乘以 dt / _kMotionStepSeconds，
+  /// 这样在 60Hz / 120Hz 屏上的速度都与从前一致，卡顿时也不会整体变慢。
+  static const double _kMotionStepSeconds = 0.024;
 
   /// 高频运动帧信号。
   ///
@@ -192,6 +207,13 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
   /// 这里把控制器每次回绕补回来，得到一条永不回绕的时间轴。
   double _animTime = 0.0;
   double _lastIdleAnimValue = 0.0;
+
+  /// 上一次建树时画笔拿到的状态，以及进入该状态的时刻。
+  ///
+  /// 有节奏的动作（预备 → 加速 → 减速 → 收势）需要「这个状态已经播了多久」，
+  /// 而 animTime 是全局时钟，状态可能在任意时刻切入，不能直接拿来算进度。
+  String _lastPaintedState = 'IDLE';
+  double _stateStartAnimTime = 0.0;
 
   /// 呼吸控制器已经走过的整轮数（用来把回绕补成单调时间轴）
   int _animIterations = 0;
@@ -420,6 +442,16 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
   Timer? _sprintTimer;
   Timer? _bunnyKickTimer;
 
+  /// 陪伴统计与成就：每次喂食 / 摸头 / 才艺 / 专注都按天记一笔，
+  /// 统计页和成就都从这一份数据读。
+  final StatsModel _stats = StatsModel();
+
+  /// 专注计时器。
+  ///
+  /// 放在 State 上而不是面板里：面板关掉后计时必须继续走，
+  /// 用户才能一边看猫一边专注。
+  final FocusTimer _focusTimer = FocusTimer();
+
   @override
   void initState() {
     super.initState();
@@ -517,21 +549,42 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     // 粒子飞升与物理帧驱动定时器 (60fps)
     _startParticleTimer();
 
+    // 陪伴统计读盘 + 专注完成回调
+    unawaited(_stats.load());
+    _focusTimer.onCompleted = _onFocusCompleted;
+    // 提醒服务：这里只初始化时区与通知插件，**不申请权限** ——
+    // 用户打开某条提醒时才申请，没问过就弹通知是最讨人嫌的行为。
+    unawaited(ReminderService.instance.init());
+
     // 状态自然衰减与自言自语及自主微动作定时器
     _startDecayTimer();
   }
 
   /// 按需确保物理/粒子帧定时器正在运行（仅在有运动或特效时启动，静止时零空转）
   void _ensureParticleTimer() {
-    if (_particleTimer == null || !_particleTimer!.isActive) {
+    if (_motionTicker == null || !_motionTicker!.isActive) {
       _startParticleTimer();
     }
   }
 
-  /// 启动粒子飞升与物理帧驱动定时器
+  /// 启动粒子飞升与物理帧驱动。
+  ///
+  /// 以前是 24ms 的 Timer.periodic（约 41fps，且不对齐屏幕刷新）：猫本体按屏幕刷新率画，
+  /// 粒子/脚印/毛线球却按 41fps 动，两者节奏对不上；Timer 在负载高时还会被推迟，
+  /// 而步长是写死的每步增量，一卡动画就整体变慢。
+  /// 现在跟随 vsync，并按真实经过时间缩放每帧增量（见 [_kMotionStepSeconds]）。
   void _startParticleTimer() {
-    _particleTimer?.cancel();
-    _particleTimer = Timer.periodic(const Duration(milliseconds: 24), (timer) {
+    _motionTicker?.dispose();
+    _lastMotionElapsed = null;
+    _motionTicker = createTicker((elapsed) {
+      final last = _lastMotionElapsed;
+      _lastMotionElapsed = elapsed;
+      if (last == null) return; // 第一帧没有「上一帧」，算不出 dt
+      final dt = ((elapsed - last).inMicroseconds / 1e6).clamp(0.0, 0.1);
+      // k = 本帧相当于多少个旧的 24ms 步长
+      final k = dt / _kMotionStepSeconds;
+      if (k <= 0) return;
+
       bool needRepaint = false;
 
       // 结构态快照：这些字段的变化会影响**组件树结构**（而不是仅仅位置/粒子）。
@@ -541,8 +594,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
       if (_particles.isNotEmpty) {
         _particles.removeWhere((p) {
-          p.progress += 0.035;
-          p.position = Offset(p.position.dx, p.position.dy - 1.8);
+          p.progress += 0.035 * k;
+          p.position = Offset(p.position.dx, p.position.dy - 1.8 * k);
           return p.progress >= 1.0;
         });
         needRepaint = true;
@@ -550,7 +603,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
       if (_touchLights.isNotEmpty) {
         _touchLights.removeWhere((pt) {
-          pt.progress += pt.isRipple ? 0.055 : 0.085;
+          pt.progress += (pt.isRipple ? 0.055 : 0.085) * k;
           return pt.progress >= 1.0;
         });
         needRepaint = true;
@@ -559,7 +612,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       // 地板温润小猫爪印渐隐消退 (左右脚印在约 1.2 秒内如体温散去般优雅淡化消散)
       if (_footprints.isNotEmpty) {
         _footprints.removeWhere((fp) {
-          fp.opacity -= 0.022;
+          fp.opacity -= 0.022 * k;
           return fp.opacity <= 0.0;
         });
         needRepaint = true;
@@ -568,11 +621,11 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       // 毛线球物理运动与猫咪追逐飞扑驱动
       if (_isYarnFlying || _isChasingYarn) {
         if (_isYarnFlying) {
-          _yarnX += _yarnVx;
-          _yarnY += _yarnVy;
-          _yarnRollAngle += (_yarnVx * 0.08); // 旋转滚动物理
-          _yarnVx *= 0.95;
-          _yarnVy = (_yarnVy + 0.42) * 0.96;
+          _yarnX += _yarnVx * k;
+          _yarnY += _yarnVy * k;
+          _yarnRollAngle += (_yarnVx * 0.08 * k); // 旋转滚动物理
+          _yarnVx *= math.pow(0.95, k).toDouble();
+          _yarnVy = (_yarnVy + 0.42 * k) * math.pow(0.96, k).toDouble();
 
           const minX = 24.0;
           final maxX = _lastScreenSize.width > 100 ? (_lastScreenSize.width - 24.0) : 340.0;
@@ -632,7 +685,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
             if (_state != 'WALK' && _state != 'PLAY_YARN') {
               _state = 'WALK';
             }
-            final speed = math.min(dist * 0.16, 9.0);
+            final speed = math.min(dist * (1 - math.pow(1 - 0.16, k)).toDouble(), 9.0 * k);
             final norm = diff / dist;
             _petX += norm.dx * speed;
             _petY += norm.dy * speed;
@@ -703,13 +756,16 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         if (delta.distance < 18) {
           _fishPopping = false;
           _poppingFishPos = null;
-          widget.petModel.feed('fish');
+          if (widget.petModel.feed('fish')) {
+            _stats.recordFeed();
+            _checkAchievementUnlocks();
+          }
           _playAction('EATING');
           _spawnParticles(Offset(_petX, _petY - 20), emoji: '🐟', count: 4);
           _spawnTextParticle(Offset(_petX - 30, _petY - 50), '+12 饱腹 ❤️', PokoPalette.amber_500);
           _showDialogueBubble('嗷呜！波可一口接住了小碗里跳出来的小鲜鱼！(๑´ڡ`๑)🐟');
         } else {
-          _poppingFishPos = current + delta * 0.22;
+          _poppingFishPos = current + delta * (1 - math.pow(1 - 0.22, k)).toDouble();
         }
         needRepaint = true;
       }
@@ -727,7 +783,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
         if (dist > 35) {
           // 猫咪迈动爪爪向激光点快速奔跑
-          final step = math.min(dist * 0.14, 8.5);
+          final step = math.min(dist * (1 - math.pow(1 - 0.14, k)).toDouble(), 8.5 * k);
           final norm = diff / dist;
           _petX += norm.dx * step;
           _petY += norm.dy * step;
@@ -759,7 +815,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
           // 猫咪有机迈步速度：临近落点平滑减速 + 随迈步节律轻微推进（告别传送带匀速滑行）
           final decel = (dist / 42.0).clamp(0.32, 1.0);
           final stridePulse = 0.80 + 0.38 * math.sin(_animTime * 8.0).abs();
-          final step = math.min(dist, 1.65 * decel * stridePulse);
+          final step = math.min(dist, 1.65 * decel * stridePulse * k);
           _petX += (dx / dist) * step;
           _petY += (dy / dist) * step;
           _maybeAddFootprint(Offset(_petX, _petY));
@@ -798,11 +854,12 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
           !_fishPopping &&
           !(_isLaserMode && _laserPos != null) &&
           !_isRoaming) {
-        // 静止无粒子/物理运动时自动暂停，避免每 24ms 空转唤醒事件循环
-        _particleTimer?.cancel();
-        _particleTimer = null;
+        // 静止无粒子/物理运动时自动停表，避免空转唤醒事件循环
+        _motionTicker?.dispose();
+        _motionTicker = null;
+        _lastMotionElapsed = null;
       }
-    });
+    })..start();
   }
 
   /// 采集「结构态」快照。
@@ -829,6 +886,12 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _decayTimer?.cancel();
     _decayTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       widget.petModel.tickDecay(1.0);
+      // 陪伴时长按秒累加 —— 只在 App 真的在前台时算，
+      // 退到后台还照记的话，「陪伴时长」就成了挂机时长。
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        _stats.recordCompanionSeconds(1);
+        _checkAchievementUnlocks();
+      }
       _checkAutoDialogue();
       _syncNightModeToOverlay();
 
@@ -1269,8 +1332,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     // 退到后台时把「本轮进度」归零 —— 否则回来时控制器从 0 重启，
     // 会被误判成一次「回绕」，动画时间轴凭空往前跳一大截。
     _lastIdleAnimValue = 0.0;
-    _particleTimer?.cancel();
-    _particleTimer = null;
+    _motionTicker?.dispose();
+    _motionTicker = null;
+    _lastMotionElapsed = null;
     _decayTimer?.cancel();
     _decayTimer = null;
     _idleActionTimer?.cancel();
@@ -1322,6 +1386,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       _lastPausedTime = DateTime.now();
       widget.petModel.flushSave();
       widget.memoModel.saveToDisk();
+      unawaited(_stats.flush());
       SensorService.stopListening();
       _pauseBackgroundProcessing();
     } else if (state == AppLifecycleState.resumed) {
@@ -1348,7 +1413,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _oneShotTimers.clear();
     _decayTimer?.cancel();
     _dialogueTimer?.cancel();
-    _particleTimer?.cancel();
+    _motionTicker?.dispose();
     _purrTimer?.cancel();
     _purrHapticTimer?.cancel();
     _earTwitchTimer?.cancel();
@@ -1378,6 +1443,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     SensorService.onShake = null;
     SensorService.stopListening();
     SoundService.dispose();
+    unawaited(_stats.flush());
+    _stats.dispose();
+    _focusTimer.dispose();
     super.dispose();
   }
 
@@ -1443,6 +1511,10 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       // 睡着的波可 feed() 会返回 false，此时若照旧播「吃掉了」+ 飘饱腹字，
       // 用户会看到它狼吞虎咽、经验也涨了，实际数值一点没动 —— 假反馈。
       final fed = widget.petModel.feed(_draggingFoodId ?? 'dried_fish', allowWhenFull: false);
+      if (fed) {
+        _stats.recordFeed();
+        _checkAchievementUnlocks();
+      }
       if (!fed) {
         _vibrate('light');
         _spawnTextParticle(Offset(_petX - 35, _petY - 55), 'zzz 睡得正香... 🐾', PokoPalette.slate_400);
@@ -2106,6 +2178,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _spawnParticles(Offset(_petX, _petY - 30), emoji: '💕', count: 1);
 
     final gain = widget.petModel.petHead();
+    _stats.recordPet();
+    _checkAchievementUnlocks();
 
     // ⚠️ 数值回显：摸头是全 App 点击频次最高的动作，
     // 但它是**唯一没有数值回显**的路径——玩家摸了半天，
@@ -2512,6 +2586,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       case 'FEED':
         // 同理：喂不进去就别演「吃掉了」（睡觉 / 吃饱时 feed() 返回 false）
         if (widget.petModel.feed('dried_fish')) {
+          _stats.recordFeed();
+          _checkAchievementUnlocks();
           _playAction('EAT_FISH');
           _spawnParticles(Offset(_petX, _petY - 20), emoji: '🐟', count: 5);
         } else {
@@ -2602,6 +2678,10 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
                 // feed() 会返回 false（睡着 / 拒食），只有真的吃下去了才播「吃掉了」的反馈
                 final fed = widget.petModel.feed(foodId, allowWhenFull: false);
+                if (fed) {
+                  _stats.recordFeed();
+                  _checkAchievementUnlocks();
+                }
                 if (!fed) {
                   _showDialogueBubble('咦... 波可好像没吃下呢，再试一次好不好~ 🐾', duration: const Duration(seconds: 3));
                   return;
@@ -2652,7 +2732,87 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         onCopySaveCodeTap: _handleCopySaveCode,
         onPasteSaveCodeTap: _handlePasteSaveCode,
         onForceBackupTap: _handleForceBackup,
+        onFocusTap: _openFocusSheet,
+        onStatsTap: _openStatsSheet,
+        onReminderTap: _openReminderSheet,
       ),
+    );
+  }
+
+  /// 打开专注计时面板（计时本身在 [_focusTimer] 上，关掉面板也继续走）
+  void _openFocusSheet() {
+    _idleSeconds = 0;
+    SoundService.playPop();
+    _vibrate('light');
+    _showBottomSheetModal(
+      FocusTimerSheet(timer: _focusTimer, isNight: _isNightMode),
+    );
+  }
+
+  /// 打开陪伴统计与成就面板
+  void _openStatsSheet() {
+    _idleSeconds = 0;
+    SoundService.playPop();
+    _vibrate('light');
+    _showBottomSheetModal(
+      StatsSheet(stats: _stats, isNight: _isNightMode),
+    );
+  }
+
+  /// 打开每日照顾提醒设置
+  void _openReminderSheet() {
+    _idleSeconds = 0;
+    SoundService.playPop();
+    _vibrate('light');
+    _showBottomSheetModal(ReminderSheet(isNight: _isNightMode));
+  }
+
+  /// 专注完成：发奖励、记统计，让波可庆祝一下。
+  ///
+  /// 奖励按分钟数给：专注越久拿得越多，但封顶在 12 点亲密度，
+  /// 免得 45 分钟一次就把亲密刷爆。
+  void _onFocusCompleted(int minutes) {
+    if (!mounted) return;
+    _stats.recordFocus(minutes);
+    final exp = minutes * 2.0;
+    final intimacy = (minutes ~/ 5).clamp(3, 12);
+    widget.petModel.addExp(exp);
+    widget.petModel.addIntimacy(intimacy);
+    _playAction('HAPPY_SPIN');
+    _vibrate('heavy');
+    SoundService.playCanChime();
+    _spawnTextParticle(
+      Offset(_petX - 40, _petY - 60),
+      '专注 $minutes 分钟 ✨',
+      PokoPalette.amber_500,
+    );
+    _showDialogueBubble(
+      '⏳ 专注 $minutes 分钟完成！波可一直守在你旁边呢，奖励 +${exp.round()} 经验 +$intimacy 亲密~ 🎉',
+      duration: const Duration(seconds: 5),
+    );
+    _checkAchievementUnlocks();
+  }
+
+  /// 统计有更新后调用：把刚解锁的成就弹成庆祝气泡。
+  ///
+  /// 一次只播一条最响的 —— 同一秒解锁多项时，其余的在气泡里报个数，
+  /// 免得几个气泡叠在一起谁也看不清。
+  void _checkAchievementUnlocks() {
+    final newly = _stats.takeNewUnlocks();
+    if (newly.isEmpty || !mounted) return;
+    final a = newly.first;
+    final extra = newly.length > 1 ? '（同时还解锁了 ${newly.length - 1} 项成就）' : '';
+    SoundService.playCanChime();
+    _vibrate('heavy');
+    _spawnParticles(Offset(_petX, _petY - 40), emoji: a.emoji, count: 4);
+    _spawnTextParticle(
+      Offset(_petX - 40, _petY - 62),
+      '成就解锁：${a.title}',
+      PokoPalette.amber_500,
+    );
+    _showDialogueBubble(
+      '🏅 解锁成就「${a.title}」—— ${a.desc}！$extra',
+      duration: const Duration(seconds: 5),
     );
   }
 
@@ -2792,7 +2952,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _spawnTextParticle(Offset(_petX - 35, _petY - 65), '躲猫猫大成功！✨', PokoPalette.pink_500);
     _showDialogueBubble('哈哈！发现主人啦！扑个大满怀~ 喵呜！(✧ω✧)💕', duration: const Duration(seconds: 4), speak: true);
     _actionTimer?.cancel();
-    _actionTimer = Timer(const Duration(milliseconds: 3200), () {
+    // 与 _playAction 的动作时长保持一致（5.2 秒），否则追尾转圈会在半途被硬切回待机
+    _actionTimer = Timer(const Duration(milliseconds: 5200), () {
       if (mounted && _state == 'HAPPY_SPIN') {
         setState(() => _state = 'IDLE');
       }
@@ -4023,27 +4184,11 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                 if (SoundService.ambientMode == 'rain')
                   Positioned.fill(
                     child: IgnorePointer(
-                      child: AnimatedBuilder(
-                        animation: _idleAnimController,
-                        builder: (context, _) {
-                          return Stack(
-                            children: [
-                              for (int i = 0; i < 14; i++)
-                                Positioned(
-                                  left: ((i * 27.0 + _idleAnimController.value * 350.0) % screenSize.width),
-                                  top: ((i * 59.0 + _idleAnimController.value * 650.0) % screenSize.height),
-                                  child: Container(
-                                    width: 1.5,
-                                    height: 12.0,
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.28),
-                                      borderRadius: BorderRadius.circular(1),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          );
-                        },
+                      // 画笔自驱动：14 道雨丝每帧只重绘，不再重建 14 个 Container
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: RainStreakPainter(_idleAnimController),
+                        ),
                       ),
                     ),
                   ),
@@ -4261,28 +4406,17 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   right: -30.0,
                   top: nestY + 20.0,
                   child: IgnorePointer(
-                    child: AnimatedBuilder(
-                      animation: _idleAnimController,
-                      builder: (context, _) {
-                        final pulse = 1.0 + math.sin(_idleAnimController.value * 2 * math.pi) * 0.04;
-                        return Transform.scale(
-                          scale: pulse,
-                          child: Container(
-                            width: 260,
-                            height: 260,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: RadialGradient(
-                                colors: [
-                                  (isNight ? PokoPalette.yellow_300 : PokoPalette.amber_400).withValues(alpha: 0.38),
-                                  (isNight ? PokoPalette.amber_500 : PokoPalette.amber_500).withValues(alpha: 0.14),
-                                  Colors.transparent,
-                                ],
-                              ),
-                            ),
+                    child: SizedBox(
+                      width: 260,
+                      height: 260,
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: NightLampGlowPainter(
+                            animation: _idleAnimController,
+                            isNight: isNight,
                           ),
-                        );
-                      },
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -4623,6 +4757,11 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                             child: RepaintBoundary(
                               child: Builder(
                                 builder: (context) {
+                                  // 状态一变就重新计时，动作永远从「预备」开始播
+                                  if (_state != _lastPaintedState) {
+                                    _lastPaintedState = _state;
+                                    _stateStartAnimTime = _animTime;
+                                  }
                                   if (customPack != null) {
                                     final lookTarget = (_isYarnFlying || _isYarnDragging)
                                         ? Offset(_yarnX - _petX, _yarnY - _petY)
@@ -4645,6 +4784,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                                     painter: PetPainter(
                                       model: widget.petModel,
                                       animTime: _animTime,
+                                      stateElapsed: _animTime - _stateStartAnimTime,
                                       state: _state,
                                       touchPos: (_isYarnFlying || _isYarnDragging)
                                           ? Offset(_yarnX - _petX, _yarnY - _petY)
@@ -5260,7 +5400,13 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   isNight: isNight,
                   currentState: _state,
                   actions: ActionDialog.actions,
-                  onActionSelected: (actionId) => _playAction(actionId),
+                  onActionSelected: (actionId) {
+                    // 只有用户在绝活点播台亲手点的才记「才艺」——
+                    // 波可自己待机时的小动作不该算进统计里。
+                    _playAction(actionId);
+                    _stats.recordPlay();
+                    _checkAchievementUnlocks();
+                  },
                   onClose: () {
                     _vibrate('light');
                     setState(() => _isActionMode = false);
@@ -5343,6 +5489,59 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   },
                   onVoiceChatTap: _openAiVoiceChatDialog,
                 ),
+
+              // 6.9 专注计时悬浮胶囊：计时在跑时始终挂在左上角，
+              // 面板关掉也能看见还剩多久，点一下回到面板。
+              AnimatedBuilder(
+                animation: _focusTimer,
+                builder: (context, _) {
+                  if (!_focusTimer.isRunning && !_focusTimer.isCompleted) {
+                    return const SizedBox.shrink();
+                  }
+                  return Positioned(
+                    top: 76,
+                    left: 16,
+                    child: BouncyTouchFeedback(
+                      scaleDown: 0.92,
+                      onTap: _openFocusSheet,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: (isNight ? PokoPalette.slate_900 : Colors.white)
+                              .withValues(alpha: 0.88),
+                          borderRadius: BorderRadius.circular(PokoRadius.pill),
+                          border: Border.all(
+                            color: PokoPalette.amber_500.withValues(alpha: 0.55),
+                            width: 1,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: isNight ? 0.28 : 0.08),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('⏳', style: TextStyle(fontSize: PokoFont.small)),
+                            const SizedBox(width: 5),
+                            Text(
+                              _focusTimer.isCompleted ? '完成啦' : _focusTimer.clockText,
+                              style: TextStyle(
+                                fontSize: PokoFont.small,
+                                fontWeight: FontWeight.bold,
+                                color: isNight ? Colors.white : PokoPalette.slate_700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
 
               // 7. 独立发光微动扭蛋机悬浮球 (Cyber Gacha FAB) - 常态下悬浮于右侧上方，支持沉浸模式同步隐退
               Positioned(

@@ -23,17 +23,13 @@ class AtmosphericLightingLayer extends StatelessWidget {
     return Positioned.fill(
       child: IgnorePointer(
         child: RepaintBoundary(
-          child: AnimatedBuilder(
-            animation: idleAnimation,
-            builder: (context, _) {
-              return CustomPaint(
-                painter: _AtmosphericLightingPainter(
-                  isNight: isNight,
-                  tiltX: tiltX,
-                  phase: idleAnimation.value * math.pi * 2,
-                ),
-              );
-            },
+          // 画笔自己订阅呼吸时钟：每帧只重绘，不再重建 widget
+          child: CustomPaint(
+            painter: _AtmosphericLightingPainter(
+              isNight: isNight,
+              tiltX: tiltX,
+              animation: idleAnimation,
+            ),
           ),
         ),
       ),
@@ -44,13 +40,16 @@ class AtmosphericLightingLayer extends StatelessWidget {
 class _AtmosphericLightingPainter extends CustomPainter {
   final bool isNight;
   final double tiltX;
-  final double phase;
+  final Animation<double> animation;
 
-  const _AtmosphericLightingPainter({
+  _AtmosphericLightingPainter({
     required this.isNight,
     required this.tiltX,
-    required this.phase,
-  });
+    required this.animation,
+  }) : super(repaint: animation);
+
+  /// 呼吸时钟相位（0 ~ 2π）
+  double get phase => animation.value * math.pi * 2;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -209,7 +208,5 @@ class _AtmosphericLightingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _AtmosphericLightingPainter old) =>
-      old.isNight != isNight ||
-      (old.tiltX - tiltX).abs() > 0.005 ||
-      (old.phase - phase).abs() > 0.015;
+      old.isNight != isNight || (old.tiltX - tiltX).abs() > 0.005;
 }

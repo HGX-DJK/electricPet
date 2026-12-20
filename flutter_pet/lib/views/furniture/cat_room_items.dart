@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import '../../theme/poko_theme.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/bouncy_touch_feedback.dart';
+import '../habitat/ambient_effects.dart';
 
 /// 舒睡暖垫羽绒被绗缝暗纹绘制器 (Quilting Diamond Stitches)
 class BlanketQuiltPainter extends CustomPainter {
@@ -565,57 +566,20 @@ class SunbeamPatch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Positioned(
-      left: nestX + 32,
-      top: nestY - 22,
+      // 画布比原来的 120×62 光斑大一圈（要容纳旋转后的外接框），
+      // 所以左上角要往回挪，保证光斑中心仍在原来的位置
+      left: nestX + 17,
+      top: nestY - 39,
       child: IgnorePointer(
-        child: AnimatedBuilder(
-          animation: idleAnimation,
-          builder: (context, _) {
-            final animVal = idleAnimation.value * 2 * math.pi;
-            return Transform.rotate(
-              angle: -0.16,
-              child: Container(
-                width: 120,
-                height: 62,
-                decoration: BoxDecoration(
-                  borderRadius: const BorderRadius.all(Radius.elliptical(60, 31)),
-                  gradient: RadialGradient(
-                    colors: [
-                      PokoPalette.yellow_200.withValues(alpha: 0.36),
-                      PokoPalette.yellow_300.withValues(alpha: 0.14),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    const Opacity(
-                      opacity: 0.28,
-                      child: Text('☀️', style: TextStyle(fontSize: PokoFont.subtitle, color: PokoPalette.amber_500)),
-                    ),
-                    // 丁达尔金光微尘 (Dust Motes ✨ ⭐)
-                    Positioned(
-                      top: 14 + math.sin(animVal) * 3,
-                      left: 28 + math.cos(animVal) * 4,
-                      child: Opacity(
-                        opacity: (0.45 + math.sin(animVal).abs() * 0.35).clamp(0.0, 1.0),
-                        child: const Text('✨', style: TextStyle(fontSize: PokoFont.tiny)),
-                      ),
-                    ),
-                    Positioned(
-                      bottom: 12 - math.sin(animVal) * 3,
-                      right: 24 - math.cos(animVal) * 4,
-                      child: Opacity(
-                        opacity: (0.35 + math.cos(animVal).abs() * 0.35).clamp(0.0, 1.0),
-                        child: const Text('⭐', style: TextStyle(fontSize: PokoFont.microSm)),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
+        // 画笔自驱动：光斑与金尘每帧只重绘，不再重建 Container + Stack + 3 个 Text
+        child: SizedBox(
+          width: 150,
+          height: 96,
+          child: RepaintBoundary(
+            child: CustomPaint(
+              painter: SunbeamPainter(idleAnimation),
+            ),
+          ),
         ),
       ),
     );

@@ -23,6 +23,12 @@ class PokoBackpackDrawer extends StatelessWidget {
   final VoidCallback? onPasteSaveCodeTap;
   final VoidCallback? onForceBackupTap;
 
+  /// 专注计时 / 陪伴统计 / 照顾提醒 —— 三个新工具的入口。
+  /// 留成可空是为了不破坏既有调用方（测试里只传旧回调）。
+  final VoidCallback? onFocusTap;
+  final VoidCallback? onStatsTap;
+  final VoidCallback? onReminderTap;
+
   const PokoBackpackDrawer({
     super.key,
     required this.model,
@@ -39,6 +45,9 @@ class PokoBackpackDrawer extends StatelessWidget {
     this.onCopySaveCodeTap,
     this.onPasteSaveCodeTap,
     this.onForceBackupTap,
+    this.onFocusTap,
+    this.onStatsTap,
+    this.onReminderTap,
   });
 
   @override
@@ -368,6 +377,103 @@ class PokoBackpackDrawer extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 14),
+
+            // 3.1 陪伴与成长工具栏（专注计时 / 陪伴统计 / 照顾提醒）
+            if (onFocusTap != null || onStatsTap != null || onReminderTap != null) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: isNight
+                      ? PokoPalette.night_canvas.withValues(alpha: 0.8)
+                      : PokoPalette.slate_50,
+                  borderRadius: BorderRadius.circular(PokoRadius.md),
+                  border: Border.all(
+                    color: isNight
+                        ? PokoPalette.indigo_700.withValues(alpha: 0.4)
+                        : PokoPalette.slate_200,
+                    width: 1.2,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            const Text('🌱 ', style: TextStyle(fontSize: PokoFont.body)),
+                            Text(
+                              '陪伴与成长',
+                              style: TextStyle(
+                                fontSize: PokoFont.small,
+                                fontWeight: FontWeight.bold,
+                                color: isNight ? PokoPalette.slate_200 : PokoPalette.slate_700,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          '专注 · 统计 · 提醒',
+                          style: TextStyle(
+                            fontSize: PokoFont.tiny,
+                            color: isNight ? PokoPalette.indigo_400 : PokoPalette.indigo_500,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _BackupActionChip(
+                            icon: '⏳',
+                            label: '专注计时',
+                            isNight: isNight,
+                            onTap: () {
+                              if (Navigator.of(context).canPop()) {
+                                Navigator.of(context).pop();
+                              }
+                              onFocusTap?.call();
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _BackupActionChip(
+                            icon: '📊',
+                            label: '陪伴统计',
+                            isNight: isNight,
+                            onTap: () {
+                              if (Navigator.of(context).canPop()) {
+                                Navigator.of(context).pop();
+                              }
+                              onStatsTap?.call();
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _BackupActionChip(
+                            icon: '🔔',
+                            label: '照顾提醒',
+                            isNight: isNight,
+                            onTap: () {
+                              if (Navigator.of(context).canPop()) {
+                                Navigator.of(context).pop();
+                              }
+                              onReminderTap?.call();
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
 
             // 4. 档案安全与防丢继承快捷工具栏 (Heritage & Backup Bar)
             Container(

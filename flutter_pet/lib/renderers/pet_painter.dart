@@ -233,12 +233,71 @@ class PetPainter extends CustomPainter {
     });
   }
 
+  /// 装扮指纹：只在 shouldRepaint 里用到。
+  ///
+  /// 画笔每帧都会新建一个，原来在构造时就把装扮表拼成字符串，
+  /// 等于每帧白做一次字符串分配；改成惰性计算后只在真正要比对时才拼。
+  late final String _decorationsKey = model.decorations.entries
+      .map((e) => '${e.key}=${e.value}')
+      .join('|');
+
+  /// 头部静态绘制缓存（按 skin.id 缓存 3 个原生渐变，避免 60fps 下每帧重建）
+  static final Map<String, _HeadPaintCache> _headCache = <String, _HeadPaintCache>{};
+
+  static _HeadPaintCache _getHeadCache(SkinConfig skin) {
+    return _headCache.putIfAbsent(skin.id, () {
+      final baseColor = Color(skin.primaryColor);
+      // 着色器一律按「标准头部位置」建：脑袋挪动时靠平移画布去画，而不是重建渐变
+      final canonical = Rect.fromCenter(center: const Offset(0, -18), width: 136, height: 110);
+
+      final headPaint = Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.20, -0.34),
+          radius: 0.92,
+          colors: [
+            _lighten(baseColor, 0.10),
+            baseColor,
+            _darken(baseColor, 0.07),
+          ],
+          stops: const [0.0, 0.65, 1.0],
+        ).createShader(canonical)
+        ..style = PaintingStyle.fill;
+
+      final foreheadGlowPaint = Paint()
+        ..shader = RadialGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.15),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromCenter(center: const Offset(-6, -36), width: 52, height: 24));
+
+      final headRimPaint = Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.22, -0.32),
+          radius: 0.98,
+          colors: [
+            Colors.transparent,
+            _lighten(baseColor, 0.28).withValues(alpha: 0.0),
+            _lighten(baseColor, 0.28).withValues(alpha: 0.30),
+          ],
+          stops: const [0.0, 0.85, 1.0],
+        ).createShader(canonical)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0;
+
+      return _HeadPaintCache(
+        headPaint: headPaint,
+        foreheadGlowPaint: foreheadGlowPaint,
+        headRimPaint: headRimPaint,
+      );
+    });
+  }
+
   final PetModel model;
   final String _skinId;
   final String _habitat;
   final bool _isSleeping;
   final String _personality;
-  final String _decorationsKey;
   final double animTime; // 动画时间累计 (秒)
   final String state;    // IDLE, DRAGGING, PEEK_LEFT, PEEK_RIGHT, CARDBOARD_BOX, HAPPY_SPIN, CATCH_MOUSE, PLAY_YARN, WASH_FACE, STRETCH_YAWN, TILT_HEAD, LOOK_AROUND, SIT_WAG_TAIL, HEAD_BOB_MUSIC, CHASE_BUTTERFLY, DOZE_OFF, DIZZY, GLASS_BOOP
   final Offset? touchPos;
@@ -256,6 +315,13 @@ class PetPainter extends CustomPainter {
   final double userScale;    // 双指捏合无级缩放 (0.75x ~ 1.45x)
   final double tiltX;        // 手机加速度计/陀螺仪倾角 (-1.0 ~ 1.0)
 
+  /// 当前状态已经持续了多少秒（由页面按「进入该状态」的时刻算起）。
+  ///
+  /// 有节奏的动作（预备 → 加速 → 减速 → 收势）必须靠它驱动：
+  /// animTime 是全局时钟，状态可能在任意时刻切入，直接拿它算进度，
+  /// 动作就会从半中间开始播，停的时候也没有收尾。
+  final double stateElapsed;
+
   /// 探身朝向目标强度 (0.0 ~ 1.0)
   ///
   /// 家具交互（啃猫草 / 磨猫抓柱）时，把脑袋和眼神一起探向它正在面对的那件家具。
@@ -267,6 +333,17 @@ class PetPainter extends CustomPainter {
   final double focusLean;
   final PetDecorationLayer decorationLayer;
   final SkinPackAnchors? decorationAnchors;
+
+  /// 追尾转圈（HAPPY_SPIN）本帧的绕圈角度与追尾强度。
+  /// 非转圈状态恒为 0，各绘制分支据此判断要不要启用转身形变。
+  double _spinOrbit = 0.0;
+  double _spinChase = 0.0;
+
+  /// 脑袋朝向的水平分量：+1 = 脸朝右，-1 = 脸朝左
+  double get _spinHeadSin => -math.sin(_spinOrbit);
+
+  /// 脑袋朝向的纵深分量：+1 = 正对镜头，-1 = 背对镜头
+  double get _spinHeadCos => math.cos(_spinOrbit);
 
   PetPainter({
     required this.model,
@@ -286,16 +363,14 @@ class PetPainter extends CustomPainter {
     this.isSlowBlink = false,
     this.userScale = 1.0,
     this.tiltX = 0.0,
+    this.stateElapsed = 0.0,
     this.focusLean = 0.0,
     this.decorationLayer = PetDecorationLayer.full,
     this.decorationAnchors,
   })  : _skinId = model.skinId,
         _habitat = model.habitat,
         _isSleeping = model.isSleeping,
-        _personality = model.personality,
-        _decorationsKey = model.decorations.entries
-            .map((e) => '${e.key}=${e.value}')
-            .join('|');
+        _personality = model.personality;
 
   /// 3D 光影自适应色彩提亮：模拟朝光面高光与次表面散射
   static Color _lighten(Color c, [double amount = 0.16]) {
@@ -313,6 +388,10 @@ class PetPainter extends CustomPainter {
 
     final center = Offset(size.width / 2, size.height / 2);
     final skin = model.currentSkin;
+
+    // 追尾参数每帧重算，非转圈状态必须归零
+    _spinOrbit = 0.0;
+    _spinChase = 0.0;
 
     // 0. 绘制家园小窝场景 (Habitat: 代码雨 / 像素电玩 / 夏日海滩 / 榻榻米樱花)
     _drawHabitatEffects(canvas, size, center);
@@ -372,28 +451,39 @@ class PetPainter extends CustomPainter {
       // 投喂进食欢快咀嚼微动
       breathY = math.sin(animTime * 14.0) * 2.5;
     } else if (state == 'HAPPY_SPIN') {
-      // 🐱 真实猫咪原地追尾巴大回旋 (Chasing Own Tail Vortex!)
-      // 真实猫咪追尾巴是身体弓曲呈圆环，在地面小步急促奔跑狂转，脑袋向内盯住尾尖，尾巴甩在身前撩拨
-      final chasePhase = (animTime * 6.5) % (2 * math.pi);
-      final cosVal = math.cos(chasePhase);
-      final sinVal = math.sin(chasePhase);
+      // 🐱 追尾巴大回旋：预备下蹲 → 加速 → 匀速狂转 → 减速 → 停稳回弹
+      final t = stateElapsed;
+      final orbit = _SpinTimeline.turnProgress(t) * _SpinTimeline.turns * 2 * math.pi;
+      final chase = _SpinTimeline.chase(t);
+      final crouch = _SpinTimeline.crouch(t);
+      final settle = _SpinTimeline.settle(t);
+      _spinOrbit = orbit;
+      _spinChase = chase;
 
-      // 地面 2.5D 透视环形追击圆周运动 (沿地面椭圆急促狂奔)
-      const orbitRadiusX = 18.0;
-      const orbitRadiusY = 8.0;
-      bodySwayX = cosVal * orbitRadiusX;
-      breathY = sinVal * orbitRadiusY;
+      // 沿地面小圆狂奔：头朝圆心、屁股朝外。绕圈角度为 0 时在远端并正对镜头，
+      // 转过半圈后在近端并背对镜头 —— 位置、朝向、纵深三者永远自洽。
+      const orbitRadiusX = 20.0;
+      const orbitRadiusY = 9.0;
+      bodySwayX = math.sin(orbit) * orbitRadiusX;
+      breathY = -math.cos(orbit) * orbitRadiusY * chase;
 
-      // 处于后半圆弧度时呈现追击背影，处于前半圆时呈现追击正面
-      isSpinBackView = (sinVal < -0.2);
+      // 步频和位移绑定：每圈 4 步，脚下迈多快身体就转多快（不会原地空踩）
+      breathY -= math.sin(orbit * 4.0).abs() * 3.2 * chase;
 
-      // 追尾弓身月牙形变与离心力侧倾 (漂移压弯体态)
-      spinTiltAngle = cosVal * 0.18;
-      scaleX = 1.04 + math.sin(chasePhase * 2.0).abs() * 0.05;
-      scaleY = 0.96 - math.sin(chasePhase * 2.0).abs() * 0.04;
+      // 预备：压低重心蓄力；收势：停稳后回弹两下
+      breathY += crouch * 7.0 + settle * 6.0;
 
-      // 头部向内侧拧转盯尾巴
-      spinFeatureShiftX = cosVal * 12.0;
+      // 朝圆心压弯身体（离心侧倾），预备时反向拧身蓄力
+      spinTiltAngle = -0.16 * math.sin(orbit) * chase + crouch * 0.07;
+
+      // 近大远小 + 蓄力压扁 + 收势回弹
+      final depthScale = 1.0 - 0.05 * math.cos(orbit) * chase;
+      scaleX = (1.0 + crouch * 0.09 + settle * 0.07) * depthScale;
+      scaleY = (1.0 - crouch * 0.12 - settle * 0.08) * depthScale;
+
+      // 五官沿球面滑向转头方向，转过 90° 后滑出视野露出后脑勺（不再有硬切换）
+      spinFeatureShiftX = _spinHeadSin * 30.0;
+      isSpinBackView = _spinHeadCos < 0.0;
     } else if (state == 'STRETCH_YAWN') {
       // 伸懒腰：身体纵向拉长，重心下沉
       scaleX = 1.18;
@@ -517,15 +607,20 @@ class PetPainter extends CustomPainter {
     final double shadowLiftY;
     if (state == 'DANGLING' || state == 'DRAGGING') {
       shadowLiftY = -28.0; // 被拎在半空：阴影明显散开淡化
-    } else if (state == 'HAPPY_SPIN' ||
-        state == 'WALK' ||
+    } else if (state == 'HAPPY_SPIN') {
+      // 追尾：阴影只随「腾空」缩放，不能被前后景深带偏
+      shadowLiftY = -math.sin(_spinOrbit * 4.0).abs() * 3.2 * _spinChase;
+    } else if (state == 'WALK' ||
         state == 'SPRINT' ||
         state == 'HEAD_BOB_MUSIC') {
       shadowLiftY = breathY;
     } else {
       shadowLiftY = 0.0;
     }
-    _drawGroundedShadow(canvas, center, shadowLiftY);
+    // 追尾时阴影要跟着身体一起绕圈，否则猫跑到哪影子都钉在原地
+    final shadowCenter =
+        (state == 'HAPPY_SPIN') ? center + Offset(bodySwayX, 0.0) : center;
+    _drawGroundedShadow(canvas, shadowCenter, shadowLiftY);
 
     canvas.translate(center.dx + bodySwayX, center.dy + breathY);
     if (spinTiltAngle != 0.0) {
@@ -619,6 +714,11 @@ class PetPainter extends CustomPainter {
     canvas.save();
     canvas.scale(-1, 1);
 
+    if (state == 'HAPPY_SPIN') {
+      // 尾巴始终甩在屁股朝外的那一侧（此处已是镜像坐标系，符号取反）
+      canvas.translate(-math.sin(_spinOrbit) * 10.0 * _spinChase, 0.0);
+    }
+
     // 尾巴摆动速率：真实猫尾双正弦波涟漪摆动；若炸毛则受惊高频电波震颤 (Puffed tail tremor)
     double tailWag;
     if (isTailPuffed) {
@@ -637,7 +737,9 @@ class PetPainter extends CustomPainter {
       // 全速冲刺时尾巴向后舒展
       tailWag = -26.0 + math.sin(animTime * 24.0) * 6.0;
     } else if (state == 'HAPPY_SPIN') {
-      tailWag = math.sin(animTime * 14.0) * 10.0;
+      // 追尾时尾巴跟着步频甩；预备阶段单独慢慢挑逗
+      tailWag = math.sin(_spinOrbit * 6.0) * 12.0 * _spinChase +
+          math.sin(animTime * 9.0) * 6.0 * (1.0 - _spinChase);
     } else if (state == 'KNEADING_BISCUITS') {
       // 踩奶时尾尖微翘并惬意小幅颤动
       tailWag = 14.0 + math.sin(animTime * 6.5) * 8.0;
@@ -679,9 +781,10 @@ class PetPainter extends CustomPainter {
 
     final path = Path();
     if (state == 'HAPPY_SPIN') {
-      // 🐱 追尾巴：尾巴向前环抱卷曲到身侧，尾尖在面颊与小爪爪前方疯狂摇晃诱惑！
+      // 🐱 追尾巴：尾巴从屁股甩出来、绕着身体外侧卷向身前，尾尖在身侧摇晃挑逗。
+      // 背身时它离镜头最近、画在最上层，所以不能横穿整个后背（那样看着像贴在背上）。
       path.moveTo(25, 42);
-      path.cubicTo(50 + tailWag * 0.3, 16, 26 + tailWag, -18, -6 + tailWag * 0.7, -6);
+      path.cubicTo(54 + tailWag * 0.3, 24, 40 + tailWag, -2, 12 + tailWag * 0.7, 6);
     } else if (state == 'STRETCH_YAWN') {
       // 伸懒腰时尾巴向上翘直
       path.moveTo(25, 45);
@@ -796,6 +899,11 @@ class PetPainter extends CustomPainter {
 
     // 如果处于 3D 旋转后背视角：呈现脊背虎斑/背部花纹，隐藏前腹白毛
     if (isBackView) {
+      // 追尾转身：背部花纹从身体另一侧滑入，转到正背时完全展开
+      canvas.save();
+      canvas.translate(math.sin(_spinOrbit) * 16.0, cache.bodyY);
+      canvas.scale(((-math.cos(_spinOrbit) - 0.06) / 0.94).clamp(0.001, 1.0), 1.0);
+      canvas.translate(0.0, -cache.bodyY);
       if (skin.id == 'cat_american_tabby' || skin.id == 'cat_orange') {
         final spinePaint = Paint()
           ..color = Color(skin.secondaryColor)
@@ -814,8 +922,15 @@ class PetPainter extends CustomPainter {
         final backShade = Paint()..color = const Color(0x228D6E63);
         canvas.drawOval(Rect.fromCenter(center: const Offset(0, 32), width: 50, height: 40), backShade);
       }
+      canvas.restore();
       return;
     }
+
+    // 追尾转身：前腹花纹沿身体曲面滑向转头方向，转到侧身时收窄消失
+    canvas.save();
+    canvas.translate(-math.sin(_spinOrbit) * 16.0, cache.bodyY);
+    canvas.scale(((math.cos(_spinOrbit) - 0.06) / 0.94).clamp(0.001, 1.0), 1.0);
+    canvas.translate(0.0, -cache.bodyY);
 
     // 1. 中华大橘：软萌大肚子浅色区域 + 侧腹经典橘红虎斑条纹
     if (skin.id == 'cat_orange') {
@@ -939,6 +1054,29 @@ class PetPainter extends CustomPainter {
         bellyGlow,
       );
     }
+
+    canvas.restore(); // 结束前腹花纹转身滑动
+  }
+
+  /// 用「按标准头部位置缓存好的着色器」画头部形状。
+  ///
+  /// 着色器是按标准头部中心 (0,-18) 建好并缓存的。脑袋会随动作挪动，
+  /// 如果跟着重建渐变，每帧都要新建原生 ui.Gradient；这里改成平移画布、
+  /// 画同一个着色器，画面完全一致，但不再有每帧的原生对象分配。
+  void _drawHeadShape(Canvas canvas, Rect rect, Paint paint, Offset headCenter) {
+    final shift = Offset(-headCenter.dx, -headCenter.dy - 18.0);
+    canvas.save();
+    canvas.translate(headCenter.dx, headCenter.dy + 18.0);
+    canvas.drawOval(rect.shift(shift), paint);
+    canvas.restore();
+  }
+
+  void _drawHeadPath(Canvas canvas, Path path, Paint paint, Offset headCenter) {
+    final shift = Offset(-headCenter.dx, -headCenter.dy - 18.0);
+    canvas.save();
+    canvas.translate(headCenter.dx, headCenter.dy + 18.0);
+    canvas.drawPath(path.shift(shift), paint);
+    canvas.restore();
   }
 
   void _drawHead(Canvas canvas, SkinConfig skin, {bool isBackView = false, double featureShiftX = 0.0}) {
@@ -984,9 +1122,9 @@ class PetPainter extends CustomPainter {
       canvas.rotate(yarnHeadTilt);
       headCenter = Offset(math.sin(animTime * 7.0) * 1.5, -15);
     } else if (state == 'HAPPY_SPIN') {
-      // 🐱 追尾巴：小脑瓜聚精会神向内下倾，眼神紧锁侧前方的尾巴尖！
-      headCenter = const Offset(-6, -14);
-      canvas.rotate(-0.18);
+      // 🐱 追尾巴：脑袋始终拧向圆心内侧、压低盯住自己的尾巴尖
+      headCenter = Offset(_spinHeadSin * 10.0, -14.0);
+      canvas.rotate(_spinHeadSin * 0.12 * _spinChase);
     }
 
     // 探身朝向家具（猫草 / 猫抓柱）：头往朝向前方偏过去，并随之侧倾。
@@ -1011,25 +1149,21 @@ class PetPainter extends CustomPainter {
     }
     final leftTwitch = (twitchEar == 'RIGHT') ? 0.0 : earTwitch;
     final rightTwitch = (twitchEar == 'LEFT') ? 0.0 : earTwitch;
+
+    if (state == 'HAPPY_SPIN') {
+      // 转头时脑袋按球面横向压缩：越接近侧脸越窄，配合五官滑动才像真的转过去
+      final squash = 1.0 - 0.14 * math.sin(_spinOrbit).abs() * _spinChase;
+      canvas.translate(headCenter.dx, headCenter.dy);
+      canvas.scale(squash, 1.0);
+      canvas.translate(-headCenter.dx, -headCenter.dy);
+    }
+
     _drawEars(canvas, skin, headCenter, leftTwitch, rightTwitch, isBackView: isBackView);
 
     // 脑袋轮廓：不同品种差异化骨骼形态 (包子脸发腮 / 东方楔形V脸 / 长毛侧脸爆毛 / 橘猫大圆脸)
-    final headBaseColor = Color(skin.primaryColor);
     final headBounds = Rect.fromCenter(center: headCenter, width: 136, height: 110);
-    final headShader = RadialGradient(
-      center: const Alignment(-0.20, -0.34),
-      radius: 0.92,
-      colors: [
-        _lighten(headBaseColor, 0.10),
-        headBaseColor,
-        _darken(headBaseColor, 0.07),
-      ],
-      stops: const [0.0, 0.65, 1.0],
-    ).createShader(headBounds);
-
-    final headPaint = Paint()
-      ..shader = headShader
-      ..style = PaintingStyle.fill;
+    final headCache = _getHeadCache(skin);
+    final headPaint = headCache.headPaint;
     final headOutlinePaint = Paint()
       ..color = _storybookInkColor(skin.id)
       ..style = PaintingStyle.stroke
@@ -1046,10 +1180,10 @@ class PetPainter extends CustomPainter {
       canvas.drawOval(rightJowl, headOutlinePaint);
       canvas.drawOval(chinRect, headOutlinePaint);
       canvas.drawOval(chubbyRect, headOutlinePaint);
-      canvas.drawOval(chubbyRect, headPaint);
-      canvas.drawOval(leftJowl, headPaint);
-      canvas.drawOval(rightJowl, headPaint);
-      canvas.drawOval(chinRect, headPaint);
+      _drawHeadShape(canvas, chubbyRect, headPaint, headCenter);
+      _drawHeadShape(canvas, leftJowl, headPaint, headCenter);
+      _drawHeadShape(canvas, rightJowl, headPaint, headCenter);
+      _drawHeadShape(canvas, chinRect, headPaint, headCenter);
     } else if (skin.id == 'cat_siamese') {
       // 暹罗猫东方楔形 V 脸 (Sleek Wedge Head - 尖锐贵气小下巴，无发腮)
       final wedgeHead = Path()
@@ -1059,7 +1193,7 @@ class PetPainter extends CustomPainter {
         ..quadraticBezierTo(headCenter.dx, headCenter.dy + 42, headCenter.dx - 12, headCenter.dy + 38)
         ..cubicTo(headCenter.dx - 38, headCenter.dy + 18, headCenter.dx - 48, headCenter.dy - 10, headCenter.dx - 48, headCenter.dy - 32)
         ..close();
-      canvas.drawPath(wedgeHead, headPaint);
+      _drawHeadPath(canvas, wedgeHead, headPaint, headCenter);
       canvas.drawPath(wedgeHead, headOutlinePaint);
     } else if (skin.id == 'cat_ragdoll' || skin.id == 'cat_persian_white' || skin.id == 'cat_maine_coon' || skin.id == 'cat_sakura_peach') {
       // 布偶/临清狮子/缅因/樱花：仙气长毛侧脸飞毛 (Fluffy Cheek Tufts)
@@ -1086,18 +1220,18 @@ class PetPainter extends CustomPainter {
       canvas.drawPath(leftTufts, headOutlinePaint);
       canvas.drawPath(rightTufts, headOutlinePaint);
       canvas.drawOval(fluffyRect, headOutlinePaint);
-      canvas.drawOval(fluffyRect, headPaint);
-      canvas.drawPath(leftTufts, headPaint);
-      canvas.drawPath(rightTufts, headPaint);
+      _drawHeadShape(canvas, fluffyRect, headPaint, headCenter);
+      _drawHeadPath(canvas, leftTufts, headPaint, headCenter);
+      _drawHeadPath(canvas, rightTufts, headPaint, headCenter);
     } else if (skin.id == 'cat_orange') {
       // 中华大橘：暖融融大圆头
       final orangeRect = Rect.fromCenter(center: headCenter, width: 122, height: 98);
-      canvas.drawOval(orangeRect, headPaint);
+      _drawHeadShape(canvas, orangeRect, headPaint, headCenter);
       canvas.drawOval(orangeRect, headOutlinePaint);
     } else {
       // 标准圆润大脑袋
       final stdRect = Rect.fromCenter(center: headCenter, width: 116, height: 96);
-      canvas.drawOval(stdRect, headPaint);
+      _drawHeadShape(canvas, stdRect, headPaint, headCenter);
       canvas.drawOval(stdRect, headOutlinePaint);
     }
 
@@ -1107,30 +1241,10 @@ class PetPainter extends CustomPainter {
       width: 52,
       height: 24,
     );
-    final foreheadGlowPaint = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          Colors.white.withValues(alpha: 0.15),
-          Colors.white.withValues(alpha: 0.0),
-        ],
-      ).createShader(foreheadGlowRect);
-    canvas.drawOval(foreheadGlowRect, foreheadGlowPaint);
+    _drawHeadShape(canvas, foreheadGlowRect, headCache.foreheadGlowPaint, headCenter);
 
     // 头部轮廓柔和微绒光 (Head Silhouette Rim Glow - 逼真绒毛微光层)
-    final headRimPaint = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-0.22, -0.32),
-        radius: 0.98,
-        colors: [
-          Colors.transparent,
-          _lighten(headBaseColor, 0.28).withValues(alpha: 0.0),
-          _lighten(headBaseColor, 0.28).withValues(alpha: 0.30),
-        ],
-        stops: const [0.0, 0.85, 1.0],
-      ).createShader(headBounds)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0;
-    canvas.drawOval(headBounds, headRimPaint);
+    _drawHeadShape(canvas, headBounds, headCache.headRimPaint, headCenter);
 
     // 脑袋斑纹与皮肤特色 (三花/橘猫/暹罗/布偶/美短/奶牛/金渐层/银渐层/缅因/樱花)
     if (skin.id == 'cat_tuxedo') {
@@ -1278,6 +1392,16 @@ class PetPainter extends CustomPainter {
     // 正面视角：五官沿 3D 球形头面轻柔滑动
     final faceCenter = Offset(headCenter.dx + featureShiftX, headCenter.dy);
 
+    // 追尾转身：五官整体横向收窄，转到侧脸时收成一条线并滑出视野，
+    // 之后由后脑勺接管 —— 正背面之间不再有硬切换
+    final double faceYawScale = (state == 'HAPPY_SPIN')
+        ? ((_spinHeadCos - 0.06) / 0.94).clamp(0.0, 1.0)
+        : 1.0;
+    canvas.save();
+    canvas.translate(faceCenter.dx, faceCenter.dy);
+    canvas.scale(faceYawScale < 0.001 ? 0.001 : faceYawScale, 1.0);
+    canvas.translate(-faceCenter.dx, -faceCenter.dy);
+
     // 腮红 (日系手绘柔雾桃粉腮红：慢眨眼/抚摸/开心时红晕更饱满)
     final blushOpacity = (isSlowBlink || petProgress > 0 || state == 'HAPPY_SPIN' || state == 'KNEADING_BISCUITS') ? 0.52 : 0.28;
     for (final side in const [-1.0, 1.0]) {
@@ -1307,6 +1431,8 @@ class PetPainter extends CustomPainter {
 
     // 面部配饰 (黑框眼镜、酷炫墨镜、极客全息战术目镜)
     _drawFaceDecorations(canvas, faceCenter);
+
+    canvas.restore(); // 结束五官转身压缩
 
     // 头部帽子配饰 (随头部呼吸与歪头动态联动)
     _drawHeadDecorations(canvas, headCenter);
@@ -1763,8 +1889,8 @@ class PetPainter extends CustomPainter {
       gazeX = dx;
       gazeY = dy;
     } else if (state == 'HAPPY_SPIN') {
-      // 🐱 追尾巴：眼神死死锁定身侧前方疯狂摇晃挑逗的尾尖！
-      gazeX = 3.8 + math.sin(animTime * 14.0) * 1.0;
+      // 🐱 追尾巴：眼神跟着尾巴尖走（尾巴在屁股朝外的那一侧）
+      gazeX = (_spinHeadSin * 3.4 + math.sin(animTime * 14.0) * 0.8).clamp(-4.5, 4.5);
       gazeY = 2.8;
     } else if (state == 'IDLE') {
       // 待机眼神流转：四处好奇瞄看，手机倾斜时随重力感应偏转
@@ -2235,10 +2361,16 @@ class PetPainter extends CustomPainter {
 
     // 背身视角：在身体后方两侧露出可爱后脚爪
     if (isBackView) {
-      canvas.drawOval(Rect.fromCenter(center: const Offset(-24, 60), width: 22, height: 16), pawPaint);
-      canvas.drawOval(Rect.fromCenter(center: const Offset(-24, 60), width: 22, height: 16), pawBorder);
-      canvas.drawOval(Rect.fromCenter(center: const Offset(24, 60), width: 22, height: 16), pawPaint);
-      canvas.drawOval(Rect.fromCenter(center: const Offset(24, 60), width: 22, height: 16), pawBorder);
+      // 追尾时后爪也要跟着圈数倒腾，不能钉在原地
+      final stride = (state == 'HAPPY_SPIN')
+          ? math.sin(_spinOrbit * 4.0) * 6.0 * _spinChase
+          : 0.0;
+      final shift = (state == 'HAPPY_SPIN') ? _spinHeadSin * 10.0 : 0.0;
+      for (final side in const [-1.0, 1.0]) {
+        final c = Offset(side * 24.0 + shift, 60.0 - side * stride);
+        canvas.drawOval(Rect.fromCenter(center: c, width: 22, height: 16), pawPaint);
+        canvas.drawOval(Rect.fromCenter(center: c, width: 22, height: 16), pawBorder);
+      }
       return;
     }
 
@@ -2411,13 +2543,12 @@ class PetPainter extends CustomPainter {
     }
 
     if (state == 'HAPPY_SPIN') {
-      // 🐱 追尾巴：双前爪交替向前猛扑拨抓尾尖，小爪爪急促踩地狂奔！
-      final swatCycle = animTime * 18.0;
-      final swat1 = math.sin(swatCycle) * 6.5;
-      final swat2 = math.cos(swatCycle) * 6.5;
+      // 🐱 追尾巴：双前爪按圈数交替迈步，步频和身体位移绑定（转慢脚就慢）
+      final stride = math.sin(_spinOrbit * 4.0) * 7.0 * _spinChase;
+      final shift = _spinHeadSin * 14.0;
       _drawPlumpSegmentedPaw(
         canvas,
-        Offset(-20 + swat1 * 0.5, 52 + swat1),
+        Offset(-20 + shift, 52 - stride),
         pawW,
         pawH,
         Color(skin.primaryColor),
@@ -2425,7 +2556,7 @@ class PetPainter extends CustomPainter {
       );
       _drawPlumpSegmentedPaw(
         canvas,
-        Offset(20 - swat2 * 0.5, 52 + swat2),
+        Offset(20 + shift, 52 + stride),
         pawW,
         pawH,
         Color(skin.primaryColor),
@@ -4027,16 +4158,26 @@ class PetPainter extends CustomPainter {
 
     // 6. 欢喜转圈 (星光与金星 3D 环绕光环)
     else if (state == 'HAPPY_SPIN') {
-      for (int i = 0; i < 6; i++) {
-        final angle = animTime * 8.5 + i * (math.pi / 3);
-        final sx = math.cos(angle) * 62.0;
-        final sy = -14.0 + math.sin(angle) * 22.0;
-        final depth = math.sin(angle);
-        final starSize = depth > 0 ? 17.0 : 12.0;
-        final spPainter = (i % 2 == 0)
-            ? (depth > 0 ? _kSparkle17Painter : _kSparkle12Painter)
-            : (depth > 0 ? _kStar17Painter : _kStar12Painter);
-        spPainter.paint(canvas, Offset(sx - starSize / 2, sy - starSize / 2));
+      // 星光只在真正跑起来时出现，并跟着圈数一起绕（预备/收势时收拢消失）
+      final intensity = _spinChase;
+      if (intensity > 0.03) {
+        final k = 0.35 + 0.65 * intensity;
+        for (int i = 0; i < 6; i++) {
+          final angle = _spinOrbit * 2.0 + i * (math.pi / 3);
+          final radius = 62.0 * k;
+          final sx = math.cos(angle) * radius;
+          final sy = -14.0 + math.sin(angle) * radius * 0.35;
+          final depth = math.sin(angle);
+          final starSize = depth > 0 ? 17.0 : 12.0;
+          final spPainter = (i % 2 == 0)
+              ? (depth > 0 ? _kSparkle17Painter : _kSparkle12Painter)
+              : (depth > 0 ? _kStar17Painter : _kStar12Painter);
+          canvas.save();
+          canvas.translate(sx, sy);
+          canvas.scale(k, k);
+          spPainter.paint(canvas, Offset(-starSize / 2, -starSize / 2));
+          canvas.restore();
+        }
       }
     }
   }
@@ -4110,6 +4251,7 @@ class PetPainter extends CustomPainter {
         isSlowBlink != oldDelegate.isSlowBlink ||
         userScale != oldDelegate.userScale ||
         tiltX != oldDelegate.tiltX ||
+        stateElapsed != oldDelegate.stateElapsed ||
         focusLean != oldDelegate.focusLean ||
         _skinId != oldDelegate._skinId ||
         _habitat != oldDelegate._habitat ||
@@ -4118,6 +4260,101 @@ class PetPainter extends CustomPainter {
         _decorationsKey != oldDelegate._decorationsKey ||
         decorationLayer != oldDelegate.decorationLayer;
   }
+}
+
+/// 追尾转圈的时间轴编排（单位：秒，总长 5.2 秒，与页面里该动作的时长对齐）。
+///
+/// 以前这个动作是「匀速抖动」：从第一帧就全速转，5 秒后戛然而止，
+/// 既没有起势也没有收势，看起来像一段循环素材而不是一只活猫。
+/// 现在拆成五段：预备下蹲 → 加速 → 匀速狂转 → 减速 → 停稳回弹。
+class _SpinTimeline {
+  /// 动作总长
+  static const double total = 5.2;
+
+  /// 预备结束（压低重心、尾巴挑逗，尚未开跑）
+  static const double windupEnd = 0.55;
+
+  /// 加速结束（达到全速）
+  static const double accelEnd = 1.35;
+
+  /// 开始减速
+  static const double decelStart = 3.85;
+
+  /// 完全停稳
+  static const double stopAt = 4.65;
+
+  /// 总圈数。必须是整数：停稳时正好转回正面，不会卡在侧脸或后脑勺。
+  static const int turns = 3;
+
+  /// 跑动段总长（预备结束 → 完全停稳）
+  static const double _span = stopAt - windupEnd;
+
+  /// 加速段 / 减速段各占跑动段的比例
+  static const double _rampIn = (accelEnd - windupEnd) / _span;
+  static const double _rampOut = (stopAt - decelStart) / _span;
+
+  /// 梯形速度曲线下的总面积（全速段 + 两个斜坡）
+  static const double _area = 1.0 - _rampIn * 0.5 - _rampOut * 0.5;
+
+  /// 绕圈进度 0..1（梯形速度曲线的积分，起止速度都是 0）
+  static double turnProgress(double t) {
+    if (t <= windupEnd) return 0.0;
+    if (t >= stopAt) return 1.0;
+    final u = (t - windupEnd) / _span;
+    double area;
+    if (u < _rampIn) {
+      final x = u / _rampIn;
+      area = _rampIn * (x * x * x - 0.5 * x * x * x * x);
+    } else if (u <= 1.0 - _rampOut) {
+      area = _rampIn * 0.5 + (u - _rampIn);
+    } else {
+      final y = (1.0 - u) / _rampOut;
+      area = _area - _rampOut * (y * y * y - 0.5 * y * y * y * y);
+    }
+    return (area / _area).clamp(0.0, 1.0);
+  }
+
+  /// 追尾强度 0..1：预备与收势时为 0，全速时为 1
+  static double chase(double t) {
+    if (t <= windupEnd || t >= stopAt) return 0.0;
+    final u = (t - windupEnd) / _span;
+    if (u < _rampIn) {
+      final x = u / _rampIn;
+      return x * x * (3.0 - 2.0 * x);
+    }
+    if (u <= 1.0 - _rampOut) return 1.0;
+    final y = (1.0 - u) / _rampOut;
+    return y * y * (3.0 - 2.0 * y);
+  }
+
+  /// 预备下蹲量 0..1：先压低蓄力，起跑后迅速释放
+  static double crouch(double t) {
+    if (t <= 0.0 || t >= accelEnd) return 0.0;
+    if (t < windupEnd) {
+      return math.sin((t / windupEnd) * math.pi * 0.5);
+    }
+    final x = (t - windupEnd) / (accelEnd - windupEnd);
+    return (1.0 - x) * (1.0 - x);
+  }
+
+  /// 收势回弹：停稳后两下递减的余震
+  static double settle(double t) {
+    if (t <= stopAt) return 0.0;
+    final x = ((t - stopAt) / (total - stopAt)).clamp(0.0, 1.0);
+    return math.sin(x * math.pi * 3.0) * (1.0 - x) * 0.8;
+  }
+}
+
+class _HeadPaintCache {
+  final Paint headPaint;
+  final Paint foreheadGlowPaint;
+  final Paint headRimPaint;
+
+  const _HeadPaintCache({
+    required this.headPaint,
+    required this.foreheadGlowPaint,
+    required this.headRimPaint,
+  });
 }
 
 class _BodyPaintCache {

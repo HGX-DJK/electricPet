@@ -1,8 +1,14 @@
 import 'dart:async';
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
 import '../../widgets/bouncy_touch_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../models/pet_model.dart';
+import '../../services/memory_share_card.dart';
 import '../../services/sound_service.dart';
 import '../../theme/poko_theme.dart';
 
@@ -100,6 +106,8 @@ class _MemoryAlbumDialogState extends State<MemoryAlbumDialog> {
   int _selectedCardIndex = 0;
   bool _isFlashing = false;
   String? _lastSnapMessage;
+  bool _isExporting = false;
+  String? _exportMessage;
 
   /// 纪念发生的那天是"陪伴第几天"
   int _dayOf(MemoryEntry entry) {
@@ -132,6 +140,45 @@ class _MemoryAlbumDialogState extends State<MemoryAlbumDialog> {
         setState(() => _isFlashing = false);
       }
     });
+  }
+
+  /// 把当前选中的纪念卡渲染成一张分享图。
+  Future<Uint8List> _renderShareCard(MemoryEntry entry) =>
+      renderMemoryShareCard(entry: entry, model: widget.model);
+
+  /// 导出当前选中的纪念照并拉起系统分享面板。
+  Future<void> _exportAndShare() async {
+    if (_isExporting) return;
+    final memories = widget.model.memories;
+    if (memories.isEmpty) return;
+    final entry = memories[_selectedCardIndex.clamp(0, memories.length - 1)];
+
+    setState(() {
+      _isExporting = true;
+      _exportMessage = null;
+    });
+
+    try {
+      final bytes = await _renderShareCard(entry);
+      final dir = await getTemporaryDirectory();
+      final safeId = entry.id.replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_');
+      final file = File('${dir.path}/poko_memory_$safeId.png');
+      await file.writeAsBytes(bytes, flush: true);
+
+      await SharePlus.instance.share(
+        ShareParams(
+          files: <XFile>[XFile(file.path, mimeType: 'image/png')],
+          text: '波可的时光纪念：${entry.title}（${entry.dateText}）',
+        ),
+      );
+      if (!mounted) return;
+      setState(() => _exportMessage = '纪念照已生成：${file.path}');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _exportMessage = '导出失败：$e');
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
   }
 
   @override
@@ -424,6 +471,48 @@ class _MemoryAlbumDialogState extends State<MemoryAlbumDialog> {
                       ),
                     ),
                   ),
+
+                  // 导出并分享当前选中的那张纪念照
+                  if (memories.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: PokoSpacing.sm),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _isExporting ? null : _exportAndShare,
+                        icon: Text(
+                          _isExporting ? '⏳' : '📤',
+                          style: const TextStyle(fontSize: PokoFont.body),
+                        ),
+                        label: Text(
+                          _isExporting ? '正在生成纪念照…' : '导出并分享这张纪念照',
+                          style: const TextStyle(
+                            fontSize: PokoFont.body,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: t.accent,
+                          side: BorderSide(
+                            color: t.accent.withValues(alpha: 0.6),
+                            width: 1.4,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: PokoSpacing.sm + 2,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(PokoRadius.md),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (_exportMessage != null) ...<Widget>[
+                      const SizedBox(height: PokoSpacing.sm),
+                      Text(
+                        _exportMessage!,
+                        style: TextStyle(fontSize: PokoFont.tiny, color: t.textMuted),
+                      ),
+                    ],
+                  ],
                 ],
               );
             },
@@ -558,3 +647,4 @@ class _MemoryAlbumDialogState extends State<MemoryAlbumDialog> {
     );
   }
 }
+

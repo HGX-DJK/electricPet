@@ -147,26 +147,8 @@ class HabitatFlooring extends StatelessWidget {
             left: 0,
             right: 0,
             height: 28,
-            child: AnimatedBuilder(
-              animation: idleAnimation,
-              builder: (context, _) {
-                final shift = math.sin(idleAnimation.value * 2 * math.pi) * 3.0;
-                return Container(
-                  height: 24 + shift,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        PokoPalette.cyan_500.withValues(alpha: 0.55),
-                        const Color(0xFF67E8F9).withValues(alpha: 0.35),
-                        Colors.white.withValues(alpha: 0.85),
-                      ],
-                    ),
-                    borderRadius: const BorderRadius.vertical(bottom: Radius.elliptical(200, 16)),
-                  ),
-                );
-              },
+            child: CustomPaint(
+              painter: _BeachWavePainter(idleAnimation),
             ),
           ),
           const Positioned(
@@ -369,22 +351,14 @@ class HabitatBackdropBuilder {
   /// 场景 1 背景：暗夜极客全屏代码雨与 HUD 终端
   static List<Widget> _buildNeonMatrixBackdrop(Size screenSize, double floorTop, Animation<double> idleAnimation) {
     return [
-      for (int col = 0; col < 8; col++)
-        Positioned(
-          left: 12.0 + (col * (screenSize.width - 24) / 7),
-          top: ((col * 37.0 + idleAnimation.value * 280.0) % (floorTop - 20)),
-          child: IgnorePointer(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('λ', style: TextStyle(fontSize: PokoFont.caption, color: Colors.white.withValues(alpha: 0.9), fontWeight: FontWeight.bold)),
-                Text('0', style: TextStyle(fontSize: PokoFont.tiny, color: PokoPalette.neon_cyan.withValues(alpha: 0.7))),
-                Text('1', style: TextStyle(fontSize: PokoFont.tiny, color: PokoPalette.emerald_500.withValues(alpha: 0.6))),
-                Text('{', style: TextStyle(fontSize: PokoFont.microSm, color: PokoPalette.emerald_500.withValues(alpha: 0.35))),
-              ],
-            ),
+      // 代码雨整层交给一个画笔：字形只排版一次，位置逐帧在 paint() 里算
+      Positioned.fill(
+        child: IgnorePointer(
+          child: CustomPaint(
+            painter: _MatrixRainPainter(animation: idleAnimation, floorTop: floorTop),
           ),
         ),
+      ),
       Positioned(
         top: 66,
         left: screenSize.width * 0.5 - 110,
@@ -701,19 +675,136 @@ class HabitatBackdropBuilder {
           ],
         ),
       ),
-      for (int i = 0; i < 7; i++)
-        Positioned(
-          left: ((i * 53.0 + idleAnimation.value * 240.0) % screenSize.width),
-          top: ((i * 41.0 + idleAnimation.value * 320.0) % (floorTop + 120.0)),
-          child: IgnorePointer(
-            child: Transform.rotate(
-              angle: i * 0.7 + idleAnimation.value * 3.14,
-              child: const Text('🌸', style: TextStyle(fontSize: PokoFont.bodyMd)),
-            ),
+      // 花瓣整层交给一个画笔：emoji 只排版一次，飘落与自转逐帧在 paint() 里算
+      Positioned.fill(
+        child: IgnorePointer(
+          child: CustomPaint(
+            painter: _SakuraPetalPainter(animation: idleAnimation, floorTop: floorTop),
           ),
         ),
+      ),
     ];
   }
+}
+
+/// 海滩浪缘：跟着呼吸时钟起伏。
+///
+/// 以前是 AnimatedBuilder + Container，每帧都要重建 widget 并重做一遍渐变装饰；
+/// 现在画笔自己订阅时钟，widget 树只建一次。
+class _BeachWavePainter extends CustomPainter {
+  _BeachWavePainter(this.animation) : super(repaint: animation);
+
+  final Animation<double> animation;
+
+  /// 渐变只跟宽度有关，按宽度缓存，避免每帧新建原生着色器
+  static final Map<int, Shader> _shaderCache = <int, Shader>{};
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0) return;
+    final shift = math.sin(animation.value * 2 * math.pi) * 3.0;
+    final rect = Rect.fromLTWH(0, 0, size.width, 24 + shift);
+    final shader = _shaderCache.putIfAbsent(size.width.round(), () {
+      return LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          PokoPalette.cyan_500.withValues(alpha: 0.55),
+          const Color(0xFF67E8F9).withValues(alpha: 0.35),
+          Colors.white.withValues(alpha: 0.85),
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, 28));
+    });
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        rect,
+        bottomLeft: const Radius.elliptical(200, 16),
+        bottomRight: const Radius.elliptical(200, 16),
+      ),
+      Paint()..shader = shader,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _BeachWavePainter old) => false;
+}
+
+/// 极客房代码雨：8 列字符沿墙面下落。
+///
+/// 原来这层是 8 个 Positioned + Column + Text，而且**没有订阅动画**——
+/// 只在父级偶尔重建时跳一下，几乎是静止的。现在改成画笔驱动，才真正流动起来。
+class _MatrixRainPainter extends CustomPainter {
+  _MatrixRainPainter({required this.animation, required this.floorTop})
+      : super(repaint: animation);
+
+  final Animation<double> animation;
+  final double floorTop;
+
+  static final List<TextPainter> _glyphs = _layoutGlyphs();
+
+  static List<TextPainter> _layoutGlyphs() {
+    TextPainter make(String s, TextStyle style) => TextPainter(
+          text: TextSpan(text: s, style: style),
+          textDirection: TextDirection.ltr,
+        )..layout();
+    return <TextPainter>[
+      make('λ', TextStyle(fontSize: PokoFont.caption, color: Colors.white.withValues(alpha: 0.9), fontWeight: FontWeight.bold)),
+      make('0', TextStyle(fontSize: PokoFont.tiny, color: PokoPalette.neon_cyan.withValues(alpha: 0.7))),
+      make('1', TextStyle(fontSize: PokoFont.tiny, color: PokoPalette.emerald_500.withValues(alpha: 0.6))),
+      make('{', TextStyle(fontSize: PokoFont.microSm, color: PokoPalette.emerald_500.withValues(alpha: 0.35))),
+    ];
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final span = floorTop - 20;
+    if (span <= 0 || size.width <= 0) return;
+    for (int col = 0; col < 8; col++) {
+      final x = 12.0 + (col * (size.width - 24) / 7);
+      double y = (col * 37.0 + animation.value * 280.0) % span;
+      for (final glyph in _glyphs) {
+        glyph.paint(canvas, Offset(x, y));
+        y += glyph.height;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MatrixRainPainter old) => old.floorTop != floorTop;
+}
+
+/// 榻榻米房樱花瓣：7 片花瓣飘落并自转。
+///
+/// 与代码雨同因：原来没有订阅动画，几乎静止；现在由画笔驱动。
+class _SakuraPetalPainter extends CustomPainter {
+  _SakuraPetalPainter({required this.animation, required this.floorTop})
+      : super(repaint: animation);
+
+  final Animation<double> animation;
+  final double floorTop;
+
+  static final TextPainter _petal = TextPainter(
+    text: const TextSpan(text: '🌸', style: TextStyle(fontSize: PokoFont.bodyMd)),
+    textDirection: TextDirection.ltr,
+  )..layout();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final spanY = floorTop + 120.0;
+    if (spanY <= 0 || size.width <= 0) return;
+    for (int i = 0; i < 7; i++) {
+      final cx = (i * 53.0 + animation.value * 240.0) % size.width;
+      final cy = (i * 41.0 + animation.value * 320.0) % spanY;
+      canvas.save();
+      canvas.translate(cx, cy);
+      canvas.rotate(i * 0.7 + animation.value * 3.14);
+      _petal.paint(canvas, Offset(-_petal.width / 2, -_petal.height / 2));
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SakuraPetalPainter old) => old.floorTop != floorTop;
 }
 
 /// 房间全景底图（卡通模式自动使用日系绘本插画房；写实皮肤自动切换写实实景房，支持昼夜交叉淡入淡出与陀螺仪视差）
