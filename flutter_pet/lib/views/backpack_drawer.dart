@@ -29,6 +29,22 @@ class PokoBackpackDrawer extends StatelessWidget {
   final VoidCallback? onStatsTap;
   final VoidCallback? onReminderTap;
 
+  /// 星愿扭蛋 / 时光相册（扭蛋原先是主界面右下角的悬浮球，收到这里给主界面减负）
+  final VoidCallback? onGachaTap;
+  final VoidCallback? onAlbumTap;
+
+  /// 环境开关的初始状态与回调（原先是顶部右岛那排微晶按钮）。
+  /// 抽屉是一次性构造的弹层，不会跟着主界面重建，所以面板自己维护开关状态。
+  final bool soundEnabled;
+  final String ambientMode;
+  final bool footprintsEnabled;
+  final bool manualSky;
+  final bool isNightSky;
+  final VoidCallback? onSoundToggle;
+  final VoidCallback? onAmbientToggle;
+  final VoidCallback? onFootprintsToggle;
+  final VoidCallback? onSkyToggle;
+
   const PokoBackpackDrawer({
     super.key,
     required this.model,
@@ -48,6 +64,17 @@ class PokoBackpackDrawer extends StatelessWidget {
     this.onFocusTap,
     this.onStatsTap,
     this.onReminderTap,
+    this.onGachaTap,
+    this.onAlbumTap,
+    this.soundEnabled = true,
+    this.ambientMode = 'none',
+    this.footprintsEnabled = true,
+    this.manualSky = false,
+    this.isNightSky = false,
+    this.onSoundToggle,
+    this.onAmbientToggle,
+    this.onFootprintsToggle,
+    this.onSkyToggle,
   });
 
   @override
@@ -273,7 +300,28 @@ class PokoBackpackDrawer extends StatelessWidget {
             ),
             const SizedBox(height: 14),
 
-            // 3. 规整清爽 6 宫格功能卡片矩阵 (2列 x 3行，无冗余去重)
+            // 2.2 环境开关（原先是顶部右岛那排微晶按钮，收进抽屉给主界面减负）
+            // 放在宫格**之前**：抽屉一打开就能看到，不用往下翻。
+            if (onSoundToggle != null ||
+                onAmbientToggle != null ||
+                onFootprintsToggle != null ||
+                onSkyToggle != null) ...<Widget>[
+              _EnvSwitchPanel(
+                isNight: isNight,
+                soundEnabled: soundEnabled,
+                ambientMode: ambientMode,
+                footprintsEnabled: footprintsEnabled,
+                manualSky: manualSky,
+                isNightSky: isNightSky,
+                onSoundToggle: onSoundToggle,
+                onAmbientToggle: onAmbientToggle,
+                onFootprintsToggle: onFootprintsToggle,
+                onSkyToggle: onSkyToggle,
+              ),
+              const SizedBox(height: 14),
+            ],
+
+            // 3. 规整清爽 8 宫格功能卡片矩阵 (2列 x 4行，无冗余去重)
             GridView.count(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -372,6 +420,33 @@ class PokoBackpackDrawer extends StatelessWidget {
                   onTap: () {
                     Navigator.of(context).pop();
                     onMemoTap();
+                  },
+                ),
+                // 7. 星愿扭蛋（原先是主界面右下角的悬浮球）
+                _BackpackCard(
+                  key: const ValueKey('cyber_gacha_fab'),
+                  icon: '🎁',
+                  title: '星愿扭蛋',
+                  subtitle: '抽盲盒换装扮',
+                  badgeText: '扭蛋',
+                  badgeColor: PokoPalette.violet_500,
+                  accentColor: PokoPalette.violet_500,
+                  isNight: isNight,
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    onGachaTap?.call();
+                  },
+                ),
+                // 8. 时光相册
+                _BackpackCard(
+                  icon: '📸',
+                  title: '时光相册',
+                  subtitle: '成长纪念手账',
+                  accentColor: PokoPalette.rose_500,
+                  isNight: isNight,
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    onAlbumTap?.call();
                   },
                 ),
               ],
@@ -647,6 +722,7 @@ class _BackpackCard extends StatefulWidget {
   final VoidCallback onTap;
 
   const _BackpackCard({
+    super.key,
     required this.icon,
     required this.title,
     required this.subtitle,
@@ -771,6 +847,228 @@ class _BackpackCardState extends State<_BackpackCard> {
             ],
           ),
         ),
+    );
+  }
+}
+
+
+/// 环境开关面板：声音 / 白噪音 / 爪印 / 天象。
+///
+/// 抽屉是打开时一次性构造的弹层，主界面的 setState 不会让它重建，
+/// 所以这里自己记住每个开关的状态，点一下就地翻转。
+class _EnvSwitchPanel extends StatefulWidget {
+  const _EnvSwitchPanel({
+    required this.isNight,
+    required this.soundEnabled,
+    required this.ambientMode,
+    required this.footprintsEnabled,
+    required this.manualSky,
+    required this.isNightSky,
+    this.onSoundToggle,
+    this.onAmbientToggle,
+    this.onFootprintsToggle,
+    this.onSkyToggle,
+  });
+
+  final bool isNight;
+  final bool soundEnabled;
+  final String ambientMode;
+  final bool footprintsEnabled;
+  final bool manualSky;
+  final bool isNightSky;
+  final VoidCallback? onSoundToggle;
+  final VoidCallback? onAmbientToggle;
+  final VoidCallback? onFootprintsToggle;
+  final VoidCallback? onSkyToggle;
+
+  @override
+  State<_EnvSwitchPanel> createState() => _EnvSwitchPanelState();
+}
+
+class _EnvSwitchPanelState extends State<_EnvSwitchPanel> {
+  late bool _sound = widget.soundEnabled;
+  late String _ambient = widget.ambientMode;
+  late bool _footprints = widget.footprintsEnabled;
+  late bool _manualSky = widget.manualSky;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: widget.isNight
+            ? PokoPalette.night_canvas.withValues(alpha: 0.8)
+            : PokoPalette.slate_50,
+        borderRadius: BorderRadius.circular(PokoRadius.md),
+        border: Border.all(
+          color: widget.isNight
+              ? PokoPalette.indigo_700.withValues(alpha: 0.4)
+              : PokoPalette.slate_200,
+          width: 1.2,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  const Text('🎛️ ', style: TextStyle(fontSize: PokoFont.body)),
+                  Text(
+                    '环境开关',
+                    style: TextStyle(
+                      fontSize: PokoFont.small,
+                      fontWeight: FontWeight.bold,
+                      color: widget.isNight ? PokoPalette.slate_200 : PokoPalette.slate_700,
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                '声音 · 白噪音 · 爪印 · 天象',
+                style: TextStyle(
+                  fontSize: PokoFont.tiny,
+                  color: widget.isNight ? PokoPalette.indigo_400 : PokoPalette.indigo_500,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _EnvChip(
+                  key: const ValueKey('sound_toggle_button'),
+                  isNight: widget.isNight,
+                  active: _sound,
+                  accent: PokoPalette.indigo_500,
+                  icon: _sound ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                  label: '声音',
+                  onTap: () {
+                    setState(() => _sound = !_sound);
+                    widget.onSoundToggle?.call();
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _EnvChip(
+                  key: const ValueKey('ambient_asmr_toggle_button'),
+                  isNight: widget.isNight,
+                  active: _ambient != 'none',
+                  accent: _ambient == 'rain' ? PokoPalette.sky_600 : PokoPalette.violet_500,
+                  icon: _ambient == 'rain'
+                      ? Icons.water_drop_rounded
+                      : (_ambient == 'purr' ? Icons.pets_rounded : Icons.music_note_rounded),
+                  label: '白噪音',
+                  onTap: () {
+                    setState(() => _ambient = _ambient == 'none' ? 'rain' : 'none');
+                    widget.onAmbientToggle?.call();
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _EnvChip(
+                  key: const ValueKey('footprint_toggle_button'),
+                  isNight: widget.isNight,
+                  active: _footprints,
+                  accent: PokoPalette.rose_500,
+                  icon: _footprints ? Icons.pets_rounded : Icons.cleaning_services_rounded,
+                  label: '爪印',
+                  onTap: () {
+                    setState(() => _footprints = !_footprints);
+                    widget.onFootprintsToggle?.call();
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _EnvChip(
+                  key: const ValueKey('sky_rhythm_toggle_button'),
+                  isNight: widget.isNight,
+                  active: _manualSky,
+                  accent: PokoPalette.amber_500,
+                  icon: widget.isNightSky ? Icons.nights_stay_rounded : Icons.wb_sunny_rounded,
+                  label: '天象',
+                  onTap: () {
+                    setState(() => _manualSky = !_manualSky);
+                    widget.onSkyToggle?.call();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 单个环境开关：图标 + 文字，开启时整块染上强调色。
+class _EnvChip extends StatelessWidget {
+  const _EnvChip({
+    super.key,
+    required this.isNight,
+    required this.active,
+    required this.accent,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final bool isNight;
+  final bool active;
+  final Color accent;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.poko(isNight);
+    return BouncyTouchFeedback(
+      scaleDown: 0.94,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+        decoration: BoxDecoration(
+          color: active
+              ? accent.withValues(alpha: isNight ? 0.24 : 0.14)
+              : (isNight ? const Color(0xFF2E2A66) : Colors.white),
+          borderRadius: BorderRadius.circular(PokoRadius.sm),
+          border: Border.all(
+            color: active ? accent.withValues(alpha: 0.55) : t.border,
+            width: 1,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: PokoFont.bodyMd,
+              color: active ? accent : t.textMuted,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: PokoFont.tiny,
+                fontWeight: FontWeight.w600,
+                color: active
+                    ? (isNight ? Colors.white : PokoPalette.slate_700)
+                    : t.textMuted,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import '../../theme/poko_theme.dart';
 import 'package:flutter/material.dart';
+import 'room_layout.dart';
 import 'habitat_painters.dart';
 
 /// 小窝全景地面组件：根据 4 大家园小窝场景 + 默认原木基底渲染立体地面
@@ -864,7 +865,7 @@ class RealisticRoomBackdrop extends StatelessWidget {
     final needsNightVeil = isNight && habitat == 'zen_tatami';
     return IgnorePointer(
       child: Transform.scale(
-        scale: 1.06,
+        scale: kRoomBackdropZoom,
         child: Transform.translate(
           offset: Offset(tiltX * 10.0, 0),
           child: Stack(

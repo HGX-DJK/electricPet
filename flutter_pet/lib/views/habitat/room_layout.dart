@@ -1,0 +1,219 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import 'habitat_scene.dart';
+
+/// 房间底图的放大系数。
+///
+/// [RealisticRoomBackdrop] 用它做轻微推近（避免露边），所以家具锚点换算必须用同一个值，
+/// 否则家具会整体偏移 —— 改这里时两处一起改。
+const double kRoomBackdropZoom = 1.06;
+
+/// 单张房间底图的空间锚点（全部用**归一化图片坐标** 0~1 描述，跟分辨率无关）。
+class RoomSpec {
+  const RoomSpec({
+    required this.imageSize,
+    required this.alignment,
+    required this.floorV,
+    required this.nestV,
+    required this.ceilingV,
+    required this.polaroidUV,
+    this.window,
+  });
+
+  /// 底图原始像素尺寸。
+  final Size imageSize;
+
+  /// 与 [RealisticRoomBackdrop] 里 `Image.asset(alignment: ...)` 保持一致。
+  final Alignment alignment;
+
+  /// 地板线（墙脚踢脚线上沿）所在的纵向位置。
+  final double floorV;
+
+  /// 猫窝（猫平时趴的位置）——尽量落在插画自带的圆毯 / 蒲团上。
+  final double nestV;
+
+  /// 挂串灯的高度（墙顶石膏线）。
+  final double ceilingV;
+
+  /// 拍立得贴纸左上角。
+  final Offset polaroidUV;
+
+  /// 插画窗户的**玻璃区域**；null 表示这张底图不画窗天气。
+  final Rect? window;
+}
+
+/// 各张底图的锚点表。坐标都是对着原图量出来的，改图时要一起复核。
+const Map<String, RoomSpec> _kRoomSpecs = <String, RoomSpec>{
+  // 白天插画房：窗在中景，沙发在左、猫爬架在右，圆毯在地板中段
+  'assets/rooms/cozy_illustrated_day.jpg': RoomSpec(
+    imageSize: Size(756, 1344),
+    alignment: Alignment.center,
+    floorV: 0.52,
+    nestV: 0.63,
+    ceilingV: 0.105,
+    polaroidUV: Offset(0.41, 0.42),
+    window: Rect.fromLTRB(0.335, 0.155, 0.665, 0.40),
+  ),
+  // 夜晚插画房：构图不同（左侧落地灯、右侧书架），圆毯在画面最下方
+  'assets/rooms/cozy_illustrated_night.jpg': RoomSpec(
+    imageSize: Size(756, 1344),
+    alignment: Alignment.center,
+    floorV: 0.545,
+    nestV: 0.80,
+    ceilingV: 0.105,
+    polaroidUV: Offset(0.42, 0.445),
+    window: Rect.fromLTRB(0.335, 0.115, 0.69, 0.43),
+  ),
+  // 禅意插画房：整片榻榻米，蒲团在下方（这张不画窗天气与串灯）
+  'assets/rooms/zen_illustrated_day.jpg': RoomSpec(
+    imageSize: Size(756, 1344),
+    alignment: Alignment.center,
+    floorV: 0.545,
+    nestV: 0.73,
+    ceilingV: 0.12,
+    polaroidUV: Offset(0.42, 0.20),
+  ),
+  // 写实白天客厅：横幅照片，落地窗占满中景
+  'assets/rooms/cozy_living_day.png': RoomSpec(
+    imageSize: Size(1672, 941),
+    alignment: Alignment(0.0, 0.25),
+    floorV: 0.595,
+    nestV: 0.78,
+    ceilingV: 0.03,
+    polaroidUV: Offset(0.395, 0.16),
+    window: Rect.fromLTRB(0.34, 0.02, 0.63, 0.57),
+  ),
+  // 写实夜晚客厅：同构图
+  'assets/rooms/cozy_living_night.png': RoomSpec(
+    imageSize: Size(1672, 941),
+    alignment: Alignment(0.0, 0.25),
+    floorV: 0.595,
+    nestV: 0.78,
+    ceilingV: 0.03,
+    polaroidUV: Offset(0.395, 0.16),
+    window: Rect.fromLTRB(0.34, 0.02, 0.63, 0.57),
+  ),
+  // 写实榻榻米：横幅照片
+  'assets/rooms/zen_tatami_day.png': RoomSpec(
+    imageSize: Size(1672, 941),
+    alignment: Alignment(0.0, 0.25),
+    floorV: 0.58,
+    nestV: 0.75,
+    ceilingV: 0.03,
+    polaroidUV: Offset(0.40, 0.16),
+  ),
+};
+
+/// 房间里的空间锚点（屏幕坐标）。
+///
+/// 房间底图是 `BoxFit.cover` + 轻微推近铺满的，**屏幕上的地板线并不在固定比例处**；
+/// 家具要"站"在插画的地板上，就得先按底图把地板线换算出来。
+/// 没有房间底图的场景（极客房 / 电玩厅 / 海滩）沿用原来的假地板线。
+class RoomLayout {
+  const RoomLayout._({
+    required this.screen,
+    required this.hasRoom,
+    required this.floorTop,
+    required this.nestX,
+    required this.nestY,
+    required this.ceilingY,
+    required this.polaroid,
+    this.windowGlass,
+  });
+
+  final Size screen;
+
+  /// 是否铺了房间底图（家具需要按插画风落地）。
+  final bool hasRoom;
+
+  /// 地板线：猫能走的最高处、家具落地的基准线。
+  final double floorTop;
+
+  final double nestX;
+  final double nestY;
+
+  /// 串灯悬挂高度。
+  final double ceilingY;
+
+  /// 拍立得左上角。
+  final Offset polaroid;
+
+  /// 插画窗户玻璃区域（屏幕矩形）；null 表示不画窗天气。
+  final Rect? windowGlass;
+
+  static RoomLayout of({
+    required Size screen,
+    required String habitat,
+    required bool isNight,
+    required bool illustratedSkin,
+  }) {
+    final path = RealisticRoomBackdrop.assetPathFor(
+      habitat,
+      isNight,
+      illustrated: illustratedSkin,
+    );
+    final spec = path == null ? null : _kRoomSpecs[path];
+    if (spec == null) {
+      final floorTop = (screen.height * 0.33).clamp(240.0, 290.0);
+      return RoomLayout._(
+        screen: screen,
+        hasRoom: false,
+        floorTop: floorTop,
+        nestX: screen.width / 2,
+        nestY: floorTop + 130.0,
+        ceilingY: 92.0,
+        polaroid: const Offset(18.0, 138.0),
+      );
+    }
+
+    final floorTop = _project(screen, spec, 0.0, spec.floorV).dy;
+    final rawNestY = _project(screen, spec, 0.5, spec.nestV).dy;
+    // 猫窝不能压到底部悬浮栏：食水托盘挂在猫窝下方 36px、自身高约 140px，
+    // 悬浮栏顶边在屏幕底部往上约 72px。
+    final minNestY = floorTop + 70.0;
+    final maxNestY = math.max(minNestY, screen.height - 276.0);
+    final nestY = rawNestY.clamp(minNestY, maxNestY);
+
+    final window = spec.window;
+    return RoomLayout._(
+      screen: screen,
+      hasRoom: true,
+      floorTop: floorTop,
+      nestX: screen.width / 2,
+      nestY: nestY,
+      ceilingY: _project(screen, spec, 0.0, spec.ceilingV).dy,
+      polaroid: _project(screen, spec, spec.polaroidUV.dx, spec.polaroidUV.dy),
+      windowGlass: window == null
+          ? null
+          : Rect.fromPoints(
+              _project(screen, spec, window.left, window.top),
+              _project(screen, spec, window.right, window.bottom),
+            ),
+    );
+  }
+
+  /// 把底图上的归一化坐标换算成屏幕坐标。
+  ///
+  /// 复刻 [RealisticRoomBackdrop] 的铺法：cover 等比铺满 → 按 alignment 对齐 →
+  /// 以屏幕中心为原点放大 [kRoomBackdropZoom]。
+  static Offset _project(Size screen, RoomSpec spec, double u, double v) {
+    final scale = math.max(
+      screen.width / spec.imageSize.width,
+      screen.height / spec.imageSize.height,
+    );
+    final drawnWidth = spec.imageSize.width * scale;
+    final drawnHeight = spec.imageSize.height * scale;
+    final originX = (screen.width - drawnWidth) * (spec.alignment.x + 1) / 2;
+    final originY = (screen.height - drawnHeight) * (spec.alignment.y + 1) / 2;
+    final px = originX + u * drawnWidth;
+    final py = originY + v * drawnHeight;
+    final cx = screen.width / 2;
+    final cy = screen.height / 2;
+    return Offset(
+      cx + (px - cx) * kRoomBackdropZoom,
+      cy + (py - cy) * kRoomBackdropZoom,
+    );
+  }
+}

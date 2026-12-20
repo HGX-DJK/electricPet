@@ -35,6 +35,7 @@ import '../widgets/smart_dialogue_bubble.dart';
 import '../widgets/poko_tap_target.dart';
 import 'physics/floor_footprints.dart';
 import 'physics/yarn_ball_widget.dart';
+import 'habitat/room_layout.dart';
 import 'habitat/habitat_scene.dart';
 import 'habitat/atmospheric_lighting_layer.dart';
 import 'habitat/ambient_effects.dart';
@@ -46,7 +47,6 @@ import 'docks/bottom_floating_bar.dart';
 import 'docks/live_wardrobe_dock.dart';
 import 'docks/live_action_dock.dart';
 import 'docks/live_feeding_dock.dart';
-import 'docks/cyber_gacha_fab.dart';
 import '../services/backup_service.dart';
 import 'dialogs/heritage_backup_dialog.dart';
 import 'dialogs/ai_voice_chat_dialog.dart';
@@ -629,7 +629,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
           const minX = 24.0;
           final maxX = _lastScreenSize.width > 100 ? (_lastScreenSize.width - 24.0) : 340.0;
-          final floorTop = (_lastScreenSize.height * 0.33).clamp(240.0, 290.0);
+          final floorTop = _roomLayout(_lastScreenSize).floorTop;
           final minY = floorTop + 20.0;
           final maxY = _lastScreenSize.height > 200 ? (_lastScreenSize.height - 110.0) : 600.0;
 
@@ -689,7 +689,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
             final norm = diff / dist;
             _petX += norm.dx * speed;
             _petY += norm.dy * speed;
-            final floorTop = (_lastScreenSize.height * 0.33).clamp(240.0, 290.0);
+            final floorTop = _roomLayout(_lastScreenSize).floorTop;
             _petX = _petX.clamp(35.0, _lastScreenSize.width - 35.0);
             _petY = _petY.clamp(floorTop + 25.0, _lastScreenSize.height - 115.0);
             _maybeAddFootprint(Offset(_petX, _petY));
@@ -1550,8 +1550,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       if (math.Random().nextDouble() < 0.40) {
         _scheduleOneShot(const Duration(milliseconds: 1800), () {
           if (!_isDragging && !widget.petModel.isSleeping) {
-            final floorTop = (_lastScreenSize.height * 0.33).clamp(240.0, 290.0);
-            final nestY = floorTop + 130.0;
+            final roomLayout = _roomLayout(_lastScreenSize);
+            final nestY = roomLayout.nestY;
             _startWalkingTo(
               78.0,
               nestY + 72.0,
@@ -2330,9 +2330,10 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     if (!mounted || _isDragging || _isLaserMode || _isWardrobeMode || _isActionMode || widget.petModel.isSleeping) return;
     if (_isRoaming) return;
 
-    final floorTop = (screenSize.height * 0.33).clamp(240.0, 290.0);
+    final roomLayout = _roomLayout(screenSize);
     final nestX = screenSize.width / 2;
-    final nestY = floorTop + 130.0;
+    final floorTop = roomLayout.floorTop;
+    final nestY = roomLayout.nestY;
     final rnd = math.Random();
 
     // 45% 概率在 2.5D 房间内自由漫步穿梭视察家具
@@ -2495,9 +2496,10 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
   void _onArrivedAtDestination(String? targetName) {
     _roamTimer?.cancel();
     _squishController.forward(from: 0.0); // 抵达落点轻柔缓冲回弹
-    final floorTop = (_lastScreenSize.height * 0.33).clamp(240.0, 290.0);
+    final roomLayout = _roomLayout(_lastScreenSize);
     final nestX = _lastScreenSize.width / 2;
-    final nestY = floorTop + 130.0;
+    final floorTop = roomLayout.floorTop;
+    final nestY = roomLayout.nestY;
 
     switch (targetName) {
       case 'finger_beckon':
@@ -2735,6 +2737,62 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         onFocusTap: _openFocusSheet,
         onStatsTap: _openStatsSheet,
         onReminderTap: _openReminderSheet,
+        onGachaTap: _openGachaBottomSheet,
+        onAlbumTap: _openMemoryAlbum,
+        soundEnabled: SoundService.soundEnabled,
+        ambientMode: SoundService.ambientMode,
+        footprintsEnabled: widget.petModel.enableFootprints,
+        manualSky: _skyManualMode != -1,
+        isNightSky: isNight,
+        onSoundToggle: _toggleSound,
+        onAmbientToggle: _cycleAmbientSound,
+        onFootprintsToggle: _toggleFootprints,
+        onSkyToggle: _cycleSkyTheme,
+      ),
+    );
+  }
+
+  /// 音效开关（顶部右岛与背包抽屉共用）
+  void _toggleSound() {
+    setState(() {
+      SoundService.soundEnabled = !SoundService.soundEnabled;
+    });
+    // 同时写回模型落盘 —— 否则重启 App 后音效会自动恢复成「开」，
+    // 用户会以为这个开关失灵了。
+    widget.petModel.setSoundEnabled(SoundService.soundEnabled);
+    if (SoundService.soundEnabled) {
+      _showDialogueBubble('波可的声音已开启啦！🐾', speak: true);
+    } else {
+      _showDialogueBubble('波可静音啦，安静地陪着你~ 🤫', speak: false);
+    }
+  }
+
+  /// 肉垫爪印开关（顶部右岛与背包抽屉共用）
+  void _toggleFootprints() {
+    setState(() {
+      widget.petModel.toggleFootprints();
+      if (!widget.petModel.enableFootprints) {
+        _footprints.clear();
+      }
+    });
+    _vibrate('light');
+    _showDialogueBubble(
+      widget.petModel.enableFootprints
+          ? '已开启温润小猫肉垫爪印~ 🐾'
+          : '已收起爪印，保持地板纯净洁白✨',
+      duration: const Duration(seconds: 3),
+    );
+  }
+
+  /// 打开时光纪念相册
+  void _openMemoryAlbum() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => MemoryAlbumDialog(
+        model: widget.petModel,
+        isNight: _isNightMode,
       ),
     );
   }
@@ -2983,7 +3041,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       }
     });
 
-    final floorTop = (_lastScreenSize.height * 0.33).clamp(240.0, 290.0);
+    final floorTop = _roomLayout(_lastScreenSize).floorTop;
     const plantCenterX = 24.0 + 24.0;
     // 盆栽下沉后草叶所在的高度（见 _kPlantTopOffset 注释）
     final plantCenterY = floorTop + _kPlantTopOffset + 26.0;
@@ -3149,7 +3207,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     });
 
     // 精准定位在右上角猫抓柱真实几何中心
-    final floorTop = (_lastScreenSize.height * 0.33).clamp(240.0, 290.0);
+    final floorTop = _roomLayout(_lastScreenSize).floorTop;
     final postCenterX = _lastScreenSize.width - 24.0 - 24.0;
     final postCenterY = floorTop + 16.0 + 26.0;
 
@@ -3300,15 +3358,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _spawnTextParticle(const Offset(20, 105), '珍藏回忆 💕', PokoPalette.pink_500);
     _showDialogueBubble('相框里是初遇那天拍的纪念照~ 正在翻开波可的专属时光手账！🥰📷', duration: const Duration(seconds: 4));
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => MemoryAlbumDialog(
-        model: widget.petModel,
-        isNight: _isNightMode,
-      ),
-    );
+    _openMemoryAlbum();
   }
 
   /// 家具交互：轻触云朵暖暖窝 (波可舒适归窝，享受幸福踩奶特技与呼噜 ASMR)
@@ -3873,9 +3923,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
     // 6. 摸肉垫 / 肚皮其他区域
     if (localPos.dy > 120) {
-      final floorTop = (screenSize.height * 0.33).clamp(240.0, 290.0);
+      final roomLayout = _roomLayout(screenSize);
       final nestX = screenSize.width / 2;
-      final nestY = floorTop + 130.0;
+      final nestY = roomLayout.nestY;
       if ((_petX - nestX).abs() < 25 && (_petY - nestY).abs() < 25) {
         _onBedTap(nestX, nestY);
         return;
@@ -3975,7 +4025,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _touchLights.add(TouchLightPoint(position: globalPos, isRipple: true));
     _ensureParticleTimer();
     _beckonTimer?.cancel();
-    final floorTopForBeckon = (screenSize.height * 0.33).clamp(240.0, 290.0);
+    final floorTopForBeckon = _roomLayout(screenSize).floorTop;
     if (globalPos.dy >= floorTopForBeckon + 20 && globalPos.dy <= screenSize.height - 90) {
       _beckonTimer = Timer(PokoDuration.steady, () {
         if (!mounted || _isDragging || widget.petModel.isSleeping) return;
@@ -3989,9 +4039,10 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       });
     }
 
-    final floorTop = (screenSize.height * 0.33).clamp(240.0, 290.0);
+    final roomLayout = _roomLayout(screenSize);
     final nestX = screenSize.width / 2;
-    final nestY = floorTop + 130.0;
+    final floorTop = roomLayout.floorTop;
+    final nestY = roomLayout.nestY;
     final relX = globalPos.dx - _petX;
     final relY = globalPos.dy - _petY;
     final dist = math.sqrt(relX * relX + relY * relY);
@@ -4059,7 +4110,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _spawnTextParticle(Offset(targetPos.dx - 22, targetPos.dy - 24), '哒哒！✨', PokoPalette.indigo_500);
 
     // 唤起波可敏捷小跑靠近指尖落点
-    final floorTop = (screenSize.height * 0.33).clamp(240.0, 290.0);
+    final floorTop = _roomLayout(screenSize).floorTop;
     final targetX = targetPos.dx.clamp(45.0, screenSize.width - 45.0);
     final targetY = targetPos.dy.clamp(floorTop + 20.0, screenSize.height - 85.0);
 
@@ -4086,6 +4137,19 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _showDialogueBubble('钻进温暖被窝啦~ 晚安主人，做个香甜好梦！🛌✨', duration: const Duration(seconds: 4));
   }
 
+  /// 当前屏幕尺寸下的房间锚点（地板线 / 猫窝 / 窗户 / 串灯高度）。
+  ///
+  /// 有插画或实景底图时按底图换算，家具才能真正"站"在画里的地板上；
+  /// 没有底图的场景沿用原来的假地板线。
+  RoomLayout _roomLayout(Size size) {
+    return RoomLayout.of(
+      screen: size,
+      habitat: widget.petModel.habitat,
+      isNight: _getCircadianTheme().isNight,
+      illustratedSkin: !widget.petModel.skinId.startsWith('custom:'),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final rawSize = MediaQuery.of(context).size;
@@ -4097,10 +4161,12 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
     // 房间空间黄金分割：
     // 踢脚线与地板起始位置：在上方约 22%，给宽敞木地板留足 78% 空间
-    final floorTop = (screenSize.height * 0.33).clamp(240.0, 290.0);
+    // 房间锚点：有底图时按底图换算地板线与猫窝，没有底图时沿用假地板线
+    final roomLayout = _roomLayout(screenSize);
+    final floorTop = roomLayout.floorTop;
     // 房间核心重心：萌宠专属暖绒圆垫位于中景焦点黄金位置
     final nestX = screenSize.width / 2;
-    final nestY = floorTop + 130.0;
+    final nestY = roomLayout.nestY;
 
     // 首次进入时，萌宠舒适安卧于暖绒圆垫中心
     if (!_initializedPos && screenSize.width > 0) {
@@ -4215,9 +4281,12 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                 ),
 
               // 0.1 房间立体景深：全景插画/实景房保留窗景天气切换、串灯与纪念拍立得互动
-              if (RealisticRoomBackdrop.hasAssetFor(habitat) && habitat != 'zen_tatami') ...[
+              //
+              // 三样都按底图换算出的锚点落位：串灯挂墙顶石膏线（不再横穿插画的窗）、
+              // 拍立得贴墙面空白处、窗天气直接蒙在插画自带的窗玻璃上（不再另画一扇窗）。
+              if (roomLayout.hasRoom && habitat != 'zen_tatami') ...[
                 Positioned(
-                  top: 92,
+                  top: roomLayout.ceilingY,
                   left: 18,
                   right: 18,
                   child: AnimatedOpacity(
@@ -4237,8 +4306,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   ),
                 ),
                 Positioned(
-                  top: 138,
-                  left: 18,
+                  left: roomLayout.polaroid.dx,
+                  top: roomLayout.polaroid.dy,
                   child: AnimatedOpacity(
                     opacity: _isImmersiveMode ? 0.0 : 1.0,
                     duration: PokoDuration.base,
@@ -4255,45 +4324,14 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     ),
                   ),
                 ),
-                Positioned(
-                  top: 96,
-                  left: screenSize.width / 2 - 58,
-                  width: 116,
-                  height: 112,
-                  child: BouncyTouchFeedback(
-                    key: const ValueKey('french_arch_window'),
-                    scaleDown: 0.96,
+                if (roomLayout.windowGlass != null)
+                  IllustratedWindowWeather(
+                    glass: roomLayout.windowGlass!,
+                    isNight: isNight,
+                    weather: _windowWeather,
+                    animation: _idleAnimController,
                     onTap: _cycleWindowWeather,
-                    child: Container(
-                      color: Colors.transparent,
-                      alignment: Alignment.bottomCenter,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: (isNight ? PokoPalette.night_canvas : Colors.white)
-                              .withValues(alpha: isNight ? 0.62 : 0.72),
-                          borderRadius: BorderRadius.circular(PokoRadius.pill),
-                          border: Border.all(
-                            color: (isNight ? Colors.white : PokoPalette.amber_800)
-                                .withValues(alpha: 0.18),
-                          ),
-                        ),
-                        child: Text(
-                          _windowWeather == 1
-                              ? '🌧️ 细雨'
-                              : (_windowWeather == 2
-                                  ? '🌸 落樱'
-                                  : (_windowWeather == 3 ? '🌙 星空' : '☀️ 晴空')),
-                          style: TextStyle(
-                            fontSize: PokoFont.microSm,
-                            fontWeight: FontWeight.w600,
-                            color: isNight ? Colors.white : PokoPalette.slate_800,
-                          ),
-                        ),
-                      ),
-                    ),
                   ),
-                ),
               ],
               if (!RealisticRoomBackdrop.hasAssetFor(habitat)) ...[
                 Positioned(
@@ -4450,6 +4488,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   child: IgnorePointer(
                     ignoring: _isWardrobeMode,
                     child: KittenNightLamp(
+                      blended: roomLayout.hasRoom,
                       isNight: isNight,
                       isNightLampOn: _isNightLampOn,
                       isLampSwitchDepressed: _isLampSwitchDepressed,
@@ -4527,35 +4566,11 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     ambientMode: SoundService.ambientMode,
                     onAmbientToggle: _cycleAmbientSound,
                     onIntimacyTap: _showIntimacyBondModal,
-                    onSoundToggle: () {
-                      setState(() {
-                        SoundService.soundEnabled = !SoundService.soundEnabled;
-                      });
-                      // 同时写回模型落盘 —— 否则重启 App 后音效会自动恢复成「开」，
-                      // 用户会以为这个开关失灵了。
-                      widget.petModel.setSoundEnabled(SoundService.soundEnabled);
-                      if (SoundService.soundEnabled) {
-                        _showDialogueBubble('波可的声音已开启啦！🐾', speak: true);
-                      } else {
-                        _showDialogueBubble('波可静音啦，安静地陪着你~ 🤫', speak: false);
-                      }
-                    },
-                    onFootprintsToggle: () {
-                      setState(() {
-                        widget.petModel.toggleFootprints();
-                        if (!widget.petModel.enableFootprints) {
-                          _footprints.clear();
-                        }
-                      });
-                      _vibrate('light');
-                      _showDialogueBubble(
-                        widget.petModel.enableFootprints
-                            ? '已开启温润小猫肉垫爪印~ 🐾'
-                            : '已收起爪印，保持地板纯净洁白✨',
-                        duration: const Duration(seconds: 3),
-                      );
-                    },
+                    onSoundToggle: _toggleSound,
+                    onFootprintsToggle: _toggleFootprints,
                     onSkyRhythmToggle: _cycleSkyTheme,
+                    // 主界面减负：声音 / 白噪音 / 爪印 / 天象四个开关收进背包抽屉
+                    showControls: false,
                       ),
                     ),
                   ),
@@ -4831,7 +4846,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   duration: PokoDuration.normal,
                   child: IgnorePointer(
                     ignoring: _isWardrobeMode,
-                    child: CatGrassPlanter(isNight: isNight, plantTilt: _plantTilt, onTap: _onPlantTap),
+                    child: CatGrassPlanter(isNight: isNight, plantTilt: _plantTilt, onTap: _onPlantTap, blended: roomLayout.hasRoom),
                   ),
                 ),
               ),
@@ -4843,7 +4858,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   duration: PokoDuration.normal,
                   child: IgnorePointer(
                     ignoring: _isWardrobeMode,
-                    child: CatScratchingPost(isNight: isNight, postWiggle: _postWiggle, onTap: _onScratcherTap),
+                    child: CatScratchingPost(isNight: isNight, postWiggle: _postWiggle, onTap: _onScratcherTap, blended: roomLayout.hasRoom),
                   ),
                 ),
               ),
@@ -4867,6 +4882,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     ignoring: _isWardrobeMode,
                     child: RepaintBoundary(
                       child: CatDiningStation(
+                      blended: roomLayout.hasRoom,
                       isNight: isNight,
                       isHungry: widget.petModel.hunger < 50,
                       showFoodTray: _showFoodTray,
@@ -5541,28 +5557,6 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     ),
                   );
                 },
-              ),
-
-              // 7. 独立发光微动扭蛋机悬浮球 (Cyber Gacha FAB) - 常态下悬浮于右侧上方，支持沉浸模式同步隐退
-              Positioned(
-                right: 18,
-                bottom: 74,
-                child: AnimatedScale(
-                  scale: (!_isImmersiveMode && !_isWardrobeMode && !_isActionMode && !_showFoodTray && !_isLaserMode) ? 1.0 : 0.0,
-                  duration: PokoDuration.settle,
-                  curve: PokoCurves.playful,
-                  child: AnimatedOpacity(
-                    opacity: (!_isImmersiveMode && !_isWardrobeMode && !_isActionMode && !_showFoodTray && !_isLaserMode) ? 1.0 : 0.0,
-                    duration: PokoDuration.base,
-                    child: IgnorePointer(
-                      ignoring: _isImmersiveMode || _isWardrobeMode || _isActionMode || _showFoodTray || _isLaserMode,
-                      child: CyberGachaFab(
-                        isNight: isNight,
-                        onTap: _openGachaBottomSheet,
-                      ),
-                    ),
-                  ),
-                ),
               ),
 
               // 8. 纯净沉浸剧场模式微按钮（一键收起/恢复四周控件，把全屏光影小窝还给波可）

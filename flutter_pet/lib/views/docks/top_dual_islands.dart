@@ -27,6 +27,12 @@ class TopDualIslands extends StatelessWidget {
   final VoidCallback onFootprintsToggle;
   final VoidCallback onSkyRhythmToggle;
 
+  /// 右岛是否显示那排微晶开关（声音 / 白噪音 / 爪印 / 天象）。
+  ///
+  /// 主界面传 false：开关全部收进背包抽屉，右岛只留饱腹与心情两个数值，
+  /// 顶部从「两座大岛」变成「一座身份岛 + 一枚小数值胶囊」。
+  final bool showControls;
+
   const TopDualIslands({
     super.key,
     required this.petModel,
@@ -40,6 +46,7 @@ class TopDualIslands extends StatelessWidget {
     required this.onSoundToggle,
     required this.onFootprintsToggle,
     required this.onSkyRhythmToggle,
+    this.showControls = true,
   });
 
   @override
@@ -336,6 +343,14 @@ class TopDualIslands extends StatelessWidget {
 
   /// 右侧灵动岛：双联状态微晶胶囊 + 微晶操作圆钮
   Widget _rightIsland(BuildContext context, PokoTokens t) {
+    // 精简模式：只留饱腹与心情两个数值，开关都收进背包抽屉
+    if (!showControls) {
+      return _islandShell(
+        context,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        child: _statusCapsule(t),
+      );
+    }
     return _islandShell(
       context,
       minHeight: 56.0,
@@ -351,69 +366,7 @@ class TopDualIslands extends StatelessWidget {
             children: [
             // 右侧只保留简洁的饱腹 & 心情双联药丸（去重天象徽章，告别拥挤截断）
             Expanded(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: t.surfaceAlt.withValues(
-                    alpha: isNight ? 0.65 : 0.85,
-                  ),
-                  borderRadius: BorderRadius.circular(PokoRadius.pill),
-                  border: Border.all(
-                    color: t.border.withValues(alpha: isNight ? 0.35 : 0.6),
-                    width: 0.8,
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.restaurant_rounded,
-                      size: PokoFont.tiny,
-                      color: PokoPalette.amber_500,
-                    ),
-                    const SizedBox(width: 3),
-                    AnimatedBuilder(
-                      animation: petModel,
-                      builder: (context, _) => Text(
-                        '${petModel.hunger.toInt()}%',
-                        style: const TextStyle(
-                          fontSize: PokoFont.tiny,
-                          fontWeight: FontWeight.w800,
-                          height: 1.1,
-                          color: PokoPalette.amber_700,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      width: 1,
-                      height: 8,
-                      margin: const EdgeInsets.symmetric(horizontal: 6),
-                      color: t.border.withValues(alpha: 0.8),
-                    ),
-                    const Icon(
-                      Icons.favorite_rounded,
-                      size: PokoFont.tiny,
-                      color: PokoPalette.pink_400,
-                    ),
-                    const SizedBox(width: 3),
-                    AnimatedBuilder(
-                      animation: petModel,
-                      builder: (context, _) => Text(
-                        '${petModel.mood.toInt()}%',
-                        style: TextStyle(
-                          fontSize: PokoFont.tiny,
-                          fontWeight: FontWeight.w800,
-                          height: 1.1,
-                          color: isNight
-                              ? PokoPalette.emerald_400
-                              : PokoPalette.emerald_700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              child: _statusCapsule(t),
             ),
             ],
           ),
@@ -486,6 +439,69 @@ class TopDualIslands extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 饱腹 / 心情 双联数值胶囊（精简模式与完整模式共用）
+  Widget _statusCapsule(PokoTokens t) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: t.surfaceAlt.withValues(alpha: isNight ? 0.65 : 0.85),
+        borderRadius: BorderRadius.circular(PokoRadius.pill),
+        border: Border.all(
+          color: t.border.withValues(alpha: isNight ? 0.35 : 0.6),
+          width: 0.8,
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.restaurant_rounded,
+            size: PokoFont.tiny,
+            color: PokoPalette.amber_500,
+          ),
+          const SizedBox(width: 3),
+          AnimatedBuilder(
+            animation: petModel,
+            builder: (context, _) => Text(
+              '${petModel.hunger.toInt()}%',
+              style: const TextStyle(
+                fontSize: PokoFont.tiny,
+                fontWeight: FontWeight.w800,
+                height: 1.1,
+                color: PokoPalette.amber_700,
+              ),
+            ),
+          ),
+          Container(
+            width: 1,
+            height: 8,
+            margin: const EdgeInsets.symmetric(horizontal: 6),
+            color: t.border.withValues(alpha: 0.8),
+          ),
+          const Icon(
+            Icons.favorite_rounded,
+            size: PokoFont.tiny,
+            color: PokoPalette.pink_400,
+          ),
+          const SizedBox(width: 3),
+          AnimatedBuilder(
+            animation: petModel,
+            builder: (context, _) => Text(
+              '${petModel.mood.toInt()}%',
+              style: TextStyle(
+                fontSize: PokoFont.tiny,
+                fontWeight: FontWeight.w800,
+                height: 1.1,
+                color: isNight ? PokoPalette.emerald_400 : PokoPalette.emerald_700,
+              ),
+            ),
           ),
         ],
       ),

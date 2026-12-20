@@ -196,11 +196,19 @@ void main() {
       await tester.pumpWidget(const DesktopElectricPetApp());
       await tester.pump(const Duration(milliseconds: 200));
 
-      // 1. 验证底部三灵动黄金大胶囊与独立发光微动扭蛋机 FAB 就绪
+      // 1. 验证底部三灵动黄金大胶囊就绪；扭蛋入口已从主界面收进背包抽屉
       expect(find.text('奇妙背包'), findsOneWidget);
       expect(find.text('装扮小窝'), findsOneWidget);
       expect(find.text('专属绝活'), findsOneWidget);
+      expect(find.byKey(const ValueKey('cyber_gacha_fab')), findsNothing);
+
+      await tester.tap(find.text('奇妙背包'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.byKey(const ValueKey('cyber_gacha_fab')), findsOneWidget);
+      Navigator.of(tester.element(find.byKey(const ValueKey('cyber_gacha_fab')))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
       // 2. 点击「装扮小窝」：直达空间坞并一键切入「小窝全景」
       await tester.tap(find.text('装扮小窝'));
@@ -243,7 +251,8 @@ void main() {
       await tester.tap(find.text('完成'));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(const ValueKey('bottom_floating_bar')), findsOneWidget);
-      expect(find.byKey(const ValueKey('cyber_gacha_fab')), findsOneWidget);
+      // 抽屉没开时，主界面不该再有扭蛋悬浮球
+      expect(find.byKey(const ValueKey('cyber_gacha_fab')), findsNothing);
     });
 
     testWidgets('Realistic Billowing Cape Physics & 3D Turtle Shell Backpack Render Test', (WidgetTester tester) async {
@@ -504,6 +513,8 @@ void main() {
         '香波洗香香',
         '呼噜甜甜梦乡',
         '生活备忘待办',
+        '抽盲盒换装扮',
+        '成长纪念手账',
       ];
       const headerTexts = [
         '波可的奇妙背包',
@@ -514,11 +525,13 @@ void main() {
       const badgeFreeTitles = [
         '抛毛线球',
         '伴眠哄睡',
+        '时光相册',
       ];
       // 带角标的标题只有 360dp 以上才守：320dp 上 2 列宫格卡片的右半区只剩
       // ~32px，放不下「标题 + 角标」，真机同样会省略号截断，属该宽度的固有取舍。
       const badgeTitles = [
         '激光笔',
+        '星愿扭蛋',
       ];
 
       addTearDown(() {

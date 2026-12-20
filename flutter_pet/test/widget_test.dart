@@ -183,6 +183,11 @@ void main() {
     await tester.pumpWidget(const DesktopElectricPetApp());
     await tester.pump(const Duration(milliseconds: 200));
 
+    // 开关已从顶部右岛收进背包抽屉
+    await tester.tap(find.text('奇妙背包'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
     // 验证初始状态音效开关处于开启态 (矢量图标)
     final soundBtn = find.byKey(const ValueKey('sound_toggle_button'));
     expect(soundBtn, findsOneWidget);
@@ -398,7 +403,12 @@ void main() {
     await tester.pumpWidget(const DesktopElectricPetApp());
     await tester.pump(const Duration(milliseconds: 200));
 
-    // 1. 验证顶部灵动胶囊栏中的爪印切换按钮存在 (默认开启矢量爪印)
+    // 开关已从顶部右岛收进背包抽屉
+    await tester.tap(find.text('奇妙背包'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // 1. 验证背包抽屉里的爪印切换按钮存在 (默认开启矢量爪印)
     final fpToggleFinder = find.byKey(const ValueKey('footprint_toggle_button'));
     expect(fpToggleFinder, findsOneWidget);
     expect(find.descendant(of: fpToggleFinder, matching: find.byIcon(Icons.pets_rounded)), findsOneWidget);
@@ -482,6 +492,11 @@ void main() {
     // 1. 验证顶部灵动岛即使在 360px 窄屏下也绝无溢出，所有按钮均在屏幕范围内；冗余唤回猫垫图标已移除
     expect(find.byIcon(Icons.home_rounded), findsNothing);
 
+    // 顶部右岛已不再放开关，四个开关都在背包抽屉里 —— 窄屏下同样不许溢出
+    await tester.tap(find.text('奇妙背包'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
     final skyButtonFinder = find.byKey(const ValueKey('sky_rhythm_toggle_button'));
     expect(skyButtonFinder, findsOneWidget);
     final skyBottomRight = tester.getBottomRight(skyButtonFinder);
@@ -491,6 +506,11 @@ void main() {
     expect(fpButtonFinder, findsOneWidget);
     final fpBottomRight = tester.getBottomRight(fpButtonFinder);
     expect(fpBottomRight.dx, lessThan(360.0));
+
+    // 关掉抽屉：后面还要点房间里的家具
+    Navigator.of(tester.element(fpButtonFinder)).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
 
     // 2. 验证左下角萌宠双联食水一体托盘
     final foodBowlFinder = find.byKey(const ValueKey('cat_food_bowl'));
@@ -762,8 +782,14 @@ void main() {
     await tester.pumpWidget(const DesktopElectricPetApp());
     await tester.pump(const Duration(milliseconds: 200));
 
+    // 天象开关已从顶部右岛收进背包抽屉
+    await tester.tap(find.text('奇妙背包'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
     final skyButtonFinder = find.byKey(const ValueKey('sky_rhythm_toggle_button'));
     expect(skyButtonFinder, findsOneWidget);
+    await tester.ensureVisible(skyButtonFinder);
 
     // 点击 1: 切换到 0: 破晓晨曦
     await tester.tap(skyButtonFinder);

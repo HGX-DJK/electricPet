@@ -27,7 +27,7 @@ class BlanketQuiltPainter extends CustomPainter {
   bool shouldRepaint(covariant BlanketQuiltPainter oldDelegate) => oldDelegate.isNight != isNight;
 }
 
-/// 顶部浪漫温馨小串灯 (白天晶莹，夜晚散发微黄暖芒，轻触闪耀)
+/// 顶部浪漫温馨小串灯：沿墙顶石膏线垂挂的一串小灯泡（白天晶莹，夜晚散发微黄暖芒，轻触闪耀）
 class FairyLightsRow extends StatelessWidget {
   final bool isNight;
   final VoidCallback onTap;
@@ -41,62 +41,77 @@ class FairyLightsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BouncyTouchFeedback(
-      scaleDown: 0.95,
-        onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            _buildFairyLight('💡', isNight),
-            _buildFairyWire(isNight),
-            _buildFairyLight('✨', isNight),
-            _buildFairyWire(isNight),
-            _buildFairyLight('🌟', isNight),
-            _buildFairyWire(isNight),
-            _buildFairyLight('💡', isNight),
-          ],
+      scaleDown: 0.97,
+      onTap: onTap,
+      child: SizedBox(
+        height: 24,
+        width: double.infinity,
+        child: CustomPaint(
+          painter: _FairyLightsPainter(isNight: isNight),
         ),
       ),
     );
   }
+}
 
-  Widget _buildFairyLight(String icon, bool isNight) {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: isNight
-            ? PokoPalette.yellow_200.withValues(alpha: 0.18)
-            : PokoPalette.amber_100.withValues(alpha: 0.6),
-        shape: BoxShape.circle,
-        boxShadow: isNight
-            ? [
-                BoxShadow(
-                  color: PokoPalette.yellow_300.withValues(alpha: 0.35),
-                  blurRadius: 10,
-                  spreadRadius: 1,
-                ),
-              ]
-            : null,
-      ),
-      child: Text(icon, style: const TextStyle(fontSize: PokoFont.bodyMd)),
-    );
+/// 串灯画笔：一根自然下垂的电线 + 5 颗小灯泡（夜里带暖芒光晕）。
+class _FairyLightsPainter extends CustomPainter {
+  const _FairyLightsPainter({required this.isNight});
+
+  final bool isNight;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0) return;
+    final wireColor = (isNight ? PokoPalette.slate_800 : PokoPalette.amber_900)
+        .withValues(alpha: isNight ? 0.55 : 0.42);
+    final wire = Paint()
+      ..color = wireColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1;
+
+    const bulbCount = 5;
+    final span = size.width / bulbCount;
+    final path = Path()..moveTo(0, 3);
+    for (int i = 0; i < bulbCount; i++) {
+      final x0 = i * span;
+      path.quadraticBezierTo(x0 + span / 2, 15, x0 + span, 3);
+    }
+    canvas.drawPath(path, wire);
+
+    for (int i = 0; i < bulbCount; i++) {
+      final cx = i * span + span / 2;
+      const cy = 10.5;
+      if (isNight) {
+        canvas.drawCircle(
+          Offset(cx, cy + 2),
+          9,
+          Paint()
+            ..color = PokoPalette.yellow_300.withValues(alpha: 0.30)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        );
+      }
+      // 灯头
+      canvas.drawRect(
+        Rect.fromLTWH(cx - 1.6, cy - 3.5, 3.2, 3),
+        Paint()..color = wireColor,
+      );
+      // 灯泡
+      canvas.drawOval(
+        Rect.fromLTWH(cx - 3.2, cy - 1, 6.4, 8),
+        Paint()..color = isNight ? PokoPalette.yellow_200 : PokoPalette.amber_100,
+      );
+      // 高光
+      canvas.drawOval(
+        Rect.fromLTWH(cx - 1.6, cy + 0.5, 2.2, 3),
+        Paint()..color = Colors.white.withValues(alpha: isNight ? 0.75 : 0.9),
+      );
+    }
   }
 
-  Widget _buildFairyWire(bool isNight) {
-    return Expanded(
-      child: Container(
-        height: 1.2,
-        margin: const EdgeInsets.symmetric(horizontal: 4),
-        decoration: BoxDecoration(
-          color: isNight
-              ? PokoPalette.slate_400.withValues(alpha: 0.3)
-              : PokoPalette.slate_300,
-          borderRadius: BorderRadius.circular(1),
-        ),
-      ),
-    );
-  }
+  @override
+  bool shouldRepaint(covariant _FairyLightsPainter oldDelegate) =>
+      oldDelegate.isNight != isNight;
 }
 
 /// 墙面拍立得相框 (初遇温馨纪念，轻触阻尼微晃与触感微缩放)
@@ -124,10 +139,10 @@ class PolaroidFrame extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.fromLTRB(5, 5, 5, 6),
           decoration: BoxDecoration(
-            color: isNight ? const Color(0xFF241D49) : Colors.white,
+            color: isNight ? const Color(0xFF241D49) : PokoPalette.cream,
             borderRadius: BorderRadius.circular(PokoRadius.xs),
             border: Border.all(
-              color: isNight ? PokoPalette.indigo_500.withValues(alpha: 0.3) : PokoPalette.slate_200,
+              color: isNight ? PokoPalette.indigo_500.withValues(alpha: 0.3) : PokoPalette.amber_200,
               width: 1,
             ),
             boxShadow: [
@@ -180,152 +195,250 @@ class PolaroidFrame extends StatelessWidget {
   }
 }
 
-/// 软装家具 1：萌宠有机猫草盆栽 (轻触轻摇，散发清香与青草粒子，静立于木地板墙角)
-class CatGrassPlanter extends StatelessWidget {
+/// 落地阴影：让家具"站"在地板上，而不是浮在画面上。
+class FloorContactShadow extends StatelessWidget {
+  final double width;
+  final double height;
   final bool isNight;
-  final double plantTilt;
-  final VoidCallback onTap;
 
-  const CatGrassPlanter({
+  const FloorContactShadow({
     super.key,
+    required this.width,
     required this.isNight,
-    required this.plantTilt,
-    required this.onTap,
+    this.height = 9,
   });
 
   @override
   Widget build(BuildContext context) {
-    return BouncyTouchFeedback(
-      scaleDown: 0.92,
-      onTap: onTap,
-      child: Transform.rotate(
-        angle: plantTilt,
-        origin: const Offset(0, 24),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          decoration: BoxDecoration(
-            color: isNight ? PokoPalette.night_surface : Colors.white.withValues(alpha: 0.96),
-            borderRadius: BorderRadius.circular(PokoRadius.lg),
-            border: Border.all(
-              color: isNight ? PokoPalette.emerald_500.withValues(alpha: 0.6) : PokoPalette.emerald_200,
-              width: 1.5,
+    return IgnorePointer(
+      child: Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.all(Radius.elliptical(width / 2, height / 2)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isNight ? 0.45 : 0.24),
+              blurRadius: 6,
+              spreadRadius: 1.5,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: PokoPalette.emerald_500.withValues(alpha: isNight ? 0.22 : 0.16),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 鲜嫩多层次猫草盆栽 (陶瓷花盆 + 肥沃土壤 + 鲜翠麦苗)
-              SizedBox(
-                width: 38,
-                height: 32,
-                child: Stack(
-                  alignment: Alignment.bottomCenter,
-                  children: [
-                    // 陶瓷花盆底座
-                    Container(
-                      width: 32,
-                      height: 16,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: isNight
-                              ? [PokoPalette.slate_700, PokoPalette.slate_800]
-                              : [PokoPalette.amber_100, PokoPalette.amber_200],
-                        ),
-                        borderRadius: const BorderRadius.only(
-                          bottomLeft: Radius.circular(PokoRadius.xs),
-                          bottomRight: Radius.circular(PokoRadius.xs),
-                          topLeft: Radius.circular(3),
-                          topRight: Radius.circular(3),
-                        ),
-                        border: Border.all(
-                          color: isNight ? PokoPalette.slate_600 : PokoPalette.amber_500,
-                          width: 1.0,
-                        ),
-                      ),
-                    ),
-                    // 肥沃土壤表层
-                    Positioned(
-                      bottom: 12,
-                      child: Container(
-                        width: 30,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF451A03),
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                      ),
-                    ),
-                    // 鲜嫩挺拔的猫草青叶 (多株交错麦苗)
-                    Positioned(
-                      bottom: 11,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Transform.rotate(
-                            angle: -0.15,
-                            child: const Text('🌱', style: TextStyle(fontSize: PokoFont.titleSm)),
-                          ),
-                          const SizedBox(width: 1),
-                          Transform.translate(
-                            offset: const Offset(0, -3),
-                            child: const Text('🌿', style: TextStyle(fontSize: PokoFont.subtitle)),
-                          ),
-                          const SizedBox(width: 1),
-                          Transform.rotate(
-                            angle: 0.15,
-                            child: const Text('🌱', style: TextStyle(fontSize: PokoFont.bodyLg)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 2),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: isNight ? const Color(0xFF065F46) : PokoPalette.emerald_100,
-                  borderRadius: BorderRadius.circular(PokoRadius.xs),
-                ),
-                child: Text(
-                  '猫草',
-                  style: TextStyle(
-                    fontSize: PokoFont.micro,
-                    fontWeight: FontWeight.bold,
-                    color: isNight ? PokoPalette.emerald_200 : PokoPalette.emerald_700,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// 软装家具 2：原木剑麻猫抓柱 (磨爪解压，轻触咔嚓磨爪与木屑火花，立于右上角木地板)
+/// 插画房里的家具小字标：没有底色，只靠一圈柔光保证在木地板上读得清。
+class FloorItemLabel extends StatelessWidget {
+  final String text;
+  final bool isNight;
+  final Color? color;
+
+  const FloorItemLabel({
+    super.key,
+    required this.text,
+    required this.isNight,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: PokoFont.microSm,
+        fontWeight: FontWeight.bold,
+        color: color ?? (isNight ? PokoPalette.amber_100 : PokoPalette.amber_900),
+        shadows: [
+          Shadow(
+            color: (isNight ? Colors.black : Colors.white).withValues(alpha: isNight ? 0.85 : 0.9),
+            blurRadius: 3,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 软装家具 1：萌宠有机猫草盆栽 (轻触轻摇，散发清香与青草粒子)
+///
+/// [blended] 为 true 时走"插画房"外观：只有花盆 + 落地阴影 + 小字标，
+/// 不再套白色圆角卡片 —— 白卡片压在手绘房间上就是一张贴纸。
+class CatGrassPlanter extends StatelessWidget {
+  final bool isNight;
+  final double plantTilt;
+  final VoidCallback onTap;
+  final bool blended;
+
+  const CatGrassPlanter({
+    super.key,
+    required this.isNight,
+    required this.plantTilt,
+    required this.onTap,
+    this.blended = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final plant = _buildPlant();
+    return BouncyTouchFeedback(
+      scaleDown: 0.92,
+      onTap: onTap,
+      child: Transform.rotate(
+        angle: plantTilt,
+        origin: const Offset(0, 24),
+        child: blended ? _buildBlended(plant) : _buildCarded(plant),
+      ),
+    );
+  }
+
+  /// 插画房：花盆直接立在地板上。
+  Widget _buildBlended(Widget plant) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        plant,
+        FloorContactShadow(width: 42, isNight: isNight, height: 7),
+        const SizedBox(height: 1),
+        FloorItemLabel(text: '猫草', isNight: isNight),
+      ],
+    );
+  }
+
+  /// 无插画底图的场景：保留原来的界面卡片外壳。
+  Widget _buildCarded(Widget plant) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: isNight ? PokoPalette.night_surface : Colors.white.withValues(alpha: 0.96),
+        borderRadius: BorderRadius.circular(PokoRadius.lg),
+        border: Border.all(
+          color: isNight ? PokoPalette.emerald_500.withValues(alpha: 0.6) : PokoPalette.emerald_200,
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: PokoPalette.emerald_500.withValues(alpha: isNight ? 0.22 : 0.16),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          plant,
+          const SizedBox(height: 2),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+            decoration: BoxDecoration(
+              color: isNight ? const Color(0xFF065F46) : PokoPalette.emerald_100,
+              borderRadius: BorderRadius.circular(PokoRadius.xs),
+            ),
+            child: Text(
+              '猫草',
+              style: TextStyle(
+                fontSize: PokoFont.micro,
+                fontWeight: FontWeight.bold,
+                color: isNight ? PokoPalette.emerald_200 : PokoPalette.emerald_700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 鲜嫩多层次猫草盆栽 (陶瓷花盆 + 肥沃土壤 + 鲜翠麦苗)
+  Widget _buildPlant() {
+    return SizedBox(
+      width: 38,
+      height: 32,
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          // 陶瓷花盆底座
+          Container(
+            width: 32,
+            height: 16,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: isNight
+                    ? [PokoPalette.slate_700, PokoPalette.slate_800]
+                    : [PokoPalette.amber_100, PokoPalette.amber_200],
+              ),
+              borderRadius: const BorderRadius.only(
+                bottomLeft: Radius.circular(PokoRadius.xs),
+                bottomRight: Radius.circular(PokoRadius.xs),
+                topLeft: Radius.circular(3),
+                topRight: Radius.circular(3),
+              ),
+              border: Border.all(
+                color: isNight ? PokoPalette.slate_600 : PokoPalette.amber_500,
+                width: 1.0,
+              ),
+            ),
+          ),
+          // 肥沃土壤表层
+          Positioned(
+            bottom: 12,
+            child: Container(
+              width: 30,
+              height: 5,
+              decoration: BoxDecoration(
+                color: const Color(0xFF451A03),
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          ),
+          // 鲜嫩挺拔的猫草青叶 (多株交错麦苗)
+          Positioned(
+            bottom: 11,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Transform.rotate(
+                  angle: -0.15,
+                  child: const Text('🌱', style: TextStyle(fontSize: PokoFont.titleSm)),
+                ),
+                const SizedBox(width: 1),
+                Transform.translate(
+                  offset: const Offset(0, -3),
+                  child: const Text('🌿', style: TextStyle(fontSize: PokoFont.subtitle)),
+                ),
+                const SizedBox(width: 1),
+                Transform.rotate(
+                  angle: 0.15,
+                  child: const Text('🌱', style: TextStyle(fontSize: PokoFont.bodyLg)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 软装家具 2：原木剑麻猫抓柱 (磨爪解压，轻触咔嚓磨爪与木屑火花)
+///
+/// [blended] 为 true 时走"插画房"外观：原木 + 落地阴影 + 小字标，不套白卡片。
 class CatScratchingPost extends StatelessWidget {
   final bool isNight;
   final double postWiggle;
   final VoidCallback onTap;
+  final bool blended;
 
   const CatScratchingPost({
     super.key,
     required this.isNight,
     required this.postWiggle,
     required this.onTap,
+    this.blended = false,
   });
 
   @override
@@ -333,61 +446,86 @@ class CatScratchingPost extends StatelessWidget {
     final isScratching = postWiggle.abs() > 0.1;
     return BouncyTouchFeedback(
       scaleDown: 0.95,
-        onTap: onTap,
+      onTap: onTap,
       child: Transform.translate(
         offset: Offset(postWiggle, 0),
         child: Transform.scale(
           scaleX: 1.0 + (postWiggle.abs() * 0.04),
           scaleY: 1.0 - (postWiggle.abs() * 0.03),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: blended ? _buildBlended(isScratching) : _buildCarded(isScratching),
+        ),
+      ),
+    );
+  }
+
+  /// 插画房：原木直接立在地板上。
+  Widget _buildBlended(bool isScratching) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          isScratching ? '🐾' : '🪵',
+          style: const TextStyle(fontSize: PokoFont.displayLg),
+        ),
+        FloorContactShadow(width: 48, isNight: isNight, height: 8),
+        const SizedBox(height: 1),
+        FloorItemLabel(
+          text: isScratching ? '解压中' : '磨爪',
+          isNight: isNight,
+          color: isScratching ? PokoPalette.amber_600 : null,
+        ),
+      ],
+    );
+  }
+
+  /// 无插画底图的场景：保留原来的界面卡片外壳。
+  Widget _buildCarded(bool isScratching) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: isNight
+            ? (isScratching ? const Color(0xFF2C2250) : PokoPalette.night_surface)
+            : (isScratching ? PokoPalette.yellow_100 : Colors.white.withValues(alpha: 0.96)),
+        borderRadius: BorderRadius.circular(PokoRadius.lg),
+        border: Border.all(
+          color: isScratching
+              ? PokoPalette.amber_500
+              : (isNight ? PokoPalette.amber_500.withValues(alpha: 0.6) : PokoPalette.amber_200),
+          width: isScratching ? 2.0 : 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: PokoPalette.amber_500.withValues(alpha: isScratching ? 0.38 : (isNight ? 0.22 : 0.14)),
+            blurRadius: isScratching ? 14 : 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(isScratching ? '🐾' : '🪵', style: const TextStyle(fontSize: PokoFont.display)),
+          const SizedBox(height: 2),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
             decoration: BoxDecoration(
-              color: isNight
-                  ? (isScratching ? const Color(0xFF2C2250) : PokoPalette.night_surface)
-                  : (isScratching ? PokoPalette.yellow_100 : Colors.white.withValues(alpha: 0.96)),
-              borderRadius: BorderRadius.circular(PokoRadius.lg),
-              border: Border.all(
-                color: isScratching
-                    ? PokoPalette.amber_500
-                    : (isNight ? PokoPalette.amber_500.withValues(alpha: 0.6) : PokoPalette.amber_200),
-                width: isScratching ? 2.0 : 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: PokoPalette.amber_500.withValues(alpha: isScratching ? 0.38 : (isNight ? 0.22 : 0.14)),
-                  blurRadius: isScratching ? 14 : 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
+              color: isScratching
+                  ? PokoPalette.amber_500
+                  : (isNight ? PokoPalette.amber_900 : PokoPalette.amber_100),
+              borderRadius: BorderRadius.circular(PokoRadius.xs),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(isScratching ? '🐾' : '🪵', style: const TextStyle(fontSize: PokoFont.display)),
-                const SizedBox(height: 2),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                  decoration: BoxDecoration(
-                    color: isScratching
-                        ? PokoPalette.amber_500
-                        : (isNight ? PokoPalette.amber_900 : PokoPalette.amber_100),
-                    borderRadius: BorderRadius.circular(PokoRadius.xs),
-                  ),
-                  child: Text(
-                    isScratching ? '解压中' : '磨爪',
-                    style: TextStyle(
-                      fontSize: PokoFont.microSm,
-                      fontWeight: FontWeight.bold,
-                      color: isScratching
-                          ? Colors.white
-                          : (isNight ? PokoPalette.amber_200 : PokoPalette.amber_700),
-                    ),
-                  ),
-                ),
-              ],
+            child: Text(
+              isScratching ? '解压中' : '磨爪',
+              style: TextStyle(
+                fontSize: PokoFont.microSm,
+                fontWeight: FontWeight.bold,
+                color: isScratching
+                    ? Colors.white
+                    : (isNight ? PokoPalette.amber_200 : PokoPalette.amber_700),
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -951,6 +1089,9 @@ class KittenNightLamp extends StatelessWidget {
   final VoidCallback? onAmbientTap;
   final VoidCallback onLampTap;
 
+  /// 插画房：底座铭牌用实木色，不用白色界面胶囊。
+  final bool blended;
+
   const KittenNightLamp({
     super.key,
     required this.isNight,
@@ -959,6 +1100,7 @@ class KittenNightLamp extends StatelessWidget {
     this.ambientMode = 'none',
     this.onAmbientTap,
     required this.onLampTap,
+    this.blended = false,
   });
 
   @override
@@ -1093,7 +1235,9 @@ class KittenNightLamp extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                color: isNight ? PokoPalette.slate_800 : Colors.white,
+                color: blended
+                    ? (isNight ? const Color(0xFF4A3626) : const Color(0xFFD9B98A))
+                    : (isNight ? PokoPalette.slate_800 : Colors.white),
                 borderRadius: BorderRadius.circular(PokoRadius.xs),
                 border: Border.all(
                   color: isNightLampOn
@@ -1180,4 +1324,168 @@ class SakuraPetalsBuilder {
       );
     });
   }
+}
+
+/// 插画房窗天气：不再另画一扇窗，而是给插画**自带的窗玻璃**蒙一层天气。
+///
+/// 房间底图已经有一扇画得很完整的窗，再叠一扇法式拱窗就成了"两扇窗"。
+/// 这里只做三件事：玻璃上的一层天气色调 + 雨丝 / 花瓣 / 星点、一个小小的天气标签、
+/// 以及一块和窗户对齐的轻触热区（轻触切换天气）。
+class IllustratedWindowWeather extends StatelessWidget {
+  final Rect glass;
+  final bool isNight;
+  final int weather;
+  final Animation<double> animation;
+  final VoidCallback onTap;
+
+  const IllustratedWindowWeather({
+    super.key,
+    required this.glass,
+    required this.isNight,
+    required this.weather,
+    required this.animation,
+    required this.onTap,
+  });
+
+  static const List<String> _tags = <String>['☀️ 晴空', '🌧️ 细雨', '🌸 落樱', '🌙 星夜'];
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fromRect(
+      rect: glass,
+      child: BouncyTouchFeedback(
+        key: const ValueKey('french_arch_window'),
+        scaleDown: 0.98,
+        onTap: onTap,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(PokoRadius.xs),
+                  child: CustomPaint(
+                    painter: _WindowWeatherPainter(
+                      weather: weather,
+                      animation: animation,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: 6,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: (isNight ? PokoPalette.night_canvas : PokoPalette.cream)
+                          .withValues(alpha: isNight ? 0.62 : 0.78),
+                      borderRadius: BorderRadius.circular(PokoRadius.pill),
+                      border: Border.all(
+                        color: (isNight ? Colors.white : PokoPalette.amber_800).withValues(alpha: 0.18),
+                      ),
+                    ),
+                    child: Text(
+                      _tags[weather.clamp(0, _tags.length - 1)],
+                      style: TextStyle(
+                        fontSize: PokoFont.microSm,
+                        fontWeight: FontWeight.w600,
+                        color: isNight ? Colors.white : PokoPalette.amber_900,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 窗玻璃上的天气层（画笔自驱动：雨丝 / 花瓣 / 星点跟着呼吸时钟动）。
+class _WindowWeatherPainter extends CustomPainter {
+  _WindowWeatherPainter({required this.weather, required this.animation})
+      : super(repaint: animation);
+
+  final int weather;
+  final Animation<double> animation;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    final t = animation.value;
+
+    // 0: 晴空 —— 插画本身已经是晴天，只补一点暖光
+    if (weather == 0) {
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = PokoPalette.yellow_100.withValues(alpha: 0.10),
+      );
+      return;
+    }
+
+    // 1: 细雨 —— 灰蓝水汽 + 斜向雨丝
+    if (weather == 1) {
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = PokoPalette.slate_600.withValues(alpha: 0.24),
+      );
+      final rain = Paint()
+        ..color = Colors.white.withValues(alpha: 0.55)
+        ..strokeWidth = 1.1
+        ..style = PaintingStyle.stroke;
+      for (int i = 0; i < 12; i++) {
+        final x = ((i * 23.0) + t * 60.0) % (size.width + 20) - 10;
+        final y = ((i * 37.0) + t * 220.0) % (size.height + 24) - 12;
+        canvas.drawLine(Offset(x, y), Offset(x - 3, y + 11), rain);
+      }
+      return;
+    }
+
+    // 2: 落樱 —— 粉色薄雾 + 几片打转的花瓣
+    if (weather == 2) {
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = PokoPalette.pink_300.withValues(alpha: 0.18),
+      );
+      for (int i = 0; i < 6; i++) {
+        final x = (i * 29.0 + t * 40.0) % size.width;
+        final y = (i * 31.0 + t * 90.0) % size.height;
+        canvas.save();
+        canvas.translate(x, y);
+        canvas.rotate(i * 1.1 + t * 6.283);
+        canvas.drawOval(
+          const Rect.fromLTWH(-3.5, -2, 7, 4),
+          Paint()..color = PokoPalette.pink_200.withValues(alpha: 0.9),
+        );
+        canvas.restore();
+      }
+      return;
+    }
+
+    // 3: 星夜 —— 深蓝夜色 + 闪烁星点
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = PokoPalette.slate_900.withValues(alpha: 0.30),
+    );
+    for (int i = 0; i < 14; i++) {
+      final x = (i * 37.0 + 11) % size.width;
+      final y = (i * 53.0 + 7) % (size.height * 0.8);
+      final twinkle = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(t * 6.283 * 2 + i * 1.7));
+      canvas.drawCircle(
+        Offset(x, y),
+        1.1 + (i % 3) * 0.4,
+        Paint()..color = PokoPalette.yellow_100.withValues(alpha: twinkle),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WindowWeatherPainter oldDelegate) =>
+      oldDelegate.weather != weather;
 }

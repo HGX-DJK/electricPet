@@ -14,8 +14,12 @@ class CatDiningStation extends StatelessWidget {
   final VoidCallback onWaterBowlTap;
   final VoidCallback onCanSummonTap;
 
+  /// 插画房：整只托盘走实木外观，不再是白色界面卡片。
+  final bool blended;
+
   const CatDiningStation({
     super.key,
+    this.blended = false,
     required this.isNight,
     required this.isHungry,
     required this.showFoodTray,
@@ -32,29 +36,44 @@ class CatDiningStation extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 5),
       decoration: BoxDecoration(
-        color: isNight
-            ? const Color(0xFF1B1635).withValues(alpha: 0.92)
-            : Colors.white.withValues(alpha: 0.96),
-        borderRadius: BorderRadius.circular(PokoRadius.lg),
+        // 插画房：实木托盘（白天浅橡木 / 夜晚胡桃木），坐在地板上带一层落地阴影
+        gradient: blended
+            ? LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: isNight
+                    ? const [Color(0xFF5A4230), Color(0xFF3F2D20)]
+                    : const [Color(0xFFE9CDA6), Color(0xFFD4AE80)],
+              )
+            : null,
+        color: blended
+            ? null
+            : (isNight
+                ? const Color(0xFF1B1635).withValues(alpha: 0.92)
+                : Colors.white.withValues(alpha: 0.96)),
+        borderRadius: BorderRadius.circular(blended ? PokoRadius.md : PokoRadius.lg),
         border: Border.all(
-          color: isNight
-              ? PokoPalette.indigo_500.withValues(alpha: 0.35)
-              : PokoPalette.slate_200,
-          width: 1.4,
+          color: blended
+              ? (isNight ? PokoPalette.amber_900 : PokoPalette.amber_700)
+              : (isNight
+                  ? PokoPalette.indigo_500.withValues(alpha: 0.35)
+                  : PokoPalette.slate_200),
+          width: blended ? 1.2 : 1.4,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isNight ? 0.35 : 0.08),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
+            color: Colors.black.withValues(alpha: isNight ? 0.4 : (blended ? 0.22 : 0.08)),
+            blurRadius: blended ? 12 : 10,
+            offset: Offset(0, blended ? 5 : 3),
           ),
-          BoxShadow(
-            color: isNight
-                ? PokoPalette.indigo_500.withValues(alpha: 0.12)
-                : Colors.white.withValues(alpha: 0.85),
-            blurRadius: 2,
-            offset: const Offset(0, 1),
-          ),
+          if (!blended)
+            BoxShadow(
+              color: isNight
+                  ? PokoPalette.indigo_500.withValues(alpha: 0.12)
+                  : Colors.white.withValues(alpha: 0.85),
+              blurRadius: 2,
+              offset: const Offset(0, 1),
+            ),
         ],
       ),
       child: Column(
@@ -67,9 +86,11 @@ class CatDiningStation extends StatelessWidget {
             width: 24,
             height: 1.0,
             margin: const EdgeInsets.symmetric(vertical: 3),
-            color: isNight
-                ? const Color(0xFF3730A3).withValues(alpha: 0.4)
-                : PokoPalette.slate_200,
+            color: blended
+                ? Colors.black.withValues(alpha: isNight ? 0.28 : 0.16)
+                : (isNight
+                    ? const Color(0xFF3730A3).withValues(alpha: 0.4)
+                    : PokoPalette.slate_200),
           ),
           // 中间：清澈小水碗 (点击波光粼粼涟漪，解渴补水)
           _buildWaterBowl(),
@@ -78,9 +99,11 @@ class CatDiningStation extends StatelessWidget {
             width: 24,
             height: 1.0,
             margin: const EdgeInsets.symmetric(vertical: 3),
-            color: isNight
-                ? const Color(0xFF3730A3).withValues(alpha: 0.4)
-                : PokoPalette.slate_200,
+            color: blended
+                ? Colors.black.withValues(alpha: isNight ? 0.28 : 0.16)
+                : (isNight
+                    ? const Color(0xFF3730A3).withValues(alpha: 0.4)
+                    : PokoPalette.slate_200),
           ),
           // 底部：敲敲罐头召唤按钮 (点击发出清脆开饭叮叮声，猫咪全速冲刺狂奔而来)
           _buildCanSummonButton(),
@@ -103,17 +126,21 @@ class CatDiningStation extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
             decoration: BoxDecoration(
               color: showFoodTray
-                  ? PokoPalette.rose_500.withValues(alpha: 0.18)
-                  : (isNight ? const Color(0xFF140F2A) : PokoPalette.slate_100),
+                  ? PokoPalette.rose_500.withValues(alpha: blended ? 0.22 : 0.18)
+                  : (blended
+                      ? Colors.black.withValues(alpha: isNight ? 0.22 : 0.10)
+                      : (isNight ? const Color(0xFF140F2A) : PokoPalette.slate_100)),
               borderRadius: BorderRadius.circular(PokoRadius.md),
               border: Border.all(
                 color: showFoodTray
                     ? PokoPalette.rose_500
                     : (isHungry
                         ? PokoPalette.rose_500
-                        : (isNight
-                            ? PokoPalette.indigo_700.withValues(alpha: 0.3)
-                            : PokoPalette.slate_200)),
+                        : (blended
+                            ? Colors.transparent
+                            : (isNight
+                                ? PokoPalette.indigo_700.withValues(alpha: 0.3)
+                                : PokoPalette.slate_200))),
                 width: isHungry ? 1.4 : 1.0,
               ),
               boxShadow: isHungry
@@ -144,8 +171,10 @@ class CatDiningStation extends StatelessWidget {
                     fontSize: PokoFont.micro,
                     fontWeight: FontWeight.bold,
                     color: showFoodTray
-                        ? PokoPalette.rose_500
-                        : (isNight ? PokoPalette.indigo_300 : PokoPalette.slate_500),
+                      ? (blended && !isNight ? PokoPalette.rose_700 : PokoPalette.rose_500)
+                      : (blended
+                          ? (isNight ? PokoPalette.amber_100 : PokoPalette.amber_900)
+                          : (isNight ? PokoPalette.indigo_300 : PokoPalette.slate_500)),
                   ),
                 ),
               ],
@@ -199,16 +228,22 @@ class CatDiningStation extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         decoration: BoxDecoration(
-          color: isNight
-              ? (active ? PokoPalette.slate_800 : const Color(0xFF140F2A))
-              : (active ? PokoPalette.sky_100 : PokoPalette.slate_50),
+          color: blended
+              ? (active
+                  ? PokoPalette.sky_100.withValues(alpha: isNight ? 0.35 : 0.6)
+                  : Colors.black.withValues(alpha: isNight ? 0.22 : 0.10))
+              : (isNight
+                  ? (active ? PokoPalette.slate_800 : const Color(0xFF140F2A))
+                  : (active ? PokoPalette.sky_100 : PokoPalette.slate_50)),
           borderRadius: BorderRadius.circular(PokoRadius.md),
           border: Border.all(
             color: active
                 ? PokoPalette.sky_600
-                : (isNight
-                    ? PokoPalette.sky_400.withValues(alpha: 0.4)
-                    : PokoPalette.sky_200),
+                : (blended
+                    ? Colors.transparent
+                    : (isNight
+                        ? PokoPalette.sky_400.withValues(alpha: 0.4)
+                        : PokoPalette.sky_200)),
             width: active ? 1.4 : 1.0,
           ),
           boxShadow: active
@@ -298,8 +333,10 @@ class CatDiningStation extends StatelessWidget {
                 fontSize: PokoFont.micro,
                 fontWeight: FontWeight.bold,
                 color: active
-                    ? PokoPalette.sky_600
-                    : (isNight ? PokoPalette.sky_300 : PokoPalette.sky_700),
+                  ? (blended && !isNight ? PokoPalette.sky_800 : PokoPalette.sky_600)
+                  : (blended
+                      ? (isNight ? PokoPalette.sky_200 : PokoPalette.sky_800)
+                      : (isNight ? PokoPalette.sky_300 : PokoPalette.sky_700)),
               ),
             ),
           ],
@@ -317,12 +354,16 @@ class CatDiningStation extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
         decoration: BoxDecoration(
-          color: isNight ? const Color(0xFF140F2A) : PokoPalette.slate_100,
+          color: blended
+              ? Colors.black.withValues(alpha: isNight ? 0.22 : 0.10)
+              : (isNight ? const Color(0xFF140F2A) : PokoPalette.slate_100),
           borderRadius: BorderRadius.circular(PokoRadius.md),
           border: Border.all(
-            color: isNight
-                ? PokoPalette.amber_500.withValues(alpha: 0.4)
-                : PokoPalette.amber_200,
+            color: blended
+                ? Colors.transparent
+                : (isNight
+                    ? PokoPalette.amber_500.withValues(alpha: 0.4)
+                    : PokoPalette.amber_200),
             width: 1.0,
           ),
         ),
@@ -343,7 +384,9 @@ class CatDiningStation extends StatelessWidget {
               style: TextStyle(
                 fontSize: PokoFont.micro,
                 fontWeight: FontWeight.bold,
-                color: isNight ? PokoPalette.amber_400 : PokoPalette.amber_600,
+                color: blended
+                  ? (isNight ? PokoPalette.amber_200 : PokoPalette.amber_900)
+                  : (isNight ? PokoPalette.amber_400 : PokoPalette.amber_600),
               ),
             ),
           ],
