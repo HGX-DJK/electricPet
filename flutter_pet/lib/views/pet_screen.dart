@@ -4150,6 +4150,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     );
   }
 
+  double _lastVerticalInset = 0.0;
+
   /// 当前屏幕尺寸下的房间锚点（地板线 / 猫窝 / 窗户 / 串灯高度）。
   ///
   /// 有插画或实景底图时按底图换算，家具才能真正"站"在画里的地板上；
@@ -4160,17 +4162,20 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       habitat: widget.petModel.habitat,
       isNight: _getCircadianTheme().isNight,
       illustratedSkin: !widget.petModel.skinId.startsWith('custom:'),
+      verticalInset: _lastVerticalInset,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final rawSize = MediaQuery.of(context).size;
+    final mediaQuery = MediaQuery.of(context);
+    final rawSize = mediaQuery.size;
     final screenSize = Size(
       rawSize.width > 50 ? rawSize.width : 360.0,
       rawSize.height > 50 ? rawSize.height : 780.0,
     );
     _lastScreenSize = screenSize;
+    _lastVerticalInset = mediaQuery.padding.vertical;
 
     // 房间空间黄金分割：
     // 踢脚线与地板起始位置：在上方约 22%，给宽敞木地板留足 78% 空间
@@ -4188,9 +4193,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       _initializedPos = true;
     }
 
-    // 萌宠允许移动的上下安全边界
+    // 萌宠允许移动的上下安全边界（扣除 SafeArea 与底部浮动栏高度，防止被底栏遮挡）
     const minSafeY = 130.0;
-    final maxSafeY = screenSize.height - 120.0;
+    final maxSafeY = math.max(minSafeY + 60.0, screenSize.height - _lastVerticalInset - 140.0);
 
     // 维度四：昼夜光影与氛围主题
     final circadian = _getCircadianTheme();

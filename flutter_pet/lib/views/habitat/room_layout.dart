@@ -169,7 +169,15 @@ class RoomLayout {
     required String habitat,
     required bool isNight,
     required bool illustratedSkin,
+    double verticalInset = 0.0,
   }) {
+    // Stack 在 SafeArea 内部，真实可用高度必须扣除顶部状态栏与底部导航手势条
+    final usableHeight = math.max(300.0, screen.height - verticalInset);
+    final usableScreen = Size(screen.width, usableHeight);
+    // 底部浮动栏/投喂坞安全线：同时避开 BottomFloatingBar 与展开时的 LiveFeedingDock，
+    // 确保食盆、水碗、罐头与小夜灯始终完整露出可点按
+    final dockClearanceBottom = usableHeight - 156.0;
+
     final path = RealisticRoomBackdrop.assetPathFor(
       habitat,
       isNight,
@@ -177,58 +185,65 @@ class RoomLayout {
     );
     final spec = path == null ? null : _kRoomSpecs[path];
     if (spec == null) {
-      final floorTop = (screen.height * 0.33).clamp(240.0, 290.0);
+      final floorTop = (usableHeight * 0.33).clamp(240.0, 290.0);
       final nestY = floorTop + 130.0;
       return RoomLayout._(
-        screen: screen,
+        screen: usableScreen,
         hasRoom: false,
         floorTop: floorTop,
         nestX: screen.width / 2,
         nestY: nestY,
         ceilingY: 92.0,
         polaroid: const Offset(18.0, 138.0),
-        dining: Rect.fromLTWH(16.0, nestY + 36.0, 62.0, 176.0),
+        dining: Rect.fromLTWH(
+          16.0,
+          math.min(nestY + 36.0, math.max(floorTop + 20.0, dockClearanceBottom - 176.0)),
+          62.0,
+          176.0,
+        ),
         foodSpot: Offset(38.0, nestY + 52.0),
         waterSpot: Offset(78.0, nestY + 72.0),
         canSpot: Offset(78.0, nestY + 85.0),
         diningStandY: nestY + 72.0,
-        lampTop: nestY + 86.0,
+        lampTop: math.min(
+          nestY + 86.0,
+          math.max(floorTop + 40.0, dockClearanceBottom - 68.0),
+        ),
       );
     }
 
-    final floorTop = _project(screen, spec, 0.0, spec.floorV).dy;
-    final rawNestY = _project(screen, spec, 0.5, spec.nestV).dy;
-    // 猫窝不能压到底部悬浮栏（悬浮栏顶边在屏幕底部往上约 72px）：
-    // 猫身半径约 55px，脚下还要留出横排托盘的位置。
-    final minNestY = floorTop + 70.0;
-    final maxNestY = math.max(minNestY, screen.height - 190.0);
+    final floorTop = _project(usableScreen, spec, 0.0, spec.floorV).dy;
+    final rawNestY = _project(usableScreen, spec, 0.5, spec.nestV).dy;
+    // 猫窝不能压到底部悬浮栏，脚下还要留出横排托盘的位置。
+    final minNestY = floorTop + 62.0;
+    final maxNestY = math.max(minNestY, dockClearanceBottom - 104.0);
     final nestY = rawNestY.clamp(minNestY, maxNestY);
 
-    // 横排矮托盘：摆在猫脚边的前侧地板上，并且整只托盘都在底部悬浮栏之上。
+    // 横排矮托盘：摆在猫脚边的前侧地板上，并且整只托盘底边严格高于底部悬浮栏。
     const traySize = CatDiningStation.blendedTraySize;
-    final minTrayTop = floorTop + 40.0;
-    final maxTrayTop = math.max(minTrayTop, screen.height - 84.0 - traySize.height);
+    final minTrayTop = floorTop + 36.0;
+    final maxTrayTop = math.max(minTrayTop, dockClearanceBottom - traySize.height);
     final dining = Rect.fromLTWH(
       12.0,
-      (nestY + 62.0).clamp(minTrayTop, maxTrayTop),
+      (nestY + 54.0).clamp(minTrayTop, maxTrayTop),
       traySize.width,
       traySize.height,
     );
 
     final lampTop = math.min(
-      nestY + 86.0,
-      math.max(floorTop + 40.0, screen.height - 84.0 - 62.0),
+      nestY + 62.0,
+      math.max(floorTop + 36.0, dockClearanceBottom - 68.0),
     );
 
     final window = spec.window;
     return RoomLayout._(
-      screen: screen,
+      screen: usableScreen,
       hasRoom: true,
       floorTop: floorTop,
       nestX: screen.width / 2,
       nestY: nestY,
-      ceilingY: _project(screen, spec, 0.0, spec.ceilingV).dy,
-      polaroid: _project(screen, spec, spec.polaroidUV.dx, spec.polaroidUV.dy),
+      ceilingY: _project(usableScreen, spec, 0.0, spec.ceilingV).dy,
+      polaroid: _project(usableScreen, spec, spec.polaroidUV.dx, spec.polaroidUV.dy),
       dining: dining,
       foodSpot: dining.topLeft + CatDiningStation.blendedFoodCenter,
       waterSpot: dining.topLeft + CatDiningStation.blendedWaterCenter,
@@ -238,8 +253,8 @@ class RoomLayout {
       windowGlass: window == null
           ? null
           : Rect.fromPoints(
-              _project(screen, spec, window.left, window.top),
-              _project(screen, spec, window.right, window.bottom),
+              _project(usableScreen, spec, window.left, window.top),
+              _project(usableScreen, spec, window.right, window.bottom),
             ),
     );
   }
