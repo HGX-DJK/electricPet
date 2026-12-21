@@ -11,6 +11,8 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_local_notifications: ^23.2.0
+  # 真实天气：Open-Meteo 免密钥天气接口（城市地理编码 + 实时天气）
+  http: ^1.6.0
   flutter_timezone: ^5.1.1
   path_provider: ^2.1.7
   record: ^7.1.2

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import '../../theme/poko_theme.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/bouncy_touch_feedback.dart';
+import '../../models/weather_model.dart';
 import '../habitat/ambient_effects.dart';
 
 /// 舒睡暖垫羽绒被绗缝暗纹绘制器 (Quilting Diamond Stitches)
@@ -1407,13 +1408,15 @@ class SakuraPetalsBuilder {
 
 /// 插画房窗天气：不再另画一扇窗，而是给插画**自带的窗玻璃**蒙一层天气。
 ///
-/// 房间底图已经有一扇画得很完整的窗，再叠一扇法式拱窗就成了"两扇窗"。
-/// 这里只做三件事：玻璃上的一层天气色调 + 雨丝 / 花瓣 / 星点、一个小小的天气标签、
-/// 以及一块和窗户对齐的轻触热区（轻触切换天气）。
+/// 两种来源：
+/// * **氛围天气**（默认）：手动切换的晴空 / 细雨 / 落樱 / 星夜；
+/// * **真实天气**：接上 Open-Meteo 后由实况接管，阴、雨、雾、雪、雷暴各有各的画法，
+///   夜里自动叠上星点。
 class IllustratedWindowWeather extends StatelessWidget {
   final Rect glass;
   final bool isNight;
   final int weather;
+  final CurrentWeather? realWeather;
   final Animation<double> animation;
   final VoidCallback onTap;
 
@@ -1424,12 +1427,19 @@ class IllustratedWindowWeather extends StatelessWidget {
     required this.weather,
     required this.animation,
     required this.onTap,
+    this.realWeather,
   });
 
-  static const List<String> _tags = <String>['☀️ 晴空', '🌧️ 细雨', '🌸 落樱', '🌙 星夜'];
+  static const List<String> _manualTags = <String>['☀️ 晴空', '🌧️ 细雨', '🌸 落樱', '🌙 星夜'];
 
   @override
   Widget build(BuildContext context) {
+    final fx = realWeather != null
+        ? WeatherFx.real(realWeather!.condition, realWeather!.isDay)
+        : WeatherFx.manual(weather);
+    final tag = realWeather?.tag ??
+        _manualTags[weather.clamp(0, _manualTags.length - 1)];
+
     return Positioned.fromRect(
       rect: glass,
       child: BouncyTouchFeedback(
@@ -1443,10 +1453,7 @@ class IllustratedWindowWeather extends StatelessWidget {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(PokoRadius.xs),
                   child: CustomPaint(
-                    painter: _WindowWeatherPainter(
-                      weather: weather,
-                      animation: animation,
-                    ),
+                    painter: WindowWeatherPainter(fx: fx, animation: animation),
                   ),
                 ),
               ),
@@ -1468,7 +1475,7 @@ class IllustratedWindowWeather extends StatelessWidget {
                       ),
                     ),
                     child: Text(
-                      _tags[weather.clamp(0, _tags.length - 1)],
+                      tag,
                       style: TextStyle(
                         fontSize: PokoFont.microSm,
                         fontWeight: FontWeight.w600,
@@ -1486,12 +1493,148 @@ class IllustratedWindowWeather extends StatelessWidget {
   }
 }
 
-/// 窗玻璃上的天气层（画笔自驱动：雨丝 / 花瓣 / 星点跟着呼吸时钟动）。
-class _WindowWeatherPainter extends CustomPainter {
-  _WindowWeatherPainter({required this.weather, required this.animation})
+/// 一层天气的"画法参数"：氛围天气与真实天气都先归一成它，画笔只认这一套。
+class WeatherFx {
+  /// 玻璃上那层纱的颜色与浓度。
+  final Color veil;
+  final double veilAlpha;
+
+  /// 雨丝数量（0 表示不下雨）。
+  final int rain;
+
+  /// 雪花数量。
+  final int snow;
+
+  /// 樱花瓣数量（只有氛围天气的「落樱」用）。
+  final int sakura;
+
+  /// 星点数量。
+  final int stars;
+
+  /// 是否会闪电。
+  final bool lightning;
+
+  /// 暖光强度 0~1（晴天才有）。
+  final double warmth;
+
+  const WeatherFx({
+    this.veil = const Color(0x00000000),
+    this.veilAlpha = 0,
+    this.rain = 0,
+    this.snow = 0,
+    this.sakura = 0,
+    this.stars = 0,
+    this.lightning = false,
+    this.warmth = 0,
+  });
+
+  /// 手动氛围天气（晴空 / 细雨 / 落樱 / 星夜）。
+  factory WeatherFx.manual(int index) {
+    switch (index) {
+      case 1:
+        return const WeatherFx(
+          veil: PokoPalette.slate_600,
+          veilAlpha: 0.24,
+          rain: 12,
+        );
+      case 2:
+        return const WeatherFx(
+          veil: PokoPalette.pink_300,
+          veilAlpha: 0.18,
+          sakura: 6,
+        );
+      case 3:
+        return const WeatherFx(
+          veil: PokoPalette.slate_900,
+          veilAlpha: 0.30,
+          stars: 14,
+        );
+      default:
+        return const WeatherFx(
+          veil: PokoPalette.yellow_100,
+          veilAlpha: 0.10,
+          warmth: 1,
+        );
+    }
+  }
+
+  /// 真实天气。
+  factory WeatherFx.real(WeatherCondition condition, bool isDay) {
+    final night = !isDay;
+    switch (condition) {
+      case WeatherCondition.clear:
+        return WeatherFx(
+          veil: night ? PokoPalette.slate_900 : PokoPalette.yellow_100,
+          veilAlpha: night ? 0.28 : 0.08,
+          stars: night ? 16 : 0,
+          warmth: night ? 0 : 1,
+        );
+      case WeatherCondition.partlyCloudy:
+        return WeatherFx(
+          veil: night ? PokoPalette.slate_900 : PokoPalette.slate_200,
+          veilAlpha: night ? 0.24 : 0.10,
+          stars: night ? 11 : 0,
+          warmth: night ? 0 : 0.6,
+        );
+      case WeatherCondition.cloudy:
+        return WeatherFx(
+          veil: night ? PokoPalette.slate_900 : PokoPalette.slate_300,
+          veilAlpha: night ? 0.34 : 0.22,
+          stars: night ? 5 : 0,
+        );
+      case WeatherCondition.fog:
+        return WeatherFx(
+          veil: night ? PokoPalette.slate_700 : PokoPalette.slate_200,
+          veilAlpha: night ? 0.38 : 0.32,
+        );
+      case WeatherCondition.drizzle:
+        return WeatherFx(
+          veil: night ? PokoPalette.slate_800 : PokoPalette.slate_500,
+          veilAlpha: night ? 0.32 : 0.24,
+          rain: 8,
+        );
+      case WeatherCondition.rain:
+        return WeatherFx(
+          veil: night ? PokoPalette.slate_800 : PokoPalette.slate_600,
+          veilAlpha: night ? 0.36 : 0.30,
+          rain: 14,
+        );
+      case WeatherCondition.heavyRain:
+        return WeatherFx(
+          veil: night ? PokoPalette.slate_900 : PokoPalette.slate_700,
+          veilAlpha: night ? 0.42 : 0.36,
+          rain: 22,
+        );
+      case WeatherCondition.sleet:
+        return const WeatherFx(
+          veil: PokoPalette.slate_500,
+          veilAlpha: 0.28,
+          rain: 10,
+          snow: 8,
+        );
+      case WeatherCondition.snow:
+        return const WeatherFx(
+          veil: PokoPalette.slate_200,
+          veilAlpha: 0.22,
+          snow: 18,
+        );
+      case WeatherCondition.thunderstorm:
+        return const WeatherFx(
+          veil: PokoPalette.slate_900,
+          veilAlpha: 0.40,
+          rain: 20,
+          lightning: true,
+        );
+    }
+  }
+}
+
+/// 窗玻璃上的天气层（画笔自驱动：雨丝 / 雪花 / 花瓣 / 星点跟着呼吸时钟动）。
+class WindowWeatherPainter extends CustomPainter {
+  WindowWeatherPainter({required this.fx, required this.animation})
       : super(repaint: animation);
 
-  final int weather;
+  final WeatherFx fx;
   final Animation<double> animation;
 
   @override
@@ -1499,40 +1642,59 @@ class _WindowWeatherPainter extends CustomPainter {
     if (size.width <= 0 || size.height <= 0) return;
     final t = animation.value;
 
-    // 0: 晴空 —— 插画本身已经是晴天，只补一点暖光
-    if (weather == 0) {
+    // 玻璃上那层纱
+    if (fx.veilAlpha > 0) {
       canvas.drawRect(
         Offset.zero & size,
-        Paint()..color = PokoPalette.yellow_100.withValues(alpha: 0.10),
+        Paint()..color = fx.veil.withValues(alpha: fx.veilAlpha),
       );
-      return;
     }
 
-    // 1: 细雨 —— 灰蓝水汽 + 斜向雨丝
-    if (weather == 1) {
+    // 晴天暖光
+    if (fx.warmth > 0) {
       canvas.drawRect(
         Offset.zero & size,
-        Paint()..color = PokoPalette.slate_600.withValues(alpha: 0.24),
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(0.7, -0.8),
+            radius: 1.1,
+            colors: [
+              PokoPalette.yellow_100.withValues(alpha: 0.28 * fx.warmth),
+              Colors.transparent,
+            ],
+          ).createShader(Offset.zero & size),
       );
+    }
+
+    // 雨丝
+    if (fx.rain > 0) {
       final rain = Paint()
         ..color = Colors.white.withValues(alpha: 0.55)
         ..strokeWidth = 1.1
         ..style = PaintingStyle.stroke;
-      for (int i = 0; i < 12; i++) {
+      for (int i = 0; i < fx.rain; i++) {
         final x = ((i * 23.0) + t * 60.0) % (size.width + 20) - 10;
         final y = ((i * 37.0) + t * 220.0) % (size.height + 24) - 12;
         canvas.drawLine(Offset(x, y), Offset(x - 3, y + 11), rain);
       }
-      return;
     }
 
-    // 2: 落樱 —— 粉色薄雾 + 几片打转的花瓣
-    if (weather == 2) {
-      canvas.drawRect(
-        Offset.zero & size,
-        Paint()..color = PokoPalette.pink_300.withValues(alpha: 0.18),
-      );
-      for (int i = 0; i < 6; i++) {
+    // 雪花（比雨丝慢、左右飘）
+    if (fx.snow > 0) {
+      for (int i = 0; i < fx.snow; i++) {
+        final x = ((i * 41.0) + math.sin(t * 6.283 + i) * 9.0) % (size.width + 12) - 6;
+        final y = ((i * 29.0) + t * 70.0) % (size.height + 12) - 6;
+        canvas.drawCircle(
+          Offset(x, y),
+          2.2 + (i % 3) * 0.7,
+          Paint()..color = Colors.white.withValues(alpha: 0.9),
+        );
+      }
+    }
+
+    // 樱花瓣
+    if (fx.sakura > 0) {
+      for (int i = 0; i < fx.sakura; i++) {
         final x = (i * 29.0 + t * 40.0) % size.width;
         final y = (i * 31.0 + t * 90.0) % size.height;
         canvas.save();
@@ -1544,27 +1706,24 @@ class _WindowWeatherPainter extends CustomPainter {
         );
         canvas.restore();
       }
-      return;
     }
 
-    // 3: 星夜 —— 深蓝夜色 + 闪烁星点
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = PokoPalette.slate_900.withValues(alpha: 0.30),
-    );
-    for (int i = 0; i < 14; i++) {
-      final x = (i * 37.0 + 11) % size.width;
-      final y = (i * 53.0 + 7) % (size.height * 0.8);
-      final twinkle = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(t * 6.283 * 2 + i * 1.7));
-      canvas.drawCircle(
-        Offset(x, y),
-        1.1 + (i % 3) * 0.4,
-        Paint()..color = PokoPalette.yellow_100.withValues(alpha: twinkle),
-      );
+    // 星点
+    if (fx.stars > 0) {
+      for (int i = 0; i < fx.stars; i++) {
+        final x = (i * 37.0 + 11) % size.width;
+        final y = (i * 53.0 + 7) % (size.height * 0.8);
+        final twinkle = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(t * 6.283 * 2 + i * 1.7));
+        canvas.drawCircle(
+          Offset(x, y),
+          1.1 + (i % 3) * 0.4,
+          Paint()..color = PokoPalette.yellow_100.withValues(alpha: twinkle),
+        );
+      }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _WindowWeatherPainter oldDelegate) =>
-      oldDelegate.weather != weather;
+  bool shouldRepaint(covariant WindowWeatherPainter oldDelegate) =>
+      oldDelegate.fx != fx;
 }

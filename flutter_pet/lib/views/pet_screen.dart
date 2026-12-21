@@ -35,7 +35,11 @@ import '../widgets/smart_dialogue_bubble.dart';
 import '../widgets/poko_tap_target.dart';
 import 'physics/floor_footprints.dart';
 import 'physics/yarn_ball_widget.dart';
+import 'dialogs/weather_city_sheet.dart';
 import 'habitat/room_layout.dart';
+import 'habitat/weather_room_tint.dart';
+import '../models/weather_model.dart';
+import '../services/weather_service.dart';
 import 'habitat/habitat_scene.dart';
 import 'habitat/atmospheric_lighting_layer.dart';
 import 'habitat/ambient_effects.dart';
@@ -413,6 +417,27 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
   // 趣味家具交互状态 (猫草微晃、猫抓板震颤、夜灯开关、相框摇摆)
   bool _isNightLampOn = true;
+
+  /// 真实天气（Open-Meteo）是否接管窗外。
+  bool _realWeatherEnabled = false;
+
+  /// 最近一次实况天气。
+  CurrentWeather? _currentWeather;
+
+  /// 当前选定的城市。
+  WeatherCity? _weatherCity;
+
+  /// 天气请求进行中。
+  bool _weatherBusy = false;
+
+  /// 雷暴闪电闪烁强度（走 notifier，不触发整树重建）。
+  final ValueNotifier<double> _lightningPulse = ValueNotifier<double>(0);
+
+  /// 用户手动点过小夜灯 —— 之后天气不再自动开关它。
+  bool _nightLampManual = false;
+
+  /// 用户手动切过白噪音 —— 之后天气不再自动接管雨声。
+  bool _ambientManual = false;
   bool _isLampSwitchDepressed = false;
   double _plantTilt = 0.0;
   double _postWiggle = 0.0;
@@ -461,6 +486,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     // coins += 20，还记了一张纪念卡，可界面上什么都没发生，
     // 用户只在相册里某天多出一张「升级啦 · Lv.7」才知道自己升了级。
     widget.petModel.onLevelUp = _celebrateLevelUp;
+
+    // 真实天气：读取开关 / 城市 / 缓存；开着的话顺手拉一次实况
+    _initWeather();
 
     _userScale = widget.petModel.userScale;
 
@@ -1573,6 +1601,161 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         _lookTargetPos = null;
       });
     }
+  }
+
+  /// 读取真实天气的开关 / 城市 / 缓存。
+  ///
+  /// 读盘失败（比如插件还没就绪）不能让整个启动流程挂掉，
+  /// 所以这里整段兜住 —— 天气只是个锦上添花的功能，绝不能拖垮主界面。
+  Future<void> _initWeather() async {
+    bool enabled = false;
+    WeatherCity? city;
+    CurrentWeather? cached;
+    try {
+      enabled = await WeatherService.loadEnabled();
+      city = await WeatherService.loadCity();
+      cached = await WeatherService.readCache();
+    } catch (_) {
+      enabled = false;
+    }
+    if (!mounted) return;
+    setState(() {
+      _realWeatherEnabled = enabled;
+      _weatherCity = city;
+      _currentWeather = cached;
+    });
+    if (enabled && city != null) {
+      await _refreshWeather(silent: true);
+    }
+  }
+
+  /// 拉取实况天气（拿不到就回落到缓存，窗外不会空着）。
+  Future<void> _refreshWeather({bool silent = false}) async {
+    final city = _weatherCity;
+    if (city == null) {
+      await _openWeatherCitySheet();
+      return;
+    }
+    setState(() => _weatherBusy = true);
+    final weather = await WeatherService.fetchWeather(city, force: true);
+    if (!mounted) return;
+    setState(() {
+      _weatherBusy = false;
+      if (weather != null) _currentWeather = weather;
+    });
+    if (weather == null) {
+      if (!silent) {
+        _showDialogueBubble('天气服务暂时联系不上，窗外先保持原样～');
+      }
+      return;
+    }
+    _applyWeatherToRoom(weather);
+    if (!silent) {
+      _showDialogueBubble(_weatherComment(weather), duration: const Duration(seconds: 3));
+    }
+  }
+
+  /// 天气联动室内：阴雨天自动点亮小夜灯，下雨自动开雨声白噪音。
+  ///
+  /// 用户手动动过这两样（点过灯 / 切过白噪音）之后，天气就不再插手。
+  void _applyWeatherToRoom(CurrentWeather weather) {
+    if (!_nightLampManual) {
+      final shouldLight = weather.isDay && weather.condition.isDim;
+      if (shouldLight != _isNightLampOn) {
+        setState(() => _isNightLampOn = shouldLight);
+      }
+    }
+    if (!_ambientManual) {
+      final wantRain = weather.condition == WeatherCondition.drizzle ||
+          weather.condition == WeatherCondition.rain ||
+          weather.condition == WeatherCondition.heavyRain ||
+          weather.condition == WeatherCondition.thunderstorm;
+      if (wantRain && SoundService.ambientMode != 'rain') {
+        SoundService.setAmbientMode('rain');
+      } else if (!wantRain && SoundService.ambientMode == 'rain') {
+        SoundService.stopAmbient();
+      }
+    }
+  }
+
+  /// 一句符合实况天气的小话。
+  String _weatherComment(CurrentWeather weather) {
+    final city = weather.city.name;
+    if (weather.isStale) {
+      return '暂时连不上天气服务，先用上次的数据凑合看～';
+    }
+    switch (weather.condition) {
+      case WeatherCondition.clear:
+        return '今天$city天气真好，阳光把地板都晒暖啦～ ☀️';
+      case WeatherCondition.partlyCloudy:
+        return '$city今天多云，光线刚刚好～ ⛅';
+      case WeatherCondition.cloudy:
+        return '外面阴阴的，我把小夜灯给你点上啦～ ☁️';
+      case WeatherCondition.fog:
+        return '$city起雾了，一片朦胧，像仙境一样～ 🌫️';
+      case WeatherCondition.drizzle:
+        return '$city下着毛毛雨，滴答滴答的～ 🌦️';
+      case WeatherCondition.rain:
+        return '下雨了！$city的雨声好好听，我陪你一起听～ 🌧️';
+      case WeatherCondition.heavyRain:
+        return '大雨哗哗的，$city的窗户都模糊啦～ 🌧️';
+      case WeatherCondition.sleet:
+        return '雨夹雪！$city冷冷的，进来躲雨吧～ 🌨️';
+      case WeatherCondition.snow:
+        return '下雪了！$city的雪白得像棉花糖～ ❄️';
+      case WeatherCondition.thunderstorm:
+        return '打雷了！$city好响，我有点怕，但还是陪着你～ ⛈️';
+    }
+  }
+
+  /// 开启 / 关闭真实天气。
+  Future<void> _toggleRealWeather() async {
+    SoundService.playClick();
+    _vibrate('light');
+    final next = !_realWeatherEnabled;
+    setState(() => _realWeatherEnabled = next);
+    await WeatherService.saveEnabled(next);
+    if (!next) {
+      if (!_ambientManual && SoundService.ambientMode == 'rain') {
+        SoundService.stopAmbient();
+      }
+      _showDialogueBubble('窗外换回氛围天象啦～ 点窗户可以切晴空 / 细雨 / 落樱 / 星空');
+      return;
+    }
+    if (_weatherCity == null) {
+      await _openWeatherCitySheet();
+      return;
+    }
+    await _refreshWeather();
+  }
+
+  /// 选城市（城市搜索走 Open-Meteo 地理编码，无需密钥）。
+  Future<void> _openWeatherCitySheet() async {
+    final city = await showModalBottomSheet<WeatherCity>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      barrierColor: Colors.black.withValues(alpha: 0.35),
+      builder: (ctx) => WeatherCitySheet(current: _weatherCity),
+    );
+    if (city == null || !mounted) return;
+    setState(() => _weatherCity = city);
+    await WeatherService.saveCity(city);
+    // 用户都挑城市了，说明就是想看实况天气 —— 直接把真实天气打开
+    if (!_realWeatherEnabled) {
+      setState(() => _realWeatherEnabled = true);
+      await WeatherService.saveEnabled(true);
+    }
+    await _refreshWeather();
+  }
+
+  /// 点窗户：开着真实天气就是刷新实况，否则切氛围天象。
+  void _onWindowWeatherTap() {
+    if (_realWeatherEnabled) {
+      _refreshWeather();
+      return;
+    }
+    _cycleWindowWeather();
   }
 
   /// 循环切换法式观景窗天象 (Cycle Window Weather 🪟)
@@ -2750,6 +2933,10 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         onAmbientToggle: _cycleAmbientSound,
         onFootprintsToggle: _toggleFootprints,
         onSkyToggle: _cycleSkyTheme,
+        weatherEnabled: _realWeatherEnabled,
+        weatherCityLabel: _weatherBusy ? '更新中' : (_weatherCity?.name ?? '未设置'),
+        onWeatherToggle: _toggleRealWeather,
+        onWeatherCityTap: _openWeatherCitySheet,
       ),
     );
   }
@@ -3291,6 +3478,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _vibrate('medium');
     setState(() {
       _isLampSwitchDepressed = true;
+      _nightLampManual = true;
       _isNightLampOn = !_isNightLampOn;
     });
     _scheduleOneShot(PokoDuration.brisk, () {
@@ -3317,6 +3505,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
   /// 家具交互：点按标签切换房间治愈 ASMR 白噪音 (雨声 / 猫咪深度打呼噜 / 关闭)
   Future<void> _cycleAmbientSound() async {
+    // 用户手动切过白噪音之后，天气就不再自动接管雨声
+    _ambientManual = true;
     _idleSeconds = 0;
     _vibrate('heavy');
     final mode = await SoundService.cycleAmbientSound();
@@ -4181,6 +4371,12 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     // 踢脚线与地板起始位置：在上方约 22%，给宽敞木地板留足 78% 空间
     // 房间锚点：有底图时按底图换算地板线与猫窝，没有底图时沿用假地板线
     final roomLayout = _roomLayout(screenSize);
+    // 真实天气：实况接管窗外、房间色调与阳光光斑（关着时走手动氛围天象）
+    final realWeather = _realWeatherEnabled ? _currentWeather : null;
+    final isRealSunny = realWeather != null &&
+        realWeather.isDay &&
+        (realWeather.condition == WeatherCondition.clear ||
+            realWeather.condition == WeatherCondition.partlyCloudy);
     final floorTop = roomLayout.floorTop;
     // 房间核心重心：萌宠专属暖绒圆垫位于中景焦点黄金位置
     final nestX = screenSize.width / 2;
@@ -4282,6 +4478,24 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   tiltX: _tiltX,
                   idleAnimation: _idleAnimController,
                 ),
+
+                // 真实天气给整间屋子蒙的色调：阴雨天变暗、下雪泛冷白、雷暴会闪一下
+                if (realWeather != null)
+                  Positioned.fill(
+                    child: WeatherRoomTint(
+                      condition: realWeather.condition,
+                      isDay: realWeather.isDay,
+                      flashListenable: _lightningPulse,
+                    ),
+                  ),
+                // 雷暴闪电节奏（只在实况是雷暴时启用）
+                if (realWeather != null)
+                  Positioned.fill(
+                    child: LightningPulse(
+                      enabled: realWeather.condition.isStorm,
+                      onPulse: (value) => _lightningPulse.value = value,
+                    ),
+                  ),
                 // 天象交互隐藏热区（轻点光束/星月区域触发晴空微风或星光彩蛋；双击切换纯净剧场模式）
                 Positioned(
                   top: 76,
@@ -4347,8 +4561,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     glass: roomLayout.windowGlass!,
                     isNight: isNight,
                     weather: _windowWeather,
+                    realWeather: realWeather,
                     animation: _idleAnimController,
-                    onTap: _cycleWindowWeather,
+                    onTap: _onWindowWeatherTap,
                   ),
               ],
               if (!RealisticRoomBackdrop.hasAssetFor(habitat)) ...[
@@ -4517,7 +4732,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
               ),
 
               // 阳光暖阳下木地板柔和光斑
-              if (_windowWeather == 0 && !isNight)
+              if ((realWeather != null ? isRealSunny : (_windowWeather == 0 && !isNight)))
                 SunbeamPatch(nestX: nestX, nestY: nestY, idleAnimation: _idleAnimController),
 
               // 春日落樱轻盈飘落花瓣 (轻触化作粉红光尘消散)

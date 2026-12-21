@@ -40,10 +40,16 @@ class PokoBackpackDrawer extends StatelessWidget {
   final bool footprintsEnabled;
   final bool manualSky;
   final bool isNightSky;
+
+  /// 真实天气（Open-Meteo）开关与当前城市。
+  final bool weatherEnabled;
+  final String weatherCityLabel;
   final VoidCallback? onSoundToggle;
   final VoidCallback? onAmbientToggle;
   final VoidCallback? onFootprintsToggle;
   final VoidCallback? onSkyToggle;
+  final VoidCallback? onWeatherToggle;
+  final VoidCallback? onWeatherCityTap;
 
   const PokoBackpackDrawer({
     super.key,
@@ -71,10 +77,14 @@ class PokoBackpackDrawer extends StatelessWidget {
     this.footprintsEnabled = true,
     this.manualSky = false,
     this.isNightSky = false,
+    this.weatherEnabled = false,
+    this.weatherCityLabel = '未设置',
     this.onSoundToggle,
     this.onAmbientToggle,
     this.onFootprintsToggle,
     this.onSkyToggle,
+    this.onWeatherToggle,
+    this.onWeatherCityTap,
   });
 
   @override
@@ -313,10 +323,14 @@ class PokoBackpackDrawer extends StatelessWidget {
                 footprintsEnabled: footprintsEnabled,
                 manualSky: manualSky,
                 isNightSky: isNightSky,
+                weatherEnabled: weatherEnabled,
+                weatherCityLabel: weatherCityLabel,
                 onSoundToggle: onSoundToggle,
                 onAmbientToggle: onAmbientToggle,
                 onFootprintsToggle: onFootprintsToggle,
                 onSkyToggle: onSkyToggle,
+                onWeatherToggle: onWeatherToggle,
+                onWeatherCityTap: onWeatherCityTap,
               ),
               const SizedBox(height: 14),
             ],
@@ -864,10 +878,14 @@ class _EnvSwitchPanel extends StatefulWidget {
     required this.footprintsEnabled,
     required this.manualSky,
     required this.isNightSky,
+    required this.weatherEnabled,
+    required this.weatherCityLabel,
     this.onSoundToggle,
     this.onAmbientToggle,
     this.onFootprintsToggle,
     this.onSkyToggle,
+    this.onWeatherToggle,
+    this.onWeatherCityTap,
   });
 
   final bool isNight;
@@ -876,10 +894,16 @@ class _EnvSwitchPanel extends StatefulWidget {
   final bool footprintsEnabled;
   final bool manualSky;
   final bool isNightSky;
+
+  /// 真实天气开关与城市名。
+  final bool weatherEnabled;
+  final String weatherCityLabel;
   final VoidCallback? onSoundToggle;
   final VoidCallback? onAmbientToggle;
   final VoidCallback? onFootprintsToggle;
   final VoidCallback? onSkyToggle;
+  final VoidCallback? onWeatherToggle;
+  final VoidCallback? onWeatherCityTap;
 
   @override
   State<_EnvSwitchPanel> createState() => _EnvSwitchPanelState();
@@ -890,6 +914,7 @@ class _EnvSwitchPanelState extends State<_EnvSwitchPanel> {
   late String _ambient = widget.ambientMode;
   late bool _footprints = widget.footprintsEnabled;
   late bool _manualSky = widget.manualSky;
+  late bool _weather = widget.weatherEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -926,12 +951,17 @@ class _EnvSwitchPanelState extends State<_EnvSwitchPanel> {
                   ),
                 ],
               ),
-              Text(
-                '声音 · 白噪音 · 爪印 · 天象',
-                style: TextStyle(
-                  fontSize: PokoFont.tiny,
-                  color: widget.isNight ? PokoPalette.indigo_400 : PokoPalette.indigo_500,
-                  fontWeight: FontWeight.w600,
+              // 窄屏（360dp）上这一行会挤：可伸缩 + 省略号，绝不溢出
+              Flexible(
+                child: Text(
+                  '声音 · 白噪音 · 爪印 · 天象 · 天气',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: PokoFont.tiny,
+                    color: widget.isNight ? PokoPalette.indigo_400 : PokoPalette.indigo_500,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -997,6 +1027,41 @@ class _EnvSwitchPanelState extends State<_EnvSwitchPanel> {
                   onTap: () {
                     setState(() => _manualSky = !_manualSky);
                     widget.onSkyToggle?.call();
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _EnvChip(
+                  key: const ValueKey('weather_toggle_button'),
+                  isNight: widget.isNight,
+                  active: _weather,
+                  accent: PokoPalette.sky_600,
+                  icon: _weather ? Icons.cloud_rounded : Icons.cloud_off_rounded,
+                  label: '真实天气',
+                  onTap: () {
+                    setState(() => _weather = !_weather);
+                    widget.onWeatherToggle?.call();
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _EnvChip(
+                  key: const ValueKey('weather_city_button'),
+                  isNight: widget.isNight,
+                  active: _weather,
+                  accent: PokoPalette.amber_500,
+                  icon: Icons.location_on_rounded,
+                  label: widget.weatherCityLabel,
+                  onTap: () {
+                    // 选了城市就等于想用真实天气，本地开关一起点亮
+                    setState(() => _weather = true);
+                    widget.onWeatherCityTap?.call();
                   },
                 ),
               ),
