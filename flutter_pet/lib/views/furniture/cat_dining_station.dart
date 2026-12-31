@@ -38,10 +38,10 @@ class CatDiningStation extends StatelessWidget {
   /// 横排托盘尺寸与三件物品中心（相对托盘左上角）。
   ///
   /// [RoomLayout] 用它们换算猫的站位与互动落点，改这里时两边一起改。
-  static const Size blendedTraySize = Size(134, 48);
-  static const Offset blendedFoodCenter = Offset(24, 24);
-  static const Offset blendedWaterCenter = Offset(67, 24);
-  static const Offset blendedCanCenter = Offset(110, 24);
+  static const Size blendedTraySize = Size(126, 48);
+  static const Offset blendedFoodCenter = Offset(23, 24);
+  static const Offset blendedWaterCenter = Offset(63, 24);
+  static const Offset blendedCanCenter = Offset(103, 24);
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +52,7 @@ class CatDiningStation extends StatelessWidget {
 
   Widget _buildBlendedTray() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       // 轻透暖亚麻餐垫：贴合手绘木地板色调，低存在感不抢猫咪视线。
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -111,15 +111,18 @@ class CatDiningStation extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 1.5),
-                    Text(
-                      showFoodTray ? '投喂中' : '食碗',
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontSize: PokoFont.microSm,
-                        fontWeight: FontWeight.bold,
-                        color: showFoodTray
-                            ? (isNight ? PokoPalette.rose_300 : PokoPalette.rose_700)
-                            : (isNight ? PokoPalette.amber_100 : PokoPalette.amber_900),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        showFoodTray ? '投喂中' : '食碗',
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: PokoFont.microSm,
+                          fontWeight: FontWeight.bold,
+                          color: showFoodTray
+                              ? (isNight ? PokoPalette.rose_300 : PokoPalette.rose_700)
+                              : (isNight ? PokoPalette.amber_100 : PokoPalette.amber_900),
+                        ),
                       ),
                     ),
                   ],
@@ -154,7 +157,7 @@ class CatDiningStation extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 2.5),
+          const SizedBox(width: 2),
           _buildFlatItem(
             key: const ValueKey('cat_water_bowl'),
             active: isWaterRippling || isDrinking,
@@ -168,23 +171,26 @@ class CatDiningStation extends StatelessWidget {
                   compact: true,
                 ),
                 const SizedBox(height: 1.5),
-                Text(
-                  isDrinking ? '舔水中' : (isWaterRippling ? '波光粼粼' : '水碗'),
-                  maxLines: 1,
-                  style: TextStyle(
-                    // ⚠️ 只能用 microSm(9)：这一格只有 39px 宽，
-                    // 「波光粼粼」四个字在 tiny(10) 下会换成两行、把托盘撑爆。
-                    fontSize: PokoFont.microSm,
-                    fontWeight: FontWeight.bold,
-                    color: (isWaterRippling || isDrinking)
-                        ? (isNight ? PokoPalette.sky_200 : PokoPalette.sky_800)
-                        : (isNight ? PokoPalette.amber_100 : PokoPalette.amber_900),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    isDrinking ? '舔水中' : (isWaterRippling ? '波光粼粼' : '水碗'),
+                    maxLines: 1,
+                    style: TextStyle(
+                      // ⚠️ 只能用 microSm(9)：这一格只有 37px 宽，
+                      // 「波光粼粼」四个字在 tiny(10) 下会换成两行、把托盘撑爆。
+                      fontSize: PokoFont.microSm,
+                      fontWeight: FontWeight.bold,
+                      color: (isWaterRippling || isDrinking)
+                          ? (isNight ? PokoPalette.sky_200 : PokoPalette.sky_800)
+                          : (isNight ? PokoPalette.amber_100 : PokoPalette.amber_900),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 2.5),
+          const SizedBox(width: 2),
           _buildFlatItem(
             key: const ValueKey('can_summon_button'),
             active: false,
@@ -209,13 +215,16 @@ class CatDiningStation extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 1.5),
-                Text(
-                  '敲罐',
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: PokoFont.microSm,
-                    fontWeight: FontWeight.bold,
-                    color: isNight ? PokoPalette.amber_100 : PokoPalette.amber_900,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '敲罐',
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: PokoFont.microSm,
+                      fontWeight: FontWeight.bold,
+                      color: isNight ? PokoPalette.amber_100 : PokoPalette.amber_900,
+                    ),
                   ),
                 ),
               ],
@@ -241,11 +250,11 @@ class CatDiningStation extends StatelessWidget {
       onTap: onTap,
       onDoubleTap: onDoubleTap,
       child: SizedBox(
-        width: 39,
+        width: 37,
         height: 40,
         child: Center(
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1.5),
+            padding: const EdgeInsets.symmetric(horizontal: 1.5, vertical: 1.5),
             // 互动高亮：柔光圆底，不再用"描边方块"（方块在餐垫上像按钮）
             decoration: BoxDecoration(
               color: active ? accent.withValues(alpha: 0.16) : Colors.transparent,

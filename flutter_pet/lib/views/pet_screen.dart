@@ -161,13 +161,6 @@ const double _kPlantTopOffset = 50.0;
 /// 退开 50px 后草基本完整可见，同时低头探身仍能对上草叶。
 const double _kPlantStandOffset = 50.0;
 
-/// 波可站到猫抓柱旁边时，与猫抓柱中心的横向距离。
-///
-/// 磨爪时波可是趴着伸展的（STRETCH_YAWN），身体压得很宽，
-/// 靠太近猫抓柱会被整个盖住；退开 78px 后柱子完整可见，
-/// 头转向柱子的动作也读得清楚。
-const double _kPostStandOffset = 78.0;
-
 class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, WidgetsBindingObserver {
   late AnimationController _idleAnimController;
   late AnimationController _squishController; // 点击戳戳 Q 弹形变控制器
@@ -3590,18 +3583,22 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       }
     });
 
-    // 精准定位在右上角猫抓柱真实几何中心
+    // 精准定位在猫抓柱真实几何中心
+    final scratchLayout = _roomLayout(_lastScreenSize);
     final postCenter = _postCenter(_lastScreenSize);
     final postCenterX = postCenter.dx;
     final postCenterY = postCenter.dy;
 
     // 若猫咪距离猫抓柱较远，迈着欢快小碎步跑过去磨爪
     if (walkIfFar && ((_petX - postCenterX).abs() > 100.0) && !_isDragging && !widget.petModel.isSleeping) {
+      final walkX = (postCenterX + (postCenterX < _petX ? 52.0 : -52.0))
+          .clamp(35.0, _lastScreenSize.width - 35.0);
+      final walkY = math.max(scratchLayout.floorTop + 26.0, postCenterY + 24.0);
       _startWalkingTo(
-        (postCenterX - _kPostStandOffset).clamp(35.0, _lastScreenSize.width - 35.0),
-        postCenterY,
+        walkX,
+        walkY,
         'SCRATCHING_POST',
-        '迈着欢快的小碎步，跑去右上角剑麻柱磨爪爪啦！🐾🪵',
+        '迈着欢快的小碎步，跑去墙边剑麻柱磨爪爪啦！🐾🪵',
       );
     }
 
@@ -3611,11 +3608,12 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _spawnTextParticle(Offset(postCenterX - 50, postCenterY - 35), '磨爪爪解压 +5 🐾', PokoPalette.amber_500);
     widget.petModel.addExp(5.0);
 
-    // 猫咪动态响应：面朝右侧猫抓柱，伸展利爪微动作，并在磨完后满足地发出软萌耳语喵
+    // 猫咪动态响应：面朝猫抓柱方向，伸展利爪微动作，并在磨完后满足地发出软萌耳语喵
     if (!_isDragging) {
+      final postIsLeft = postCenterX < _petX;
       setState(() {
-        _facingLeft = false;
-        _twitchEar = 'RIGHT';
+        _facingLeft = postIsLeft;
+        _twitchEar = postIsLeft ? 'LEFT' : 'RIGHT';
       });
       _earTwitchTimer?.cancel();
       _earTwitchTimer = Timer(PokoDuration.steady, () {
@@ -4557,7 +4555,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         .contains(globalPos)) {
       return true;
     }
-    if (Rect.fromLTWH(screenSize.width - 24.0 - 76.0, layout.floorTop + 10.0, 82.0, 120.0)
+    if (Rect.fromLTWH(layout.scratcherPos.dx - 6.0, layout.scratcherPos.dy - 6.0, 62.0, 96.0)
         .contains(globalPos)) {
       return true;
     }
@@ -4621,13 +4619,11 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _showDialogueBubble('钻进温暖被窝啦~ 晚安主人，做个香甜好梦！🛌✨', duration: const Duration(seconds: 4));
   }
 
-  /// 猫抓柱的几何中心（插画房是画出来的立柱，比卡片版高一些）。
+  /// 猫抓柱的几何中心（插画房为后墙踢脚线处立柱）。
   Offset _postCenter(Size size) {
     final roomLayout = _roomLayout(size);
-    return Offset(
-      size.width - 24.0 - 22.0,
-      roomLayout.floorTop + 16.0 + (roomLayout.hasRoom ? 40.0 : 26.0),
-    );
+    return roomLayout.scratcherPos +
+        Offset(24.0, roomLayout.hasRoom ? 34.0 : 26.0);
   }
 
   double _lastVerticalInset = 0.0;
@@ -5141,6 +5137,21 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
               if (catInFrontOfDining)
                 _buildDiningStation(roomLayout, isNight, nestX, nestY),
 
+              // 插画房猫抓柱贴近后墙踢脚线，位于沙发与波可之间的空白地板处（在波可后层）
+              if (roomLayout.hasRoom)
+                Positioned(
+                  left: roomLayout.scratcherPos.dx,
+                  top: roomLayout.scratcherPos.dy,
+                  child: AnimatedOpacity(
+                    opacity: _isWardrobeMode ? 0.0 : 1.0,
+                    duration: PokoDuration.normal,
+                    child: IgnorePointer(
+                      ignoring: _isWardrobeMode,
+                      child: CatScratchingPost(isNight: isNight, postWiggle: _postWiggle, onTap: _onScratcherTap, blended: true),
+                    ),
+                  ),
+                ),
+
               // 3. 萌宠主窗体 (维度一：部位差异化触感与猫咪打呼噜；维度三：剧烈晃动眩晕；维度五：亲密连击与贴贴)
               ValueListenableBuilder<int>(
                 valueListenable: _motionTick,
@@ -5486,18 +5497,19 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   ),
                 ),
               ),
-              Positioned(
-                right: 24.0,
-                top: floorTop + 16.0,
-                child: AnimatedOpacity(
-                  opacity: _isWardrobeMode ? 0.0 : 1.0,
-                  duration: PokoDuration.normal,
-                  child: IgnorePointer(
-                    ignoring: _isWardrobeMode,
-                    child: CatScratchingPost(isNight: isNight, postWiggle: _postWiggle, onTap: _onScratcherTap, blended: roomLayout.hasRoom),
+              if (!roomLayout.hasRoom)
+                Positioned(
+                  left: roomLayout.scratcherPos.dx,
+                  top: roomLayout.scratcherPos.dy,
+                  child: AnimatedOpacity(
+                    opacity: _isWardrobeMode ? 0.0 : 1.0,
+                    duration: PokoDuration.normal,
+                    child: IgnorePointer(
+                      ignoring: _isWardrobeMode,
+                      child: CatScratchingPost(isNight: isNight, postWiggle: _postWiggle, onTap: _onScratcherTap, blended: false),
+                    ),
                   ),
                 ),
-              ),
 
               // 暖绒圆垫前侧轻触响应区 (位于圆垫前缘，零遮挡猫爪，支持轻触圆垫触发幸福踩奶，长按一键入眠)
               CozyCatRug(

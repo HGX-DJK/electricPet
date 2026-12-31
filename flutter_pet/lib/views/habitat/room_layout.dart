@@ -23,6 +23,7 @@ class RoomSpec {
     this.window,
     this.catTree,
     this.sofa,
+    this.scratcherUV,
   });
 
   /// 底图原始像素尺寸。
@@ -51,6 +52,9 @@ class RoomSpec {
 
   /// 插画沙发可交互热区；null 表示没有。
   final Rect? sofa;
+
+  /// 猫抓柱左上角（归一化图片坐标）；null 表示沿用右侧默认位置。
+  final Offset? scratcherUV;
 }
 
 /// 各张底图的锚点表。坐标都是对着原图量出来的，改图时要一起复核。
@@ -66,6 +70,7 @@ const Map<String, RoomSpec> _kRoomSpecs = <String, RoomSpec>{
     window: Rect.fromLTRB(0.335, 0.155, 0.665, 0.40),
     catTree: Rect.fromLTRB(0.71, 0.26, 0.96, 0.51),
     sofa: Rect.fromLTRB(0.01, 0.41, 0.31, 0.59),
+    scratcherUV: Offset(0.28, 0.45),
   ),
   // 夜晚插画房：构图不同（左侧落地灯、右侧书架），圆毯位于木地板中段与白天客厅呼应
   'assets/rooms/cozy_illustrated_night.jpg': RoomSpec(
@@ -78,6 +83,7 @@ const Map<String, RoomSpec> _kRoomSpecs = <String, RoomSpec>{
     window: Rect.fromLTRB(0.335, 0.115, 0.69, 0.43),
     catTree: Rect.fromLTRB(0.64, 0.30, 0.89, 0.56),
     sofa: Rect.fromLTRB(0.01, 0.43, 0.28, 0.63),
+    scratcherUV: Offset(0.27, 0.46),
   ),
   // 禅意插画房：整片榻榻米，蒲团在下方（这张不画窗天气与串灯）
   'assets/rooms/zen_illustrated_day.jpg': RoomSpec(
@@ -139,6 +145,7 @@ class RoomLayout {
     required this.canSpot,
     required this.diningStandY,
     required this.lampTop,
+    required this.scratcherPos,
     this.windowGlass,
     this.catTreeRect,
     this.sofaRect,
@@ -184,6 +191,9 @@ class RoomLayout {
   /// 小夜灯顶边（同样要避开底部悬浮栏）。
   final double lampTop;
 
+  /// 猫抓柱左上角（屏幕坐标）。
+  final Offset scratcherPos;
+
   static RoomLayout of({
     required Size screen,
     required String habitat,
@@ -194,9 +204,9 @@ class RoomLayout {
     // Stack 在 SafeArea 内部，真实可用高度必须扣除顶部状态栏与底部导航手势条
     final usableHeight = math.max(300.0, screen.height - verticalInset);
     final usableScreen = Size(screen.width, usableHeight);
-    // 底部浮动栏/投喂坞安全线：同时避开 BottomFloatingBar 与展开时的 LiveFeedingDock，
+    // 底部浮动栏/投喂坞安全线：同时避开 BottomFloatingBar 与展开时的 LiveFeedingDock（92px 卡片区），
     // 确保食盆、水碗、罐头与小夜灯始终完整露出可点按
-    final dockClearanceBottom = usableHeight - 156.0;
+    final dockClearanceBottom = usableHeight - 176.0;
 
     final path = RealisticRoomBackdrop.assetPathFor(
       habitat,
@@ -229,31 +239,39 @@ class RoomLayout {
           nestY + 86.0,
           math.max(floorTop + 40.0, dockClearanceBottom - 68.0),
         ),
+        scratcherPos: Offset(screen.width - 24.0 - 48.0, floorTop + 16.0),
       );
     }
 
     final floorTop = _project(usableScreen, spec, 0.0, spec.floorV).dy;
     final rawNestY = _project(usableScreen, spec, 0.5, spec.nestV).dy;
-    // 猫窝不能压到底部悬浮栏，脚下还要留出横排托盘的位置。
-    final minNestY = floorTop + 62.0;
-    final maxNestY = math.max(minNestY, dockClearanceBottom - 104.0);
+    // 猫窝留出足够空间给前方小被子（最深呼吸下沿 nestY + 73）和左下角横排托盘；
+    // 矮屏上 minNestY 不得越过 maxNestY，避免小被子被顶下去压到食水托盘。
+    final maxNestY = math.max(floorTop + 34.0, dockClearanceBottom - 134.0);
+    final minNestY = math.min(floorTop + 62.0, maxNestY);
     final nestY = rawNestY.clamp(minNestY, maxNestY);
 
-    // 横排矮托盘：摆在猫脚边的前侧地板上，并且整只托盘底边严格高于底部悬浮栏。
+    // 横排矮托盘：贴左摆在猫脚边前侧地板，垂直方向严格低于小被子最大呼吸下沿，
+    // 同时整只托盘底边严格高于底部悬浮栏与展开的投喂坞。
     const traySize = CatDiningStation.blendedTraySize;
     final minTrayTop = floorTop + 36.0;
     final maxTrayTop = math.max(minTrayTop, dockClearanceBottom - traySize.height);
     final dining = Rect.fromLTWH(
-      10.0,
-      (nestY + 54.0).clamp(minTrayTop, maxTrayTop),
+      8.0,
+      (nestY + 84.0).clamp(minTrayTop, maxTrayTop),
       traySize.width,
       traySize.height,
     );
 
+    // 小夜灯移到原猫抓柱位置（右侧地板上沿附近），给右下方留出呼吸感
     final lampTop = math.min(
-      nestY + 62.0,
-      math.max(floorTop + 36.0, dockClearanceBottom - 68.0),
+      floorTop + 24.0,
+      math.max(floorTop + 12.0, dockClearanceBottom - 68.0),
     );
+    final scratcherUV = spec.scratcherUV;
+    final scratcherPos = scratcherUV == null
+        ? Offset(screen.width - 24.0 - 48.0, floorTop + 16.0)
+        : _project(usableScreen, spec, scratcherUV.dx, scratcherUV.dy);
 
     final window = spec.window;
     final catTree = spec.catTree;
@@ -272,6 +290,7 @@ class RoomLayout {
       canSpot: dining.topLeft + CatDiningStation.blendedCanCenter,
       diningStandY: dining.top - 30.0,
       lampTop: lampTop,
+      scratcherPos: scratcherPos,
       windowGlass: window == null
           ? null
           : Rect.fromPoints(

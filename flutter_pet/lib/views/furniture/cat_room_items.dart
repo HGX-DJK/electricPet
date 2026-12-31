@@ -554,7 +554,7 @@ class CatScratchingPost extends StatelessWidget {
       children: [
         SizedBox(
           width: 44,
-          height: 62,
+          height: 54,
           child: Stack(
             alignment: Alignment.bottomCenter,
             children: [
@@ -580,7 +580,7 @@ class CatScratchingPost extends StatelessWidget {
                 bottom: 6,
                 child: Container(
                   width: 15,
-                  height: 44,
+                  height: 36,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.centerLeft,
@@ -1104,7 +1104,7 @@ class CoveredBlanket extends StatelessWidget {
       return Positioned(
         key: const ValueKey('tuck_in_blanket_button'),
         left: chipLeft,
-        top: nestY + 10,
+        top: nestY + 52,
         child: AnimatedOpacity(
           opacity: isWardrobeMode ? 0.0 : 1.0,
           duration: PokoDuration.normal,
@@ -1145,7 +1145,7 @@ class CoveredBlanket extends StatelessWidget {
 
     return Positioned(
       key: const ValueKey('covered_blanket'),
-      left: petX - 62,
+      left: petX - 54,
       top: petY + 18 + breathOffset,
       child: AnimatedOpacity(
         opacity: isWardrobeMode ? 0.0 : 1.0,
@@ -1159,8 +1159,8 @@ class CoveredBlanket extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             Container(
-              width: 124,
-              height: 60,
+              width: 108,
+              height: 52,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
@@ -1176,14 +1176,14 @@ class CoveredBlanket extends StatelessWidget {
                   bottomRight: Radius.circular(PokoRadius.md),
                 ),
                 border: Border.all(
-                  color: isNight ? PokoPalette.violet_600 : PokoPalette.rose_500,
-                  width: 1.6,
+                  color: isNight ? PokoPalette.violet_600 : PokoPalette.rose_300,
+                  width: 1.2,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: PokoLight.penumbra.withValues(alpha: 0.18),
+                    color: PokoLight.penumbra.withValues(alpha: 0.16),
                     blurRadius: 8,
-                    offset: const Offset(1.4, 4),
+                    offset: const Offset(1.2, 3.5),
                   ),
                 ],
               ),
@@ -1207,13 +1207,13 @@ class CoveredBlanket extends StatelessWidget {
                     left: 0,
                     right: 0,
                     child: Container(
-                      height: 12,
+                      height: 11,
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.92),
                         borderRadius: const BorderRadius.vertical(top: Radius.circular(PokoRadius.lg)),
                         border: Border(
                           bottom: BorderSide(
-                            color: (isNight ? PokoPalette.violet_600 : PokoPalette.rose_500).withValues(alpha: 0.4),
+                            color: (isNight ? PokoPalette.violet_600 : PokoPalette.rose_300).withValues(alpha: 0.55),
                             width: 1,
                           ),
                         ),
@@ -1221,7 +1221,7 @@ class CoveredBlanket extends StatelessWidget {
                     ),
                   ),
                   Positioned(
-                    top: 12,
+                    top: 11,
                     left: 0,
                     right: 0,
                     height: 5,
