@@ -15,11 +15,15 @@ import '../../widgets/bouncy_touch_feedback.dart';
 class MinigameDialog extends StatefulWidget {
   final PetModel model;
   final bool isNight;
+  final VoidCallback? onLaunchFishGame;
+  final VoidCallback? onLaunchWand;
 
   const MinigameDialog({
     super.key,
     required this.model,
     this.isNight = false,
+    this.onLaunchFishGame,
+    this.onLaunchWand,
   });
 
   @override
@@ -181,6 +185,85 @@ class _MinigameDialogState extends State<MinigameDialog> {
               ),
             ),
             const SizedBox(height: PokoSpacing.md),
+
+            if (widget.onLaunchFishGame != null || widget.onLaunchWand != null) ...[
+              Container(
+                padding: const EdgeInsets.all(PokoSpacing.sm),
+                decoration: BoxDecoration(
+                  color: widget.isNight ? t.surfaceAlt : PokoPalette.amber_50,
+                  borderRadius: BorderRadius.circular(PokoRadius.md),
+                  border: Border.all(
+                    color: widget.isNight
+                        ? PokoPalette.amber_500.withValues(alpha: 0.4)
+                        : PokoPalette.amber_200,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    if (widget.onLaunchFishGame != null)
+                      Expanded(
+                        child: BouncyTouchFeedback(
+                          scaleDown: 0.95,
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            widget.onLaunchFishGame!();
+                          },
+                          child: Container(
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [PokoPalette.amber_400, PokoPalette.orange_500],
+                              ),
+                              borderRadius: BorderRadius.circular(PokoRadius.pill),
+                            ),
+                            child: const Text(
+                              '🐟 画布接鱼干',
+                              style: TextStyle(
+                                fontSize: PokoFont.caption,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (widget.onLaunchFishGame != null &&
+                        widget.onLaunchWand != null)
+                      const SizedBox(width: PokoSpacing.sm),
+                    if (widget.onLaunchWand != null)
+                      Expanded(
+                        child: BouncyTouchFeedback(
+                          scaleDown: 0.95,
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            widget.onLaunchWand!();
+                          },
+                          child: Container(
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [PokoPalette.pink_400, PokoPalette.pink_600],
+                              ),
+                              borderRadius: BorderRadius.circular(PokoRadius.pill),
+                            ),
+                            child: const Text(
+                              '🪶 物理逗猫棒',
+                              style: TextStyle(
+                                fontSize: PokoFont.caption,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: PokoSpacing.md),
+            ],
 
             // 玩法切换（统一暖色分段托盘）
             Container(

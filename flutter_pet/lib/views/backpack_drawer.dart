@@ -33,6 +33,12 @@ class PokoBackpackDrawer extends StatelessWidget {
   final VoidCallback? onGachaTap;
   final VoidCallback? onAlbumTap;
 
+  /// 沉浸互动与探险快捷入口（逗猫棒 / 接小鱼干 / 今日心愿 / 外出探险）
+  final VoidCallback? onWandTap;
+  final VoidCallback? onFishGameTap;
+  final VoidCallback? onDailyQuestTap;
+  final VoidCallback? onExpeditionTap;
+
   /// 环境开关的初始状态与回调（原先是顶部右岛那排微晶按钮）。
   /// 抽屉是一次性构造的弹层，不会跟着主界面重建，所以面板自己维护开关状态。
   final bool soundEnabled;
@@ -72,6 +78,10 @@ class PokoBackpackDrawer extends StatelessWidget {
     this.onReminderTap,
     this.onGachaTap,
     this.onAlbumTap,
+    this.onWandTap,
+    this.onFishGameTap,
+    this.onDailyQuestTap,
+    this.onExpeditionTap,
     this.soundEnabled = true,
     this.ambientMode = 'none',
     this.footprintsEnabled = true,
@@ -509,6 +519,128 @@ class PokoBackpackDrawer extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 14),
+
+            // 3.05 沉浸互动与探险快捷栏
+            if (onWandTap != null ||
+                onFishGameTap != null ||
+                onDailyQuestTap != null ||
+                onExpeditionTap != null) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  color: isNight
+                      ? PokoPalette.night_canvas.withValues(alpha: 0.78)
+                      : PokoPalette.rose_50.withValues(alpha: 0.75),
+                  borderRadius: BorderRadius.circular(PokoRadius.md),
+                  border: Border.all(
+                    color: isNight
+                        ? PokoPalette.pink_400.withValues(alpha: 0.35)
+                        : PokoPalette.pink_200.withValues(alpha: 0.8),
+                    width: 1.0,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            const Text('🎮 ', style: TextStyle(fontSize: PokoFont.body)),
+                            Text(
+                              '沉浸互动与探险',
+                              style: TextStyle(
+                                fontSize: PokoFont.small,
+                                fontWeight: FontWeight.bold,
+                                color: isNight
+                                    ? PokoPalette.slate_200
+                                    : PokoPalette.slate_700,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          '直玩 · 心愿 · 旅途',
+                          style: TextStyle(
+                            fontSize: PokoFont.tiny,
+                            color: isNight
+                                ? PokoPalette.pink_300
+                                : PokoPalette.pink_600,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _BackupActionChip(
+                            icon: '🪶',
+                            label: '羽毛逗猫',
+                            isNight: isNight,
+                            onTap: () {
+                              if (Navigator.of(context).canPop()) {
+                                Navigator.of(context).pop();
+                              }
+                              onWandTap?.call();
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _BackupActionChip(
+                            icon: '🐟',
+                            label: '接小鱼干',
+                            isNight: isNight,
+                            onTap: () {
+                              if (Navigator.of(context).canPop()) {
+                                Navigator.of(context).pop();
+                              }
+                              onFishGameTap?.call();
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _BackupActionChip(
+                            icon: '✨',
+                            label: '今日心愿',
+                            isNight: isNight,
+                            onTap: () {
+                              if (Navigator.of(context).canPop()) {
+                                Navigator.of(context).pop();
+                              }
+                              onDailyQuestTap?.call();
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _BackupActionChip(
+                            icon: '🧭',
+                            label: '外出探险',
+                            isNight: isNight,
+                            onTap: () {
+                              if (Navigator.of(context).canPop()) {
+                                Navigator.of(context).pop();
+                              }
+                              onExpeditionTap?.call();
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
 
             // 3.1 陪伴与成长工具栏（专注计时 / 陪伴统计 / 照顾提醒）
             if (onFocusTap != null || onStatsTap != null || onReminderTap != null) ...[

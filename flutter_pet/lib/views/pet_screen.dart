@@ -26,11 +26,19 @@ import '../services/sensor_service.dart';
 import '../services/haptic_service.dart';
 import 'dialogs/gacha_dialog.dart';
 import '../models/stats_model.dart';
+import '../models/immersion_model.dart';
 import '../services/focus_timer.dart';
 import '../services/reminder_service.dart';
 import 'dialogs/focus_timer_sheet.dart';
 import 'dialogs/stats_sheet.dart';
 import 'dialogs/reminder_sheet.dart';
+import 'dialogs/daily_quest_sheet.dart';
+import 'dialogs/expedition_sheet.dart';
+import 'habitat/room_event_layer.dart';
+import 'play/feather_wand_overlay.dart';
+import 'play/bubble_bath_overlay.dart';
+import 'play/fish_catch_overlay.dart';
+import 'widgets/wish_quest_hud.dart';
 import '../widgets/smart_dialogue_bubble.dart';
 import '../widgets/poko_tap_target.dart';
 import '../widgets/poko_sheet.dart';
@@ -165,6 +173,8 @@ const double _kPlantStandOffset = 50.0;
 ///
 /// 磨爪时猫会伸展身体，留出 78px 距离避免把柱子完全遮住。
 const double _kPostStandOffset = 78.0;
+
+enum _CanvasPlayMode { featherWand, bubbleBath, fishCatch }
 
 class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, WidgetsBindingObserver {
   late AnimationController _idleAnimController;
@@ -480,6 +490,12 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
   /// 统计页和成就都从这一份数据读。
   final StatsModel _stats = StatsModel();
 
+  /// 沉浸玩法总模型（心愿 / 每日任务宝箱 / 外出探险 / 接小鱼干纪录）
+  final ImmersionModel _immersion = ImmersionModel();
+
+  /// 当前激活的画布直玩模式（羽毛逗猫棒 / 泡泡搓澡 / 接小鱼干）
+  _CanvasPlayMode? _canvasPlayMode;
+
   /// 专注计时器。
   ///
   /// 放在 State 上而不是面板里：面板关掉后计时必须继续走，
@@ -589,6 +605,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
     // 陪伴统计读盘 + 专注完成回调
     unawaited(_stats.load());
+    unawaited(_immersion.load());
     _focusTimer.onCompleted = _onFocusCompleted;
     // 提醒服务：这里只初始化时区与通知插件，**不申请权限** ——
     // 用户打开某条提醒时才申请，没问过就弹通知是最讨人嫌的行为。
@@ -1428,6 +1445,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       widget.petModel.flushSave();
       widget.memoModel.saveToDisk();
       unawaited(_stats.flush());
+      unawaited(_immersion.flush());
       SensorService.stopListening();
       _pauseBackgroundProcessing();
     } else if (state == AppLifecycleState.resumed) {
@@ -1487,6 +1505,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     SoundService.dispose();
     unawaited(_stats.flush());
     _stats.dispose();
+    unawaited(_immersion.flush());
+    _immersion.dispose();
     _focusTimer.dispose();
     super.dispose();
   }
@@ -1555,6 +1575,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       final fed = widget.petModel.feed(_draggingFoodId ?? 'dried_fish', allowWhenFull: false);
       if (fed) {
         _stats.recordFeed();
+        _recordImmersion('feed');
         _checkAchievementUnlocks();
       }
       if (!fed) {
@@ -2374,6 +2395,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
     final gain = widget.petModel.petHead();
     _stats.recordPet();
+    _recordImmersion('pet');
     _checkAchievementUnlocks();
 
     // ⚠️ 数值回显：摸头是全 App 点击频次最高的动作，
@@ -2467,7 +2489,217 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _showBottomSheetModal(MinigameDialog(
       model: widget.petModel,
       isNight: _isNightMode,
+      onLaunchFishGame: _startFishCatchGame,
+      onLaunchWand: _startFeatherWand,
     ));
+  }
+
+  /// 推进沉浸玩法进度（小心愿 & 每日任务），达成即给奖励反馈。
+  void _recordImmersion(String actionKey, {int amount = 1}) {
+    final outcome = _immersion.recordAction(actionKey, amount: amount);
+    final doneWish = outcome.completedWish;
+    if (doneWish != null) {
+      widget.petModel.coins += doneWish.rewardCoins;
+      widget.petModel.addExp(doneWish.rewardExp.toDouble());
+      widget.petModel.addIntimacy(doneWish.rewardIntimacy);
+      _spawnParticles(Offset(_petX, _petY - 30), emoji: '💖', count: 5);
+      _spawnTextParticle(
+        Offset(_petX - 48, _petY - 82),
+        '心愿达成 +${doneWish.rewardCoins}🪙',
+        PokoPalette.amber_500,
+      );
+      SoundService.playMeow(tone: MeowTone.sweet);
+      HapticService.medium();
+    }
+    if (outcome.newlyReadyQuests.isNotEmpty) {
+      _spawnTextParticle(
+        Offset(_petX - 44, _petY - 64),
+        '今日心愿可领奖 ✨',
+        PokoPalette.emerald_500,
+      );
+    }
+  }
+
+  void _startFeatherWand() {
+    if (widget.petModel.isSleeping) {
+      _showDialogueBubble('波可睡得正香呢，先叫醒它再挥羽毛逗猫棒吧~ 💤');
+      return;
+    }
+    _stopRoaming();
+    _isLaserMode = false;
+    _laserPos = null;
+    SoundService.playPop();
+    HapticService.light();
+    setState(() {
+      _isWardrobeMode = false;
+      _isActionMode = false;
+      _showFoodTray = false;
+      _canvasPlayMode = _CanvasPlayMode.featherWand;
+    });
+    _showDialogueBubble('羽毛逗猫棒就绪！快在屏幕上晃动羽毛，看波可扑跃连击~ 🪶', duration: const Duration(seconds: 4));
+  }
+
+  void _startBubbleBath() {
+    if (widget.petModel.isSleeping) {
+      _showDialogueBubble('波可还在甜甜睡梦中，等它醒来再一起搓泡泡澡吧~ 💤');
+      return;
+    }
+    _stopRoaming();
+    _isLaserMode = false;
+    _laserPos = null;
+    SoundService.playWaterDrop();
+    HapticService.light();
+    setState(() {
+      _isWardrobeMode = false;
+      _isActionMode = false;
+      _showFoodTray = false;
+      _canvasPlayMode = _CanvasPlayMode.bubbleBath;
+    });
+    _showDialogueBubble('三步泡泡澡开始！先在波可身上揉出绵密泡泡吧~ 🫧', duration: const Duration(seconds: 4));
+  }
+
+  void _startFishCatchGame() {
+    if (widget.petModel.isSleeping) {
+      _showDialogueBubble('波可睡着啦，叫醒它再来挑战接小鱼干吧~ 💤');
+      return;
+    }
+    _stopRoaming();
+    _isLaserMode = false;
+    _laserPos = null;
+    SoundService.playPop();
+    HapticService.light();
+    setState(() {
+      _isWardrobeMode = false;
+      _isActionMode = false;
+      _showFoodTray = false;
+      _canvasPlayMode = _CanvasPlayMode.fishCatch;
+    });
+    _showDialogueBubble('20 秒接小鱼干挑战开始！左右滑动接住美味，躲开红辣椒~ 🐟', duration: const Duration(seconds: 4));
+  }
+
+  void _openDailyQuestSheet() {
+    _idleSeconds = 0;
+    SoundService.playClick();
+    HapticService.light();
+    showPokoSheet<void>(
+      context: context,
+      builder: (_) => DailyQuestSheet(
+        immersion: _immersion,
+        isNight: _isNightMode,
+        onGrantReward: (coins, exp, intimacy) {
+          if (coins > 0) widget.petModel.coins += coins;
+          if (exp > 0) widget.petModel.addExp(exp.toDouble());
+          if (intimacy > 0) widget.petModel.addIntimacy(intimacy);
+          _spawnParticles(Offset(_petX, _petY - 30), emoji: '🎁', count: 6);
+          _spawnTextParticle(
+            Offset(_petX - 42, _petY - 72),
+            '+$coins🪙 +${exp}EXP',
+            PokoPalette.amber_500,
+          );
+          _showDialogueBubble('收到心愿奖励啦！谢谢主人陪我玩~ ✨', duration: const Duration(seconds: 3));
+        },
+        onJumpToAction: _jumpToImmersionAction,
+      ),
+    );
+  }
+
+  void _openExpeditionSheet() {
+    _idleSeconds = 0;
+    SoundService.playClick();
+    HapticService.light();
+    showPokoSheet<void>(
+      context: context,
+      builder: (_) => ExpeditionSheet(
+        immersion: _immersion,
+        isNight: _isNightMode,
+        onExpeditionStarted: (route) {
+          Navigator.of(context).pop();
+          _spawnParticles(Offset(_petX, _petY - 26), emoji: route.emoji, count: 5);
+          _showDialogueBubble(
+            '波可背上小行囊出发去「${route.name}」啦！记得回来拆明信片哦~ 🎒',
+            duration: const Duration(seconds: 4),
+          );
+        },
+        onPostcardClaimed: (card) {
+          widget.petModel.coins += card.coinsEarned;
+          widget.petModel.addIntimacy(card.intimacyEarned);
+          _spawnParticles(Offset(_petX, _petY - 28), emoji: '📬', count: 6);
+          _spawnTextParticle(
+            Offset(_petX - 44, _petY - 72),
+            '+${card.coinsEarned}🪙 +${card.intimacyEarned}💖',
+            PokoPalette.pink_500,
+          );
+          _showDialogueBubble(
+            card.isNewSouvenir
+                ? '哇！带回了全新限定纪念品和明信片~ 快翻看手账吧！'
+                : '我回来啦！给你讲讲旅途里的小趣事~ 💌',
+            duration: const Duration(seconds: 4),
+          );
+        },
+      ),
+    );
+  }
+
+  void _jumpToImmersionAction(String actionKey) {
+    switch (actionKey) {
+      case 'wand':
+      case 'play':
+        _startFeatherWand();
+        break;
+      case 'bath':
+        _startBubbleBath();
+        break;
+      case 'fish_game':
+        _startFishCatchGame();
+        break;
+      case 'feed':
+        setState(() => _showFoodTray = true);
+        break;
+      case 'scratch':
+      case 'room':
+        _onScratcherTap();
+        break;
+      case 'pet':
+        _onPetTap(Offset(_petX, _petY));
+        break;
+      case 'encounter':
+        _showDialogueBubble('留意房间里的蝴蝶、神秘纸箱、献宝礼物和窗台小访客，点一点就有惊喜~ 🦋');
+        break;
+      default:
+        break;
+    }
+  }
+
+  void _onRoomEncounterTap(RoomEncounterType type, Offset pos) {
+    _idleSeconds = 0;
+    SoundService.playPop();
+    HapticService.medium();
+    final coins = switch (type) {
+      RoomEncounterType.butterfly => 8,
+      RoomEncounterType.cardboardBox => 10,
+      RoomEncounterType.catGift => 15,
+      RoomEncounterType.windowVisitor => 12,
+    };
+    final exp = switch (type) {
+      RoomEncounterType.butterfly => 10.0,
+      RoomEncounterType.cardboardBox => 12.0,
+      RoomEncounterType.catGift => 15.0,
+      RoomEncounterType.windowVisitor => 12.0,
+    };
+    widget.petModel.coins += coins;
+    widget.petModel.addExp(exp);
+    widget.petModel.addIntimacy(3);
+    _recordImmersion('encounter');
+    final msg = switch (type) {
+      RoomEncounterType.butterfly => '噗嗒！波可扑到了一只小蝴蝶，开心地原地转圈圈~ 🦋',
+      RoomEncounterType.cardboardBox => '钻进神秘快递纸箱探头探脑！没有什么比纸箱更好玩啦~ 📦',
+      RoomEncounterType.catGift => '波可叼着丝带小礼物哒哒哒送给你！“主人今天也要开心呀” 🎁',
+      RoomEncounterType.windowVisitor =>
+        _isNightMode ? '窗台落了一只发光月光蛾，波可好奇地歪着头盯着它~ 🌙' : '胖麻雀停在窗台叽叽喳喳，波可隔着玻璃轻轻挥爪~ 🐦',
+    };
+    _spawnParticles(pos, emoji: '✨', count: 5);
+    _spawnTextParticle(pos + const Offset(-32, -24), '奇遇 +$coins🪙', PokoPalette.amber_500);
+    _showDialogueBubble(msg, duration: const Duration(seconds: 4));
   }
 
   /// 抛掷惯性滑行：按松手速度继续移动并衰减，落地后回到待机。
@@ -3034,6 +3266,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                 final fed = widget.petModel.feed(foodId, allowWhenFull: false);
                 if (fed) {
                   _stats.recordFeed();
+                  _recordImmersion('feed');
                   _checkAchievementUnlocks();
                 }
                 if (!fed) {
@@ -3062,11 +3295,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
             MemoScreen(memoModel: widget.memoModel),
           );
         },
-        onBathTap: () {
-          widget.petModel.wash();
-          _spawnParticles(Offset(_petX, _petY - 20), emoji: '🫧', count: 5);
-          _showDialogueBubble('洗香香啦！浑身散发着草莓沐浴露的香气~ 🫧✨');
-        },
+        onBathTap: _startBubbleBath,
         onSleepTap: () {
           _isRoaming = false;
           _targetWalkX = null;
@@ -3091,6 +3320,10 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         onReminderTap: _openReminderSheet,
         onGachaTap: _openGachaBottomSheet,
         onAlbumTap: _openMemoryAlbum,
+        onWandTap: _startFeatherWand,
+        onFishGameTap: _startFishCatchGame,
+        onDailyQuestTap: _openDailyQuestSheet,
+        onExpeditionTap: _openExpeditionSheet,
         soundEnabled: SoundService.soundEnabled,
         ambientMode: SoundService.ambientMode,
         footprintsEnabled: widget.petModel.enableFootprints,
@@ -3434,6 +3667,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _spawnParticles(Offset(plantCenterX, plantCenterY - 10), emoji: '🌿', count: 4);
     _spawnParticles(Offset(plantCenterX + 12, plantCenterY - 15), emoji: '✨', count: 2);
     _spawnTextParticle(Offset(plantCenterX - 15, plantCenterY - 30), '猫草清香 🌿✨', PokoPalette.emerald_500);
+    _recordImmersion('grass');
 
     // 判断猫咪是否已经在猫草旁边
     final isNearPlant =
@@ -3612,6 +3846,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _spawnParticles(Offset(postCenterX + 5, postCenterY - 15), emoji: '🐾', count: 2);
     _spawnTextParticle(Offset(postCenterX - 50, postCenterY - 35), '磨爪爪解压 +5 🐾', PokoPalette.amber_500);
     widget.petModel.addExp(5.0);
+    _recordImmersion('scratch');
 
     // 猫咪动态响应：面朝猫抓柱方向，伸展利爪微动作，并在磨完后满足地发出软萌耳语喵
     if (!_isDragging) {
@@ -4422,6 +4657,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       _yarnVy = -11.0;
     });
     _ensureParticleTimer();
+    _spawnParticles(Offset(_petX, _petY - 20), emoji: '✨', count: 3);
+    _recordImmersion('play');
     _showDialogueBubble('逗猫时间到！毛线球飞起来啦，波可快去追~ 🧶💨', duration: const Duration(seconds: 4));
   }
 
@@ -5060,6 +5297,20 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     ),
                   ),
                 ),
+              ),
+
+              // 房间随机奇遇层（蝴蝶 / 神秘纸箱 / 波可献宝 / 窗台访客）
+              RoomEventLayer(
+                roomLayout: roomLayout,
+                isNight: isNight,
+                enabled: !_isImmersiveMode &&
+                    !_isWardrobeMode &&
+                    !_isActionMode &&
+                    !_showFoodTray &&
+                    !_isLaserMode &&
+                    _canvasPlayMode == null &&
+                    !widget.petModel.isSleeping,
+                onEncounterTap: _onRoomEncounterTap,
               ),
 
               // 春日落樱轻盈飘落花瓣 (轻触化作粉红光尘消散)
@@ -5942,7 +6193,131 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                 _buildDraggingFoodOverlay(),
 
               // 6. 底部交互控制：常态下三灵动胶囊；进入对应模式呈现画布级无遮挡点播坞/换装坞/投喂坞 (固定稳定渲染，杜绝任何跳动)
-              if (_isWardrobeMode)
+              if (_canvasPlayMode == _CanvasPlayMode.featherWand)
+                FeatherWandOverlay(
+                  isNight: isNight,
+                  petPosition: Offset(_petX, _petY),
+                  screenSize: screenSize,
+                  onWandFeatherMove: (featherPos, active) {
+                    _lookTargetPos = featherPos - Offset(_petX, _petY);
+                    if (active) {
+                      final dx = featherPos.dx - _petX;
+                      final targetY = (featherPos.dy + 42.0)
+                          .clamp(floorTop + 26.0, screenSize.height - 96.0);
+                      _facingLeft = dx < 0;
+                      if (dx.abs() > 16) {
+                        _petX = (_petX + dx.sign * math.min(dx.abs() * 0.08, 4.2))
+                            .clamp(42.0, screenSize.width - 42.0);
+                      }
+                      final dy = targetY - _petY;
+                      if (dy.abs() > 10) {
+                        _petY = (_petY + dy.sign * math.min(dy.abs() * 0.06, 2.8))
+                            .clamp(floorTop + 26.0, screenSize.height - 96.0);
+                      }
+                      _motionTick.value++;
+                    }
+                  },
+                  onPounce: (pos, combo) {
+                    _squishController.forward(from: 0.0);
+                    _spawnParticles(pos, emoji: '✨', count: 4);
+                    if (combo >= 2) {
+                      _spawnTextParticle(
+                        Offset(_petX - 30, _petY - 62),
+                        '扑跃连击 x$combo!',
+                        PokoPalette.pink_500,
+                      );
+                    }
+                  },
+                  onClose: (catches, maxCombo) {
+                    setState(() {
+                      _canvasPlayMode = null;
+                      _lookTargetPos = null;
+                    });
+                    if (catches > 0) {
+                      final coins = math.min(35, 5 + catches * 3 + maxCombo * 2);
+                      final exp = (catches * 4 + maxCombo * 3).toDouble();
+                      widget.petModel.coins += coins;
+                      widget.petModel.addExp(exp);
+                      widget.petModel.addIntimacy(math.min(10, 2 + catches));
+                      _stats.recordPlay();
+                      _recordImmersion('wand');
+                      _spawnTextParticle(
+                        Offset(_petX - 40, _petY - 66),
+                        '+$coins🪙 +${exp.toInt()}EXP',
+                        PokoPalette.amber_500,
+                      );
+                      _showDialogueBubble('哇！一共扑中 $catches 次（最高连击 x$maxCombo），超开心~ 🪶');
+                    } else {
+                      _showDialogueBubble('收好羽毛逗猫棒啦，下次再陪我玩哦~ 🐾');
+                    }
+                  },
+                )
+              else if (_canvasPlayMode == _CanvasPlayMode.bubbleBath)
+                BubbleBathOverlay(
+                  isNight: isNight,
+                  petPosition: Offset(_petX, _petY),
+                  onScrubTick: () {
+                    _squishController.forward(from: 0.0);
+                  },
+                  onComplete: ({required manualScrub}) {
+                    widget.petModel.wash();
+                    final bonusCoins = manualScrub ? 18 : 6;
+                    widget.petModel.coins += bonusCoins;
+                    if (manualScrub) {
+                      widget.petModel.addIntimacy(4);
+                    }
+                    _recordImmersion('bath');
+                    setState(() => _canvasPlayMode = null);
+                    _spawnParticles(Offset(_petX, _petY - 26), emoji: '🫧', count: 8);
+                    _spawnTextParticle(
+                      Offset(_petX - 38, _petY - 66),
+                      '香喷喷 +$bonusCoins🪙',
+                      PokoPalette.sky_500,
+                    );
+                    _showDialogueBubble(
+                      manualScrub
+                          ? '亲手搓完泡泡澡浑身香喷喷的，毛发都在发光呢~ 🫧✨'
+                          : '快速洗香香啦！下次亲手搓泡泡还有额外金币哦~ 🫧',
+                    );
+                  },
+                  onCancel: () {
+                    setState(() => _canvasPlayMode = null);
+                  },
+                )
+              else if (_canvasPlayMode == _CanvasPlayMode.fishCatch)
+                FishCatchOverlay(
+                  isNight: isNight,
+                  floorY: _petY,
+                  initialPetX: _petX,
+                  bestScore: _immersion.bestFishScore,
+                  onMovePetX: (x, facingLeft) {
+                    _petX = x;
+                    _facingLeft = facingLeft;
+                    _motionTick.value++;
+                  },
+                  onCatchItem: (pos, emoji, delta, combo) {
+                    _squishController.forward(from: 0.0);
+                    _spawnTextParticle(
+                      pos + const Offset(-18, -22),
+                      delta > 0 ? '+$delta $emoji' : '$emoji -1',
+                      delta > 0 ? PokoPalette.amber_500 : PokoPalette.red_500,
+                    );
+                  },
+                  onRoundFinish: (score, maxCombo) {
+                    _immersion.updateBestFishScore(score);
+                    final coins = math.max(5, math.min(45, score * 2 + maxCombo));
+                    final exp = math.max(8.0, score * 2.5);
+                    widget.petModel.coins += coins;
+                    widget.petModel.addExp(exp);
+                    widget.petModel.addIntimacy(math.min(10, 2 + score ~/ 3));
+                    _stats.recordPlay();
+                    _recordImmersion('fish_game');
+                  },
+                  onClose: () {
+                    setState(() => _canvasPlayMode = null);
+                  },
+                )
+              else if (_isWardrobeMode)
                 LiveWardrobeDock(
                   petModel: widget.petModel,
                   isNight: isNight,
@@ -6043,7 +6418,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   },
                   ),
                 )
-              else if (!_isImmersiveMode)
+              else if (!_isImmersiveMode && _canvasPlayMode == null)
                 BottomFloatingBar(
                   isNight: isNight,
                   onBackpackTap: () => _openBackpackDrawer(isNight),
@@ -6075,6 +6450,26 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     _showDialogueBubble('专属绝活点播台已就绪！点选下方任意绝活，看波可大展身手~ 🎭✨', duration: const Duration(seconds: 4));
                   },
                   onVoiceChatTap: _openAiVoiceChatDialog,
+                ),
+
+              // 6.8 波可小心愿 & 探险状态轻量悬浮条
+              if (!_isImmersiveMode &&
+                  !_isWardrobeMode &&
+                  !_isActionMode &&
+                  !_showFoodTray &&
+                  !_isLaserMode &&
+                  _canvasPlayMode == null)
+                AnimatedBuilder(
+                  animation: _focusTimer,
+                  builder: (context, _) => WishQuestHud(
+                    immersion: _immersion,
+                    isNight: isNight,
+                    focusTimerVisible:
+                        _focusTimer.isRunning || _focusTimer.isCompleted,
+                    onWishTap: (wish) => _jumpToImmersionAction(wish.actionKey),
+                    onOpenQuests: _openDailyQuestSheet,
+                    onOpenExpedition: _openExpeditionSheet,
+                  ),
                 ),
 
               // 6.9 专注计时悬浮胶囊：计时在跑时始终挂在左上角，
@@ -6131,7 +6526,11 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
               ),
 
               // 8. 纯净沉浸剧场模式微按钮（一键收起/恢复四周控件，把全屏光影小窝还给波可）
-              if (!_isWardrobeMode && !_isActionMode && !_showFoodTray && !_isLaserMode)
+              if (!_isWardrobeMode &&
+                  !_isActionMode &&
+                  !_showFoodTray &&
+                  !_isLaserMode &&
+                  _canvasPlayMode == null)
                 Positioned(
                   right: 16,
                   top: _isImmersiveMode ? 12 : 76,
