@@ -1768,7 +1768,10 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     final city = await showPokoSheet<WeatherCity>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.35),
-      builder: (ctx) => WeatherCitySheet(current: _weatherCity),
+      builder: (ctx) => WeatherCitySheet(
+        current: _weatherCity,
+        isNight: _isNightMode,
+      ),
     );
     if (city == null || !mounted) return;
     setState(() => _weatherCity = city);
@@ -1854,326 +1857,528 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     final expRemain = (widget.petModel.maxExpForLevel - widget.petModel.exp)
         .clamp(0, 99999)
         .ceil();
-    final isNight = _windowWeather == 3;
+    final isNight = _isNightMode;
 
     showPokoSheet<void>(
       context: context,
       builder: (ctx) {
-        return Container(
-          decoration: BoxDecoration(
-            color: isNight ? PokoPalette.night_canvas : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(PokoRadius.xl)),
-            boxShadow: const [
-              BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, -6)),
-            ],
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4.5,
-                  decoration: BoxDecoration(
-                    color: isNight ? PokoPalette.slate_600 : PokoPalette.slate_300,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
+        final t = ctx.poko(isNight);
+        return PokoSheetShell(
+          isNight: isNight,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.84,
+            ),
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                PokoSpacing.lg,
+                0,
+                PokoSpacing.lg,
+                PokoSpacing.xl,
               ),
-              const SizedBox(height: 14),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Text(icon, style: const TextStyle(fontSize: PokoFont.display)),
-                      const SizedBox(width: 8),
-                      Text(
-                        '波可与你的亲密羁绊',
-                        style: TextStyle(
-                          fontSize: PokoFont.subtitle,
-                          fontWeight: FontWeight.bold,
-                          color: isNight ? Colors.white : PokoPalette.slate_800,
+                      Container(
+                        width: 40,
+                        height: 40,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              color.withValues(alpha: isNight ? 0.36 : 0.22),
+                              color.withValues(alpha: isNight ? 0.14 : 0.08),
+                            ],
+                          ),
+                          border: Border.all(
+                            color: color.withValues(alpha: 0.45),
+                            width: 1.0,
+                          ),
+                        ),
+                        child: Text(icon, style: const TextStyle(fontSize: PokoFont.headline)),
+                      ),
+                      const SizedBox(width: PokoSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '波可与你的亲密羁绊',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: PokoFont.title,
+                                fontWeight: FontWeight.bold,
+                                color: t.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              '相伴阶梯 · 每日小目标 · 解锁礼物',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: PokoFont.caption,
+                                color: t.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: PokoSpacing.xs),
+                      PokoTapTarget(
+                        semanticLabel: '关闭亲密羁绊面板',
+                        expandHitArea: false,
+                        onTap: () => Navigator.pop(ctx),
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: t.surfaceAlt,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: t.border, width: 0.9),
+                          ),
+                          child: Icon(Icons.close, size: 17, color: t.textMuted),
                         ),
                       ),
                     ],
                   ),
-                  PokoTapTarget(
-                    semanticLabel: '关闭亲密羁绊面板',
-                    onTap: () => Navigator.pop(ctx),
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: isNight ? const Color(0xFF332D73) : PokoPalette.slate_100,
-                        shape: BoxShape.circle,
+                  const SizedBox(height: PokoSpacing.md),
+
+                  // 核心羁绊名片
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(PokoSpacing.lg),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: isNight
+                            ? [
+                                color.withValues(alpha: 0.24),
+                                PokoPalette.night_surface_alt.withValues(alpha: 0.88),
+                              ]
+                            : [
+                                color.withValues(alpha: 0.14),
+                                PokoPalette.cream.withValues(alpha: 0.96),
+                              ],
                       ),
-                      child: Icon(Icons.close, size: 18, color: isNight ? PokoPalette.slate_400 : PokoPalette.slate_500),
+                      borderRadius: BorderRadius.circular(PokoRadius.lg),
+                      border: Border.all(
+                        color: color.withValues(alpha: isNight ? 0.50 : 0.36),
+                        width: 1.2,
+                      ),
+                      boxShadow: PokoShadow.soft(
+                        isNight ? PokoTokens.night.shadow : color,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [color.withValues(alpha: 0.18), color.withValues(alpha: 0.06)],
-                  ),
-                  borderRadius: BorderRadius.circular(PokoRadius.lg),
-                  border: Border.all(color: color.withValues(alpha: 0.4), width: 1.5),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: color,
-                            borderRadius: BorderRadius.circular(PokoRadius.sm),
-                          ),
-                          child: Text(
-                            '第 $stage 阶段 · $title',
-                            style: const TextStyle(color: Colors.white, fontSize: PokoFont.small, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                        const Spacer(),
-                        Text(
-                          '📅 陪伴第 ${widget.petModel.totalDays} 天 · 亲密值: ${widget.petModel.intimacy}',
-                          style: TextStyle(fontSize: PokoFont.small, fontWeight: FontWeight.bold, color: color),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      '波可对你的专属称谓：',
-                      style: TextStyle(fontSize: PokoFont.caption, color: isNight ? PokoPalette.slate_400 : PokoPalette.slate_500),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '「$ownerTitle」',
-                      style: TextStyle(
-                        fontSize: PokoFont.subtitle,
-                        fontWeight: FontWeight.bold,
-                        color: color,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      desc,
-                      style: TextStyle(
-                        fontSize: PokoFont.small,
-                        color: isNight ? PokoPalette.slate_300 : PokoPalette.slate_700,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    // ── 等级成长（短期）──
-                    // ⚠️ 模型里的 expProgress 一直**没有任何消费方**：
-                    // 喂食、摸头、逗猫攒的经验全沉进黑洞里，用户看得见的只有
-                    // 一个会跳变的等级数字 —— 于是"我明明养了很久，怎么什么都没变"。
-                    // 这里和下面的羁绊进度条并列：短期等级 / 长期羁绊两条阶梯同时可见。
-                    Row(
-                      children: [
-                        Text(
-                          '⭐ Lv.${widget.petModel.level}',
-                          style: TextStyle(
-                            fontSize: PokoFont.small,
-                            fontWeight: FontWeight.bold,
-                            color: isNight ? PokoPalette.amber_400 : PokoPalette.amber_600,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: widget.petModel.expProgress,
-                              minHeight: 6,
-                              backgroundColor:
-                                  isNight ? const Color(0xFF332D73) : PokoPalette.slate_200,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                isNight ? PokoPalette.amber_400 : PokoPalette.amber_500,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '距 Lv.${widget.petModel.level + 1} 还需 $expRemain 点经验',
-                          style: TextStyle(
-                            fontSize: PokoFont.tiny,
-                            color: isNight ? PokoPalette.slate_400 : PokoPalette.slate_500,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    // ── 亲密羁绊（长期）──
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 7,
-                        backgroundColor: isNight ? const Color(0xFF332D73) : PokoPalette.slate_200,
-                        valueColor: AlwaysStoppedAnimation<Color>(color),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      stage < 5 ? '距下一阶段还需 ${nextThreshold - widget.petModel.intimacy} 点亲密值' : '已达成最高灵魂羁绊！✨',
-                      style: TextStyle(fontSize: PokoFont.tiny, color: isNight ? PokoPalette.slate_400 : PokoPalette.slate_500),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                '💎 羁绊阶段专属特权',
-                style: TextStyle(
-                  fontSize: PokoFont.body,
-                  fontWeight: FontWeight.bold,
-                  color: isNight ? Colors.white : PokoPalette.slate_800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              _buildBondPrivilegeItem('🌱 阶段 1 · 陌生萌新', '解锁房间全向 2.5D 自主漫步视察', stage >= 1, isNight),
-              _buildBondPrivilegeItem('🐾 阶段 2 · 熟悉玩伴', '解锁波可主动奔跑贴贴屏幕与击掌', stage >= 2, isNight),
-              _buildBondPrivilegeItem('💖 阶段 3 · 亲密依恋', '解锁专属配饰【皇家丝绒披风】', stage >= 3, isNight),
-              _buildBondPrivilegeItem('⭐ 阶段 4 · 形影不离', '解锁专属帽子【璀璨星辉皇冠】', stage >= 4, isNight),
-              _buildBondPrivilegeItem('👑 阶段 5 · 灵魂羁绊', '解锁终极专属称谓与灵魂心意相通', stage >= 5, isNight),
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(PokoSpacing.md),
-                decoration: BoxDecoration(
-                  color: isNight ? PokoPalette.slate_900.withValues(alpha: 0.7) : PokoPalette.amber_50,
-                  borderRadius: BorderRadius.circular(PokoRadius.sm),
-                  border: Border.all(
-                    color: PokoPalette.amber_500.withValues(alpha: 0.35),
-                    width: 0.9,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '今日最爱美食：${widget.petModel.favoriteFood['name']}（心情 +50% · 亲密 +4）',
-                      style: TextStyle(
-                        fontSize: PokoFont.caption,
-                        fontWeight: FontWeight.w700,
-                        color: isNight ? PokoPalette.amber_300 : PokoPalette.amber_800,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    for (final entry in widget.petModel.dailyQuests.entries)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Row(
+                        Row(
                           children: [
-                            Expanded(
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [color, color.withValues(alpha: 0.82)],
+                                ),
+                                borderRadius: BorderRadius.circular(PokoRadius.pill),
+                              ),
                               child: Text(
-                                '${entry.value['claimed'] == true ? '✓' : '•'} ${entry.value['title']} (${entry.value['progress']}/${entry.value['target']})',
-                                style: TextStyle(
-                                  fontSize: PokoFont.caption,
-                                  color: entry.value['claimed'] == true
-                                      ? PokoPalette.emerald_500
-                                      : (isNight ? PokoPalette.slate_200 : PokoPalette.slate_700),
+                                '第 $stage 阶段 · $title',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: PokoFont.tiny,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
                             ),
-                            if (entry.value['claimed'] != true &&
-                                (entry.value['progress'] as num).toInt() >= (entry.value['target'] as num).toInt())
-                              BouncyTouchFeedback(
-                                scaleDown: 0.92,
-                                onTap: () {
-                                  final got = widget.petModel.claimQuest(entry.key);
-                                  if (got > 0) {
-                                    HapticService.medium();
-                                    Navigator.pop(ctx);
-                                    _showDialogueBubble('每日小目标达成！获得 +$got 赛博金币 ✨');
-                                  }
-                                },
+                            const SizedBox(width: PokoSpacing.xs),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerRight,
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: PokoPalette.amber_500,
+                                    color: (isNight ? t.surface : Colors.white)
+                                        .withValues(alpha: isNight ? 0.65 : 0.85),
                                     borderRadius: BorderRadius.circular(PokoRadius.pill),
+                                    border: Border.all(
+                                      color: color.withValues(alpha: 0.30),
+                                      width: 0.8,
+                                    ),
                                   ),
                                   child: Text(
-                                    '领取 +${entry.value['reward']}',
-                                    style: const TextStyle(
+                                    '📅 第${widget.petModel.totalDays}天 · ❤ ${widget.petModel.intimacy}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
                                       fontSize: PokoFont.tiny,
                                       fontWeight: FontWeight.bold,
-                                      color: PokoPalette.slate_900,
+                                      color: isNight ? PokoPalette.amber_200 : color,
                                     ),
                                   ),
                                 ),
                               ),
+                            ),
                           ],
                         ),
+                        const SizedBox(height: PokoSpacing.md),
+                        Text(
+                          '波可对你的专属称谓',
+                          style: TextStyle(
+                            fontSize: PokoFont.tiny,
+                            color: t.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '「$ownerTitle」',
+                          style: TextStyle(
+                            fontSize: PokoFont.headline,
+                            fontWeight: FontWeight.bold,
+                            color: isNight ? Colors.white : color,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          desc,
+                          style: TextStyle(
+                            fontSize: PokoFont.caption,
+                            color: t.textSecondary,
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: PokoSpacing.md),
+                        // 短期等级进度
+                        Row(
+                          children: [
+                            Text(
+                              '⭐ Lv.${widget.petModel.level}',
+                              style: TextStyle(
+                                fontSize: PokoFont.caption,
+                                fontWeight: FontWeight.bold,
+                                color: isNight ? PokoPalette.amber_300 : PokoPalette.amber_700,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: LinearProgressIndicator(
+                                  value: widget.petModel.expProgress,
+                                  minHeight: 6,
+                                  backgroundColor: isNight
+                                      ? PokoPalette.night_border
+                                      : PokoPalette.amber_100,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    isNight ? PokoPalette.amber_400 : PokoPalette.amber_500,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '还需 $expRemain 经验',
+                              style: TextStyle(
+                                fontSize: PokoFont.nano,
+                                fontWeight: FontWeight.w600,
+                                color: t.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: PokoSpacing.sm),
+                        // 长期亲密进度
+                        Row(
+                          children: [
+                            Text(
+                              '💖 羁绊',
+                              style: TextStyle(
+                                fontSize: PokoFont.caption,
+                                fontWeight: FontWeight.bold,
+                                color: isNight ? PokoPalette.pink_300 : color,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: LinearProgressIndicator(
+                                  value: progress,
+                                  minHeight: 6,
+                                  backgroundColor: isNight
+                                      ? PokoPalette.night_border
+                                      : color.withValues(alpha: 0.16),
+                                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              stage < 5
+                                  ? '还需 ${math.max(0, nextThreshold - widget.petModel.intimacy)} 点'
+                                  : '已满阶✨',
+                              style: TextStyle(
+                                fontSize: PokoFont.nano,
+                                fontWeight: FontWeight.w600,
+                                color: t.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: PokoSpacing.md),
+
+                  // 专属特权卡片组
+                  Row(
+                    children: [
+                      const Text('💎', style: TextStyle(fontSize: PokoFont.body)),
+                      const SizedBox(width: 6),
+                      Text(
+                        '羁绊阶段专属特权',
+                        style: TextStyle(
+                          fontSize: PokoFont.body,
+                          fontWeight: FontWeight.bold,
+                          color: t.textPrimary,
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: PokoSpacing.sm),
+                  _buildBondPrivilegeItem('🌱 阶段 1 · 陌生萌新', '解锁房间全向 2.5D 自主漫步视察', stage >= 1, isNight),
+                  _buildBondPrivilegeItem('🐾 阶段 2 · 熟悉玩伴', '解锁波可主动奔跑贴贴屏幕与击掌', stage >= 2, isNight),
+                  _buildBondPrivilegeItem('💖 阶段 3 · 亲密依恋', '解锁专属配饰【皇家丝绒披风】', stage >= 3, isNight),
+                  _buildBondPrivilegeItem('⭐ 阶段 4 · 形影不离', '解锁专属帽子【璀璨星辉皇冠】', stage >= 4, isNight),
+                  _buildBondPrivilegeItem('👑 阶段 5 · 灵魂羁绊', '解锁终极专属称谓与灵魂心意相通', stage >= 5, isNight),
+                  const SizedBox(height: PokoSpacing.sm),
+
+                  // 今日最爱美食 & 每日小目标卡片
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(PokoSpacing.md),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: isNight
+                            ? [
+                                PokoPalette.night_surface_alt.withValues(alpha: 0.82),
+                                PokoPalette.night_deep.withValues(alpha: 0.82),
+                              ]
+                            : [
+                                PokoPalette.amber_50,
+                                PokoPalette.cream,
+                              ],
+                      ),
+                      borderRadius: BorderRadius.circular(PokoRadius.lg),
+                      border: Border.all(
+                        color: isNight
+                            ? PokoPalette.amber_400.withValues(alpha: 0.30)
+                            : PokoPalette.amber_200,
+                        width: 1.0,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: isNight
+                                ? PokoPalette.amber_500.withValues(alpha: 0.20)
+                                : PokoPalette.amber_100,
+                            borderRadius: BorderRadius.circular(PokoRadius.pill),
+                          ),
+                          child: Text(
+                            '🍽️ 今日最爱：${widget.petModel.favoriteFood['name']}（心情 +50% · 亲密 +4）',
+                            style: TextStyle(
+                              fontSize: PokoFont.tiny,
+                              fontWeight: FontWeight.w700,
+                              color: isNight ? PokoPalette.amber_200 : PokoPalette.amber_800,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: PokoSpacing.sm),
+                        for (final entry in widget.petModel.dailyQuests.entries)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 7),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  entry.value['claimed'] == true
+                                      ? Icons.check_circle_rounded
+                                      : Icons.radio_button_unchecked_rounded,
+                                  size: 15,
+                                  color: entry.value['claimed'] == true
+                                      ? PokoPalette.emerald_500
+                                      : (isNight ? PokoPalette.amber_300 : PokoPalette.amber_600),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    '${entry.value['title']}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: PokoFont.caption,
+                                      fontWeight: FontWeight.w600,
+                                      color: entry.value['claimed'] == true
+                                          ? t.textMuted
+                                          : t.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                if (entry.value['claimed'] != true &&
+                                    (entry.value['progress'] as num).toInt() >=
+                                        (entry.value['target'] as num).toInt())
+                                  BouncyTouchFeedback(
+                                    scaleDown: 0.92,
+                                    onTap: () {
+                                      final got = widget.petModel.claimQuest(entry.key);
+                                      if (got > 0) {
+                                        HapticService.medium();
+                                        Navigator.pop(ctx);
+                                        _showDialogueBubble('每日小目标达成！获得 +$got 赛博金币 ✨');
+                                      }
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          colors: [PokoPalette.amber_400, PokoPalette.orange_500],
+                                        ),
+                                        borderRadius: BorderRadius.circular(PokoRadius.pill),
+                                      ),
+                                      child: Text(
+                                        '领取 +${entry.value['reward']}',
+                                        style: const TextStyle(
+                                          fontSize: PokoFont.tiny,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: t.surfaceAlt,
+                                      borderRadius: BorderRadius.circular(PokoRadius.pill),
+                                    ),
+                                    child: Text(
+                                      entry.value['claimed'] == true
+                                          ? '已领取'
+                                          : '${entry.value['progress']}/${entry.value['target']}',
+                                      style: TextStyle(
+                                        fontSize: PokoFont.nano,
+                                        fontWeight: FontWeight.bold,
+                                        color: entry.value['claimed'] == true
+                                            ? PokoPalette.emerald_500
+                                            : t.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (stage >= 3 || stage >= 4) ...[
+                    const SizedBox(height: PokoSpacing.md),
+                    Row(
+                      children: [
+                        if (stage >= 3)
+                          Expanded(
+                            child: BouncyTouchFeedback(
+                              scaleDown: 0.95,
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                setState(() {
+                                  final cur = widget.petModel.decorations['neck'];
+                                  widget.petModel.setDecoration('neck', cur == 'royal_cape' ? 'none' : 'royal_cape');
+                                });
+                                _spawnParticles(Offset(_petX, _petY - 20), emoji: '🦸‍♂️', count: 4);
+                                _showDialogueBubble('披上帅气的皇家丝绒披风啦！威风凛凛~ ✨');
+                              },
+                              child: Container(
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.symmetric(vertical: 11),
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [PokoPalette.violet_600, PokoPalette.violet_800],
+                                  ),
+                                  borderRadius: BorderRadius.circular(PokoRadius.pill),
+                                  boxShadow: PokoShadow.soft(PokoPalette.violet_600),
+                                ),
+                                child: Text(
+                                  widget.petModel.decorations['neck'] == 'royal_cape'
+                                      ? '🦸 卸下披风'
+                                      : '🦸 穿上披风',
+                                  style: const TextStyle(
+                                    fontSize: PokoFont.body,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (stage >= 3 && stage >= 4) const SizedBox(width: PokoSpacing.sm),
+                        if (stage >= 4)
+                          Expanded(
+                            child: BouncyTouchFeedback(
+                              scaleDown: 0.95,
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                widget.petModel.grantItemIfGacha('gold_crown_sparkle');
+                                setState(() {
+                                  final cur = widget.petModel.decorations['head'];
+                                  widget.petModel.setDecoration('head', cur == 'gold_crown_sparkle' ? 'none' : 'gold_crown_sparkle');
+                                });
+                                _spawnParticles(Offset(_petX, _petY - 20), emoji: '👑', count: 4);
+                                _showDialogueBubble('戴上闪闪发光的璀璨星辉皇冠啦！波可是全世界最棒的小猫~ 👑✨');
+                              },
+                              child: Container(
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.symmetric(vertical: 11),
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [PokoPalette.amber_400, PokoPalette.orange_500],
+                                  ),
+                                  borderRadius: BorderRadius.circular(PokoRadius.pill),
+                                  boxShadow: PokoShadow.soft(PokoPalette.amber_500),
+                                ),
+                                child: Text(
+                                  widget.petModel.decorations['head'] == 'gold_crown_sparkle'
+                                      ? '👑 摘下皇冠'
+                                      : '👑 戴上星冠',
+                                  style: const TextStyle(
+                                    fontSize: PokoFont.body,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
-                ),
+                ],
               ),
-              const SizedBox(height: 12),
-              if (stage >= 3 || stage >= 4)
-                Row(
-                  children: [
-                    if (stage >= 3)
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            setState(() {
-                              final cur = widget.petModel.decorations['neck'];
-                              widget.petModel.setDecoration('neck', cur == 'royal_cape' ? 'none' : 'royal_cape');
-                            });
-                            _spawnParticles(Offset(_petX, _petY - 20), emoji: '🦸‍♂️', count: 4);
-                            _showDialogueBubble('披上帅气的皇家丝绒披风啦！威风凛凛~ ✨');
-                          },
-                          icon: const Text('🦸‍♂️', style: TextStyle(fontSize: PokoFont.titleSm)),
-                          label: Text(widget.petModel.decorations['neck'] == 'royal_cape' ? '卸下披风' : '穿上披风'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF6B21A8),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(PokoRadius.sm)),
-                          ),
-                        ),
-                      ),
-                    if (stage >= 3 && stage >= 4) const SizedBox(width: 10),
-                    if (stage >= 4)
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            // 羁绊 4 阶是这件 UR 奖池物品的合法获取途径：先签发再穿戴，
-                            // 否则弹窗能绕过衣橱的锁、读档时又会被补签成「抽到过」。
-                            widget.petModel.grantItemIfGacha('gold_crown_sparkle');
-                            setState(() {
-                              final cur = widget.petModel.decorations['head'];
-                              widget.petModel.setDecoration('head', cur == 'gold_crown_sparkle' ? 'none' : 'gold_crown_sparkle');
-                            });
-                            _spawnParticles(Offset(_petX, _petY - 20), emoji: '👑', count: 4);
-                            _showDialogueBubble('戴上闪闪发光的璀璨星辉皇冠啦！波可是全世界最棒的小猫~ 👑✨');
-                          },
-                          icon: const Text('✨', style: TextStyle(fontSize: PokoFont.titleSm)),
-                          label: Text(widget.petModel.decorations['head'] == 'gold_crown_sparkle' ? '摘下皇冠' : '戴上星冠'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: PokoPalette.amber_500,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(PokoRadius.sm)),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-            ],
+            ),
           ),
         );
       },
@@ -2181,42 +2386,84 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
   }
 
   Widget _buildBondPrivilegeItem(String title, String desc, bool unlocked, bool isNight) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+    final t = context.poko(isNight);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: unlocked
+            ? (isNight
+                ? PokoPalette.emerald_500.withValues(alpha: 0.14)
+                : PokoPalette.emerald_50.withValues(alpha: 0.85))
+            : (isNight
+                ? t.surfaceAlt.withValues(alpha: 0.55)
+                : Colors.white.withValues(alpha: 0.68)),
+        borderRadius: BorderRadius.circular(PokoRadius.md),
+        border: Border.all(
+          color: unlocked
+              ? PokoPalette.emerald_400.withValues(alpha: 0.45)
+              : t.border.withValues(alpha: 0.75),
+          width: 0.9,
+        ),
+      ),
       child: Row(
         children: [
-          Icon(
-            unlocked ? Icons.check_circle_rounded : Icons.lock_outline_rounded,
-            size: 16,
-            color: unlocked ? PokoPalette.emerald_500 : (isNight ? PokoPalette.slate_500 : PokoPalette.slate_400),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                text: '$title: ',
-                style: TextStyle(
-                  fontSize: PokoFont.caption,
-                  fontWeight: FontWeight.bold,
-                  color: unlocked
-                      ? (isNight ? Colors.white : PokoPalette.slate_800)
-                      : (isNight ? PokoPalette.slate_500 : PokoPalette.slate_400),
-                ),
-                children: [
-                  TextSpan(
-                    text: desc,
-                    style: TextStyle(
-                      fontSize: PokoFont.tiny,
-                      fontWeight: FontWeight.normal,
-                      color: unlocked
-                          ? (isNight ? PokoPalette.slate_300 : PokoPalette.slate_600)
-                          : (isNight ? PokoPalette.slate_600 : PokoPalette.slate_300),
-                    ),
-                  ),
-                ],
-              ),
+          Container(
+            width: 24,
+            height: 24,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: unlocked
+                  ? PokoPalette.emerald_500.withValues(alpha: isNight ? 0.28 : 0.16)
+                  : t.surfaceAlt,
+            ),
+            child: Icon(
+              unlocked ? Icons.check_rounded : Icons.lock_outline_rounded,
+              size: 14,
+              color: unlocked ? PokoPalette.emerald_500 : t.textMuted,
             ),
           ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: PokoFont.caption,
+                    fontWeight: FontWeight.bold,
+                    color: unlocked ? t.textPrimary : t.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  desc,
+                  style: TextStyle(
+                    fontSize: PokoFont.tiny,
+                    color: unlocked ? t.textSecondary : t.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (unlocked)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: PokoPalette.emerald_500.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(PokoRadius.pill),
+              ),
+              child: const Text(
+                '已解锁',
+                style: TextStyle(
+                  fontSize: PokoFont.nano,
+                  fontWeight: FontWeight.bold,
+                  color: PokoPalette.emerald_600,
+                ),
+              ),
+            ),
         ],
       ),
     );

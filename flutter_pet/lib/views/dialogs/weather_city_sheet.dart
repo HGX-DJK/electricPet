@@ -11,10 +11,12 @@ import '../../widgets/bouncy_touch_feedback.dart';
 /// 也不会因为"没授予定位"就用不了。
 class WeatherCitySheet extends StatefulWidget {
   final WeatherCity? current;
+  final bool isNight;
 
   const WeatherCitySheet({
     super.key,
     this.current,
+    this.isNight = false,
   });
 
   @override
@@ -61,131 +63,165 @@ class _WeatherCitySheetState extends State<WeatherCitySheet> {
 
   @override
   Widget build(BuildContext context) {
-    final isNight = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        14,
-        16,
-        16 + MediaQuery.of(context).viewInsets.bottom,
-      ),
-      decoration: BoxDecoration(
-        color: isNight ? PokoPalette.night_canvas : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(PokoRadius.xl)),
-        border: Border.all(
-          color: isNight ? PokoPalette.indigo_700 : PokoPalette.slate_200,
+    final isNight = widget.isNight;
+    final t = context.poko(isNight);
+    return PokoSheetShell(
+      isNight: isNight,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          PokoSpacing.lg,
+          0,
+          PokoSpacing.lg,
+          PokoSpacing.lg + MediaQuery.of(context).viewInsets.bottom,
         ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                '窗外天气 · 选择城市',
-                style: TextStyle(
-                  fontSize: PokoFont.title,
-                  fontWeight: FontWeight.bold,
-                  color: isNight ? Colors.white : PokoPalette.slate_800,
-                ),
-              ),
-              const Spacer(),
-              BouncyTouchFeedback(
-                scaleDown: 0.9,
-                onTap: () => Navigator.of(context).pop(),
-                child: Icon(
-                  Icons.close_rounded,
-                  size: PokoFont.title,
-                  color: isNight ? PokoPalette.indigo_300 : PokoPalette.slate_500,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '选定后，波可房间的窗外会跟着实况天气变（Open-Meteo 公开数据，无需密钥）',
-            style: TextStyle(
-              fontSize: PokoFont.tiny,
-              color: isNight ? PokoPalette.indigo_300 : PokoPalette.slate_500,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _controller,
-                  focusNode: _focusNode,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _search(),
-                  style: TextStyle(
-                    fontSize: PokoFont.body,
-                    color: isNight ? Colors.white : PokoPalette.slate_800,
-                  ),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: '输入城市名，比如 杭州',
-                    hintStyle: TextStyle(
-                      fontSize: PokoFont.body,
-                      color: isNight ? PokoPalette.indigo_400 : PokoPalette.slate_400,
-                    ),
-                    prefixIcon: Icon(
-                      Icons.search_rounded,
-                      size: PokoFont.bodyLg,
-                      color: isNight ? PokoPalette.indigo_300 : PokoPalette.slate_400,
-                    ),
-                    filled: true,
-                    fillColor: isNight ? PokoPalette.night_surface : PokoPalette.slate_50,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(PokoRadius.md),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              BouncyTouchFeedback(
-                scaleDown: 0.94,
-                onTap: _loading ? null : _search,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: PokoPalette.sky_500,
-                    borderRadius: BorderRadius.circular(PokoRadius.md),
+                    shape: BoxShape.circle,
+                    color: isNight
+                        ? PokoPalette.sky_500.withValues(alpha: 0.22)
+                        : PokoPalette.sky_100,
                   ),
-                  child: Text(
-                    _loading ? '搜索中' : '搜索',
-                    style: const TextStyle(
+                  child: const Text('🌤️', style: TextStyle(fontSize: PokoFont.headline)),
+                ),
+                const SizedBox(width: PokoSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '窗外天气 · 选择城市',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: PokoFont.title,
+                          fontWeight: FontWeight.bold,
+                          color: t.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        '窗外将同步该城市的实时天象与温度',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: PokoFont.tiny,
+                          color: t.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: PokoSpacing.xs),
+                BouncyTouchFeedback(
+                  scaleDown: 0.9,
+                  onTap: () => Navigator.of(context).pop(),
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: t.surfaceAlt,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: t.border, width: 0.9),
+                    ),
+                    child: Icon(Icons.close_rounded, size: 17, color: t.textMuted),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: PokoSpacing.md),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _controller,
+                    focusNode: _focusNode,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _search(),
+                    style: TextStyle(
                       fontSize: PokoFont.body,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      color: t.textPrimary,
+                    ),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: '输入城市名，比如 杭州',
+                      hintStyle: TextStyle(
+                        fontSize: PokoFont.body,
+                        color: t.textMuted,
+                      ),
+                      prefixIcon: Icon(
+                        Icons.search_rounded,
+                        size: PokoFont.bodyLg,
+                        color: t.textMuted,
+                      ),
+                      filled: true,
+                      fillColor: isNight ? t.surfaceAlt : Colors.white.withValues(alpha: 0.92),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(PokoRadius.md),
+                        borderSide: BorderSide(color: t.border, width: 0.9),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(PokoRadius.md),
+                        borderSide: BorderSide(color: t.border, width: 0.9),
+                      ),
                     ),
                   ),
                 ),
+                const SizedBox(width: 8),
+                BouncyTouchFeedback(
+                  scaleDown: 0.94,
+                  onTap: _loading ? null : _search,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [PokoPalette.sky_400, PokoPalette.sky_600],
+                      ),
+                      borderRadius: BorderRadius.circular(PokoRadius.md),
+                      boxShadow: PokoShadow.soft(PokoPalette.sky_500),
+                    ),
+                    child: Text(
+                      _loading ? '搜索中' : '搜索',
+                      style: const TextStyle(
+                        fontSize: PokoFont.body,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _error!,
+                style: TextStyle(
+                  fontSize: PokoFont.tiny,
+                  color: isNight ? PokoPalette.rose_300 : PokoPalette.rose_600,
+                ),
               ),
             ],
-          ),
-          if (_error != null) ...[
             const SizedBox(height: 10),
-            Text(
-              _error!,
-              style: TextStyle(
-                fontSize: PokoFont.tiny,
-                color: isNight ? PokoPalette.rose_300 : PokoPalette.rose_600,
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 260),
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    for (final city in _results) _buildCityRow(city, isNight),
+                  ],
+                ),
               ),
             ),
           ],
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            child: Column(
-              children: [
-                for (final city in _results) _buildCityRow(city, isNight),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

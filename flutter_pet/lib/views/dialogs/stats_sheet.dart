@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/stats_model.dart';
 import '../../theme/poko_theme.dart';
+import '../../widgets/bouncy_touch_feedback.dart';
 
 /// 陪伴统计与成就面板。
 class StatsSheet extends StatelessWidget {
@@ -66,6 +67,19 @@ class StatsSheet extends StatelessWidget {
                         ],
                       ),
                     ),
+                    BouncyTouchFeedback(
+                      scaleDown: 0.9,
+                      onTap: () => Navigator.of(context).pop(),
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: t.surfaceAlt,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: t.border, width: 0.9),
+                        ),
+                        child: Icon(Icons.close_rounded, size: 17, color: t.textMuted),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: PokoSpacing.lg),
@@ -74,12 +88,17 @@ class StatsSheet extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(PokoSpacing.lg),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: PokoPalette.brandGradient,
+                    gradient: LinearGradient(
+                      colors: isNight
+                          ? [PokoPalette.indigo_600, PokoPalette.violet_800]
+                          : [PokoPalette.amber_400, PokoPalette.orange_500],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
-                    borderRadius: BorderRadius.circular(PokoRadius.md),
+                    borderRadius: BorderRadius.circular(PokoRadius.lg),
+                    boxShadow: PokoShadow.soft(
+                      isNight ? PokoPalette.indigo_600 : PokoPalette.amber_500,
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -261,7 +280,16 @@ class _WeekChart extends StatelessWidget {
                 height: 6 + 76 * ratio,
                 width: 20,
                 decoration: BoxDecoration(
-                  color: value == 0 ? t.border : t.accent,
+                  color: value == 0 ? t.border : null,
+                  gradient: value == 0
+                      ? null
+                      : LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: isNight
+                              ? [PokoPalette.indigo_400, PokoPalette.violet_600]
+                              : [PokoPalette.amber_400, PokoPalette.orange_400],
+                        ),
                   borderRadius: BorderRadius.circular(PokoRadius.xs),
                 ),
               ),
@@ -298,15 +326,34 @@ class _AchievementTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: unlocked ? t.accentSoft : t.surfaceAlt,
-        borderRadius: BorderRadius.circular(PokoRadius.sm),
-        border: Border.all(color: unlocked ? t.accent : t.border),
+        color: unlocked
+            ? (isNight
+                ? PokoPalette.amber_500.withValues(alpha: 0.16)
+                : PokoPalette.amber_50)
+            : (isNight ? t.surfaceAlt : Colors.white.withValues(alpha: 0.80)),
+        borderRadius: BorderRadius.circular(PokoRadius.md),
+        border: Border.all(
+          color: unlocked ? PokoPalette.amber_400 : t.border,
+        ),
       ),
       child: Row(
         children: [
-          Opacity(
-            opacity: unlocked ? 1.0 : 0.35,
-            child: Text(achievement.emoji, style: const TextStyle(fontSize: PokoFont.displayMd)),
+          Container(
+            width: 38,
+            height: 38,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: unlocked
+                  ? (isNight
+                      ? PokoPalette.amber_500.withValues(alpha: 0.24)
+                      : PokoPalette.amber_100)
+                  : t.surfaceAlt,
+            ),
+            child: Opacity(
+              opacity: unlocked ? 1.0 : 0.40,
+              child: Text(achievement.emoji, style: const TextStyle(fontSize: PokoFont.subtitle)),
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(

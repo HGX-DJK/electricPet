@@ -67,6 +67,19 @@ class FocusTimerSheet extends StatelessWidget {
                         ],
                       ),
                     ),
+                    BouncyTouchFeedback(
+                      scaleDown: 0.9,
+                      onTap: () => Navigator.of(context).pop(),
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: t.surfaceAlt,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: t.border, width: 0.9),
+                        ),
+                        child: Icon(Icons.close_rounded, size: 17, color: t.textMuted),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: PokoSpacing.lg),
@@ -221,7 +234,14 @@ class _RingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = math.min(size.width, size.height) / 2 - 8;
+    final radius = math.min(size.width, size.height) / 2 - 10;
+
+    // 柔和内圈暖晕
+    canvas.drawCircle(
+      center,
+      radius - 6,
+      Paint()..color = valueColor.withValues(alpha: 0.06),
+    );
 
     final track = Paint()
       ..color = trackColor
@@ -230,13 +250,18 @@ class _RingPainter extends CustomPainter {
     canvas.drawCircle(center, radius, track);
 
     if (progress <= 0) return;
+    final arcRect = Rect.fromCircle(center: center, radius: radius);
     final value = Paint()
-      ..color = valueColor
+      ..shader = const SweepGradient(
+        startAngle: -math.pi / 2,
+        endAngle: 1.5 * math.pi,
+        colors: [PokoPalette.amber_400, PokoPalette.orange_400, PokoPalette.indigo_500],
+      ).createShader(arcRect)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 10
+      ..strokeWidth = 10.5
       ..strokeCap = StrokeCap.round;
     canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
+      arcRect,
       -math.pi / 2,
       2 * math.pi * progress,
       false,

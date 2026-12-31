@@ -285,14 +285,19 @@ class _MemoryAlbumDialogState extends State<MemoryAlbumDialog> {
                     ),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        colors: [
-                          PokoPalette.amber_50,
-                          PokoPalette.amber_500.withValues(alpha: 0.22),
-                        ],
+                        colors: widget.isNight
+                            ? [
+                                t.surfaceAlt.withValues(alpha: 0.85),
+                                PokoPalette.amber_500.withValues(alpha: 0.16),
+                              ]
+                            : [
+                                PokoPalette.amber_50,
+                                PokoPalette.amber_500.withValues(alpha: 0.22),
+                              ],
                       ),
                       borderRadius: BorderRadius.circular(PokoRadius.md),
                       border: Border.all(
-                        color: PokoPalette.amber_500.withValues(alpha: 0.45),
+                        color: PokoPalette.amber_500.withValues(alpha: widget.isNight ? 0.35 : 0.45),
                       ),
                     ),
                     child: Row(
@@ -523,6 +528,7 @@ class _MemoryAlbumDialogState extends State<MemoryAlbumDialog> {
   }
 
   Widget _buildStatItem(String label, String val, String icon) {
+    final textColor = widget.isNight ? PokoPalette.amber_200 : PokoPalette.amber_700;
     return Row(
       children: [
         Text(icon, style: const TextStyle(fontSize: PokoFont.bodyMd)),
@@ -532,17 +538,17 @@ class _MemoryAlbumDialogState extends State<MemoryAlbumDialog> {
           children: [
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: PokoFont.tiny,
-                color: PokoPalette.amber_700,
+                color: textColor,
               ),
             ),
             Text(
               val,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: PokoFont.caption,
                 fontWeight: FontWeight.bold,
-                color: PokoPalette.amber_700,
+                color: textColor,
               ),
             ),
           ],

@@ -80,10 +80,12 @@ class FeedingDialog extends StatelessWidget {
                     vertical: PokoSpacing.sm,
                   ),
                   decoration: BoxDecoration(
-                    color: PokoPalette.amber_50,
+                    color: isNight
+                        ? t.surfaceAlt.withValues(alpha: 0.85)
+                        : PokoPalette.amber_50,
                     borderRadius: BorderRadius.circular(PokoRadius.md),
                     border: Border.all(
-                      color: PokoPalette.amber_500.withValues(alpha: 0.45),
+                      color: PokoPalette.amber_400.withValues(alpha: isNight ? 0.35 : 0.45),
                     ),
                   ),
                   child: Column(
@@ -93,12 +95,12 @@ class FeedingDialog extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              const Text(
+                              Text(
                                 '饱腹度',
                                 style: TextStyle(
                                   fontSize: PokoFont.small,
                                   fontWeight: FontWeight.bold,
-                                  color: PokoPalette.amber_700,
+                                  color: isNight ? PokoPalette.amber_200 : PokoPalette.amber_700,
                                 ),
                               ),
                               const SizedBox(width: PokoSpacing.xs),
@@ -116,9 +118,9 @@ class FeedingDialog extends StatelessWidget {
                           ),
                           Text(
                             '体重: ${model.weight.toStringAsFixed(2)} kg  ${isFull ? "🌟 肚子饱饱" : "😋 嗷嗷待哺"}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: PokoFont.caption,
-                              color: PokoPalette.amber_700,
+                              color: isNight ? PokoPalette.amber_200 : PokoPalette.amber_700,
                             ),
                           ),
                         ],

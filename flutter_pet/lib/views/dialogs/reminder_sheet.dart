@@ -109,6 +109,19 @@ class _ReminderSheetState extends State<ReminderSheet> {
                     ],
                   ),
                 ),
+                BouncyTouchFeedback(
+                  scaleDown: 0.9,
+                  onTap: () => Navigator.of(context).pop(),
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: t.surfaceAlt,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: t.border, width: 0.9),
+                    ),
+                    child: Icon(Icons.close_rounded, size: 17, color: t.textMuted),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: PokoSpacing.lg),
@@ -124,13 +137,32 @@ class _ReminderSheetState extends State<ReminderSheet> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     decoration: BoxDecoration(
-                      color: t.surfaceAlt,
-                      borderRadius: BorderRadius.circular(PokoRadius.sm),
-                      border: Border.all(color: t.border),
+                      color: widget.isNight
+                          ? t.surfaceAlt.withValues(alpha: 0.85)
+                          : Colors.white.withValues(alpha: 0.90),
+                      borderRadius: BorderRadius.circular(PokoRadius.md),
+                      border: Border.all(
+                        color: item.enabled
+                            ? PokoPalette.amber_400.withValues(alpha: 0.55)
+                            : t.border,
+                      ),
                     ),
                     child: Row(
                       children: [
-                        Text(item.emoji, style: const TextStyle(fontSize: PokoFont.subtitle)),
+                        Container(
+                          width: 36,
+                          height: 36,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: item.enabled
+                                ? (widget.isNight
+                                    ? PokoPalette.amber_500.withValues(alpha: 0.22)
+                                    : PokoPalette.amber_100)
+                                : t.surfaceAlt,
+                          ),
+                          child: Text(item.emoji, style: const TextStyle(fontSize: PokoFont.subtitle)),
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
@@ -144,24 +176,41 @@ class _ReminderSheetState extends State<ReminderSheet> {
                                   color: t.textPrimary,
                                 ),
                               ),
-                              const SizedBox(height: 2),
+                              const SizedBox(height: 3),
                               BouncyTouchFeedback(
                                 scaleDown: 0.94,
                                 onTap: () => _pickTime(item),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.schedule_rounded, size: 13, color: t.accent),
-                                    const SizedBox(width: 3),
-                                    Text(
-                                      '每天 ${item.timeText}',
-                                      style: TextStyle(
-                                        fontSize: PokoFont.small,
-                                        fontWeight: FontWeight.w600,
-                                        color: t.accent,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: widget.isNight
+                                        ? PokoPalette.amber_500.withValues(alpha: 0.16)
+                                        : PokoPalette.amber_50,
+                                    borderRadius: BorderRadius.circular(PokoRadius.pill),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.schedule_rounded,
+                                        size: 12,
+                                        color: widget.isNight
+                                            ? PokoPalette.amber_300
+                                            : PokoPalette.amber_700,
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        '每天 ${item.timeText}',
+                                        style: TextStyle(
+                                          fontSize: PokoFont.tiny,
+                                          fontWeight: FontWeight.w600,
+                                          color: widget.isNight
+                                              ? PokoPalette.amber_200
+                                              : PokoPalette.amber_800,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
@@ -169,6 +218,8 @@ class _ReminderSheetState extends State<ReminderSheet> {
                         ),
                         Switch(
                           value: item.enabled,
+                          activeThumbColor: PokoPalette.amber_500,
+                          activeTrackColor: PokoPalette.amber_200,
                           onChanged: (v) => _toggle(item, v),
                         ),
                       ],

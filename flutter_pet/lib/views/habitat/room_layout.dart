@@ -282,7 +282,13 @@ class RoomLayout {
       nestX: screen.width / 2,
       nestY: nestY,
       ceilingY: _project(usableScreen, spec, 0.0, spec.ceilingV).dy,
-      polaroid: _project(usableScreen, spec, spec.polaroidUV.dx, spec.polaroidUV.dy),
+      polaroid: (() {
+        final raw = _project(usableScreen, spec, spec.polaroidUV.dx, spec.polaroidUV.dy);
+        return Offset(
+          raw.dx.clamp(12.0, math.max(12.0, usableScreen.width - 78.0)),
+          raw.dy.clamp(84.0, math.max(84.0, floorTop - 68.0)),
+        );
+      })(),
       dining: dining,
       foodSpot: dining.topLeft + CatDiningStation.blendedFoodCenter,
       waterSpot: dining.topLeft + CatDiningStation.blendedWaterCenter,
