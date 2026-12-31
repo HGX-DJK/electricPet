@@ -551,10 +551,13 @@ class _MemoryAlbumDialogState extends State<MemoryAlbumDialog> {
     );
   }
 
-  /// 绘制复古纯白纸感拍立得相片
+  /// 绘制复古纯白纸感拍立得相片（含按当时品种绘出的 Q 版波可头像 + 胶带贴角）
   Widget _buildPolaroidCard(MemoryEntry card, bool isSelected) {
     final t = context.poko(widget.isNight);
     final style = _styleOf(card);
+    final skin = PetModel.availableSkins[card.skinId] ??
+        PetModel.realisticSkins[card.skinId] ??
+        widget.model.currentSkin;
     return AnimatedContainer(
       duration: PokoDuration.normal,
       width: 154,
@@ -583,13 +586,67 @@ class _MemoryAlbumDialogState extends State<MemoryAlbumDialog> {
             width: double.infinity,
             height: 110,
             decoration: BoxDecoration(
-              color: style.photoBg,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  style.photoBg,
+                  PokoPalette.cream.withValues(alpha: widget.isNight ? 0.14 : 0.78),
+                ],
+              ),
               borderRadius: BorderRadius.circular(PokoRadius.xs),
             ),
             child: Stack(
               alignment: Alignment.center,
               children: [
-                Text(card.emoji, style: const TextStyle(fontSize: 48)),
+                // 迷你 Q 版波可手绘显影肖像
+                Positioned(
+                  bottom: 6,
+                  child: SizedBox(
+                    width: 84,
+                    height: 82,
+                    child: CustomPaint(
+                      painter: _PolaroidPokoPortraitPainter(
+                        primaryColor: Color(skin.primaryColor),
+                        secondaryColor: Color(skin.secondaryColor),
+                        eyeColor: Color(skin.eyeColor),
+                      ),
+                    ),
+                  ),
+                ),
+                // 顶部纸胶带装饰
+                Positioned(
+                  top: 0,
+                  child: Container(
+                    width: 34,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: PokoPalette.amber_200.withValues(alpha: 0.72),
+                      borderRadius: const BorderRadius.vertical(
+                        bottom: Radius.circular(2),
+                      ),
+                    ),
+                  ),
+                ),
+                // 左下角回忆贴纸
+                Positioned(
+                  left: 6,
+                  bottom: 6,
+                  child: Container(
+                    width: 26,
+                    height: 26,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.90),
+                      shape: BoxShape.circle,
+                      boxShadow: PokoShadow.soft(PokoPalette.amber_900),
+                    ),
+                    child: Text(
+                      card.emoji,
+                      style: const TextStyle(fontSize: PokoFont.bodyLg),
+                    ),
+                  ),
+                ),
                 Positioned(
                   top: 6,
                   right: 6,
@@ -646,5 +703,91 @@ class _MemoryAlbumDialogState extends State<MemoryAlbumDialog> {
       ),
     );
   }
+}
+
+/// 拍立得显影框内迷你 Q 版波可手绘头像。
+class _PolaroidPokoPortraitPainter extends CustomPainter {
+  final Color primaryColor;
+  final Color secondaryColor;
+  final Color eyeColor;
+
+  const _PolaroidPokoPortraitPainter({
+    required this.primaryColor,
+    required this.secondaryColor,
+    required this.eyeColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2 + 6);
+    final outline = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round
+      ..color = PokoPalette.amber_900;
+
+    // 背景暖光散景
+    canvas.drawCircle(const Offset(18, 18), 7, Paint()..color = Colors.white.withValues(alpha: 0.36));
+    canvas.drawCircle(const Offset(68, 22), 5, Paint()..color = Colors.white.withValues(alpha: 0.32));
+
+    // 双耳
+    for (final side in const <double>[-1, 1]) {
+      final ear = Path()
+        ..moveTo(c.dx + side * 12, c.dy - 14)
+        ..lineTo(c.dx + side * 24, c.dy - 30)
+        ..lineTo(c.dx + side * 27, c.dy - 8)
+        ..close();
+      canvas.drawPath(ear, Paint()..color = side < 0 ? secondaryColor : primaryColor);
+      canvas.drawPath(ear, outline);
+      final inner = Path()
+        ..moveTo(c.dx + side * 15, c.dy - 14)
+        ..lineTo(c.dx + side * 22, c.dy - 24)
+        ..lineTo(c.dx + side * 24, c.dy - 11)
+        ..close();
+      canvas.drawPath(inner, Paint()..color = PokoPalette.pink_200);
+    }
+
+    // 圆润猫头
+    final headRect = Rect.fromCenter(center: c, width: 54, height: 44);
+    canvas.drawOval(headRect, Paint()..color = PokoPalette.cream);
+    canvas.save();
+    canvas.clipPath(Path()..addOval(headRect));
+    canvas.drawCircle(c + const Offset(17, -14), 16, Paint()..color = primaryColor.withValues(alpha: 0.72));
+    canvas.drawCircle(c + const Offset(-19, -15), 14, Paint()..color = secondaryColor.withValues(alpha: 0.65));
+    canvas.restore();
+    canvas.drawOval(headRect, outline);
+
+    // 亮眼与高光
+    for (final side in const <double>[-1, 1]) {
+      final ec = c + Offset(side * 12, -2);
+      canvas.drawCircle(ec, 4.2, Paint()..color = eyeColor);
+      canvas.drawCircle(ec, 2.2, Paint()..color = PokoPalette.slate_900);
+      canvas.drawCircle(ec + const Offset(-1.2, -1.2), 1.3, Paint()..color = Colors.white);
+      canvas.drawOval(
+        Rect.fromCenter(center: c + Offset(side * 17, 6), width: 8, height: 4.5),
+        Paint()..color = PokoPalette.pink_300.withValues(alpha: 0.6),
+      );
+    }
+    // 小鼻子与笑嘴
+    canvas.drawOval(Rect.fromCenter(center: c + const Offset(0, 4), width: 5, height: 3.5), Paint()..color = PokoPalette.pink_400);
+    canvas.drawPath(
+      Path()
+        ..moveTo(c.dx - 5, c.dy + 8)
+        ..quadraticBezierTo(c.dx - 2, c.dy + 12, c.dx, c.dy + 8)
+        ..quadraticBezierTo(c.dx + 2, c.dy + 12, c.dx + 5, c.dy + 8),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..strokeCap = StrokeCap.round
+        ..color = PokoPalette.amber_900,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _PolaroidPokoPortraitPainter old) =>
+      old.primaryColor != primaryColor ||
+      old.secondaryColor != secondaryColor ||
+      old.eyeColor != eyeColor;
 }
 

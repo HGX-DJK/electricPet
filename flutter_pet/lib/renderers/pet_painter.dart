@@ -3881,30 +3881,81 @@ class PetPainter extends CustomPainter {
         ..quadraticBezierTo(baseCenter.dx + 24, baseCenter.dy + 4, baseCenter.dx + 26, baseCenter.dy + 12);
       canvas.drawPath(tail, Paint()..color = const Color(0xFFEF4444)..style = PaintingStyle.stroke..strokeWidth = 3.2..strokeCap = StrokeCap.round);
     } else if (headDeco == 'sailor_cap') {
-      // ⚓ 蔚蓝水手帽
+      // ⚓ 蔚蓝水手帽（柔和绘本描边 + 立体帽冠 + 金色小锚徽 + 飘动缎带）
       final baseCenter = Offset(headCenter.dx, headCenter.dy - 44);
-      final capPaint = Paint()..color = const Color(0xFFF8FAFC);
+      canvas.drawOval(
+        Rect.fromCenter(center: baseCenter + const Offset(0, 3), width: 48, height: 10),
+        Paint()..color = Colors.black.withValues(alpha: 0.14),
+      );
+
+      // 后侧海军蓝飘带
+      final flutter = math.sin(animTime * 4.5) * 2.5;
+      final ribbonPaint = Paint()..color = const Color(0xFF1E3A8A);
+      final rTail = Path()
+        ..moveTo(baseCenter.dx - 16, baseCenter.dy - 1)
+        ..quadraticBezierTo(baseCenter.dx - 24, baseCenter.dy + 6 + flutter, baseCenter.dx - 28, baseCenter.dy + 15 + flutter)
+        ..lineTo(baseCenter.dx - 21, baseCenter.dy + 14 + flutter)
+        ..quadraticBezierTo(baseCenter.dx - 18, baseCenter.dy + 6, baseCenter.dx - 12, baseCenter.dy)
+        ..close();
+      canvas.drawPath(rTail, ribbonPaint);
+      canvas.drawPath(rTail, inkOutline);
 
       final bodyPath = Path()
         ..moveTo(baseCenter.dx - 22, baseCenter.dy)
-        ..lineTo(baseCenter.dx - 26, baseCenter.dy - 20)
-        ..quadraticBezierTo(baseCenter.dx, baseCenter.dy - 24, baseCenter.dx + 26, baseCenter.dy - 20)
-        ..lineTo(baseCenter.dx + 22, baseCenter.dy)
+        ..quadraticBezierTo(baseCenter.dx - 28, baseCenter.dy - 14, baseCenter.dx - 24, baseCenter.dy - 21)
+        ..quadraticBezierTo(baseCenter.dx, baseCenter.dy - 26, baseCenter.dx + 24, baseCenter.dy - 21)
+        ..quadraticBezierTo(baseCenter.dx + 28, baseCenter.dy - 14, baseCenter.dx + 22, baseCenter.dy)
         ..close();
-      canvas.drawPath(bodyPath, capPaint);
+      canvas.drawPath(
+        bodyPath,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.white, Color(0xFFE2E8F0)],
+          ).createShader(Rect.fromCenter(center: baseCenter + const Offset(0, -12), width: 56, height: 28)),
+      );
+      canvas.drawPath(bodyPath, inkOutline);
 
-      final navyBand = Paint()
-        ..color = const Color(0xFF1E3A8A)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.0;
-      canvas.drawLine(Offset(baseCenter.dx - 22, baseCenter.dy), Offset(baseCenter.dx + 22, baseCenter.dy), navyBand);
+      // 弧形海军蓝帽箍与双白条纹
+      final bandRRect = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(baseCenter.dx, baseCenter.dy - 2), width: 46, height: 7.5),
+        const Radius.circular(3.5),
+      );
+      canvas.drawRRect(
+        bandRRect,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [Color(0xFF1E3A8A), Color(0xFF2563EB), Color(0xFF1E3A8A)],
+          ).createShader(bandRRect.outerRect),
+      );
+      canvas.drawLine(
+        Offset(baseCenter.dx - 20, baseCenter.dy - 2),
+        Offset(baseCenter.dx + 20, baseCenter.dy - 2),
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.78)
+          ..strokeWidth = 1.0,
+      );
+      canvas.drawRRect(bandRRect, inkOutline);
 
-      final goldBadge = Paint()..color = const Color(0xFFEAB308);
-      canvas.drawCircle(Offset(baseCenter.dx, baseCenter.dy - 12), 3.0, goldBadge);
+      // 金色小星徽
+      final badgePos = Offset(baseCenter.dx, baseCenter.dy - 13);
+      canvas.drawCircle(badgePos, 3.8, Paint()..color = const Color(0xFFFBBF24));
+      canvas.drawCircle(badgePos + const Offset(-0.9, -0.9), 1.1, Paint()..color = Colors.white.withValues(alpha: 0.85));
+      canvas.drawCircle(
+        badgePos,
+        3.8,
+        Paint()
+          ..color = inkColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.3,
+      );
     }
   }
 
-  /// 绘制面部配饰 (黑框眼镜、酷炫墨镜、战术全息目镜)
+  /// 绘制面部配饰 (黑框眼镜、飞行员墨镜、曲面战术全息目镜)
   void _drawFaceDecorations(Canvas canvas, Offset faceCenter) {
     var faceDeco = model.decorations['face'];
     // 觉醒特性：极客黑客喵未佩戴面饰时，自动觉醒战术全息目镜
@@ -3913,207 +3964,372 @@ class PetPainter extends CustomPainter {
     }
     if (faceDeco == null || faceDeco == 'none') return;
 
+    final inkColor = _storybookInkColor(model.skinId);
+    final inkOutline = Paint()
+      ..color = inkColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+
     if (faceDeco == 'glasses_black') {
-      // 🤓 经典黑框智能平光镜
+      // 🤓 经典圆润黑框智能平光镜（半透镜片 + 柔和反光 + 弯鼻梁）
+      final lensTint = Paint()..color = const Color(0x2AE0F2FE);
       final framePaint = Paint()
-        ..color = const Color(0xFF0F172A)
+        ..color = const Color(0xFF1E293B)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.4;
-      final bridgePaint = Paint()
-        ..color = const Color(0xFF0F172A)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0;
+        ..strokeWidth = 2.6;
 
       final leftFrame = RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(faceCenter.dx - 22, faceCenter.dy - 2), width: 24, height: 18),
-        const Radius.circular(5),
+        Rect.fromCenter(center: Offset(faceCenter.dx - 22, faceCenter.dy - 2), width: 25, height: 19),
+        const Radius.circular(7),
       );
       final rightFrame = RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(faceCenter.dx + 22, faceCenter.dy - 2), width: 24, height: 18),
-        const Radius.circular(5),
+        Rect.fromCenter(center: Offset(faceCenter.dx + 22, faceCenter.dy - 2), width: 25, height: 19),
+        const Radius.circular(7),
       );
+      canvas.drawRRect(leftFrame, lensTint);
+      canvas.drawRRect(rightFrame, lensTint);
       canvas.drawRRect(leftFrame, framePaint);
       canvas.drawRRect(rightFrame, framePaint);
 
-      canvas.drawLine(Offset(faceCenter.dx - 10, faceCenter.dy - 2), Offset(faceCenter.dx + 10, faceCenter.dy - 2), bridgePaint);
-      canvas.drawLine(Offset(faceCenter.dx - 34, faceCenter.dy - 2), Offset(faceCenter.dx - 42, faceCenter.dy - 4), bridgePaint);
-      canvas.drawLine(Offset(faceCenter.dx + 34, faceCenter.dy - 2), Offset(faceCenter.dx + 42, faceCenter.dy - 4), bridgePaint);
+      // 拱形鼻梁与弯折镜腿
+      canvas.drawPath(
+        Path()
+          ..moveTo(faceCenter.dx - 9.5, faceCenter.dy - 2)
+          ..quadraticBezierTo(faceCenter.dx, faceCenter.dy - 7, faceCenter.dx + 9.5, faceCenter.dy - 2),
+        framePaint..strokeWidth = 2.2,
+      );
+      canvas.drawLine(Offset(faceCenter.dx - 34.5, faceCenter.dy - 2), Offset(faceCenter.dx - 44, faceCenter.dy - 5), framePaint);
+      canvas.drawLine(Offset(faceCenter.dx + 34.5, faceCenter.dy - 2), Offset(faceCenter.dx + 44, faceCenter.dy - 5), framePaint);
 
       final glintPaint = Paint()
-        ..color = Colors.white.withValues(alpha: 0.4)
+        ..color = Colors.white.withValues(alpha: 0.65)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2;
-      canvas.drawLine(Offset(faceCenter.dx - 28, faceCenter.dy - 8), Offset(faceCenter.dx - 24, faceCenter.dy - 4), glintPaint);
-      canvas.drawLine(Offset(faceCenter.dx + 16, faceCenter.dy - 8), Offset(faceCenter.dx + 20, faceCenter.dy - 4), glintPaint);
-
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(Offset(faceCenter.dx - 29, faceCenter.dy - 6), Offset(faceCenter.dx - 23, faceCenter.dy - 1), glintPaint);
+      canvas.drawLine(Offset(faceCenter.dx + 15, faceCenter.dy - 6), Offset(faceCenter.dx + 21, faceCenter.dy - 1), glintPaint);
     } else if (faceDeco == 'sunglasses_cool') {
-      // 😎 炫酷飞行员墨镜
-      final shadePaint = Paint()
-        ..color = const Color(0xEE0F172A)
-        ..style = PaintingStyle.fill;
+      // 😎 飞行员金边墨镜（经典水滴弧度镜片 + 立体渐变 + 双梁）
       final goldRim = Paint()
-        ..color = const Color(0xFFFBBF24)
+        ..color = const Color(0xFFF59E0B)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0;
-
-      final leftLens = RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(faceCenter.dx - 22, faceCenter.dy - 2), width: 26, height: 20),
-        const Radius.circular(7),
+        ..strokeWidth = 2.1;
+      for (final side in const <double>[-1, 1]) {
+        final cx = faceCenter.dx + side * 22.0;
+        final cy = faceCenter.dy - 1.5;
+        final lens = Path()
+          ..moveTo(cx - side * 12, cy - 8.5)
+          ..quadraticBezierTo(cx, cy - 10.5, cx + side * 13, cy - 7.5)
+          ..quadraticBezierTo(cx + side * 14, cy + 8.5, cx, cy + 9.5)
+          ..quadraticBezierTo(cx - side * 12, cy + 8.5, cx - side * 12, cy - 8.5)
+          ..close();
+        canvas.drawPath(
+          lens,
+          Paint()
+            ..shader = const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xEE334155), Color(0xF00F172A)],
+            ).createShader(Rect.fromCenter(center: Offset(cx, cy), width: 28, height: 22)),
+        );
+        canvas.drawPath(
+          lens,
+          Paint()
+            ..color = const Color(0x5538BDF8)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.0,
+        );
+        canvas.drawLine(
+          Offset(cx - 7, cy + 5),
+          Offset(cx + 6, cy - 6),
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.25)
+            ..strokeWidth = 2.6
+            ..strokeCap = StrokeCap.round,
+        );
+        canvas.drawPath(lens, goldRim);
+      }
+      // 双金鼻梁
+      canvas.drawPath(
+        Path()
+          ..moveTo(faceCenter.dx - 16, faceCenter.dy - 9.5)
+          ..quadraticBezierTo(faceCenter.dx, faceCenter.dy - 12.5, faceCenter.dx + 16, faceCenter.dy - 9.5),
+        goldRim,
       );
-      final rightLens = RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(faceCenter.dx + 22, faceCenter.dy - 2), width: 26, height: 20),
-        const Radius.circular(7),
-      );
-
-      canvas.drawRRect(leftLens, shadePaint);
-      canvas.drawRRect(leftLens, goldRim);
-      canvas.drawRRect(rightLens, shadePaint);
-      canvas.drawRRect(rightLens, goldRim);
-
-      canvas.drawLine(Offset(faceCenter.dx - 18, faceCenter.dy - 10), Offset(faceCenter.dx + 18, faceCenter.dy - 10), goldRim);
-      canvas.drawLine(Offset(faceCenter.dx - 9, faceCenter.dy - 2), Offset(faceCenter.dx + 9, faceCenter.dy - 2), goldRim);
-
-      final sheenPaint = Paint()
-        ..color = const Color(0x6638BDF8)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0;
-      canvas.drawLine(Offset(faceCenter.dx - 30, faceCenter.dy + 4), Offset(faceCenter.dx - 16, faceCenter.dy - 8), sheenPaint);
-      canvas.drawLine(Offset(faceCenter.dx + 14, faceCenter.dy + 4), Offset(faceCenter.dx + 28, faceCenter.dy - 8), sheenPaint);
-
+      canvas.drawLine(Offset(faceCenter.dx - 10, faceCenter.dy - 2.5), Offset(faceCenter.dx + 10, faceCenter.dy - 2.5), goldRim);
     } else if (faceDeco == 'hacker_viser') {
-      // 🕶️ 赛博黑客全息战术目镜 (HUD Visor)
-      final visorRect = Rect.fromCenter(center: Offset(faceCenter.dx, faceCenter.dy - 2), width: 78, height: 22);
-      final visorRRect = RRect.fromRectAndRadius(visorRect, const Radius.circular(6));
+      // 🕶️ 贴合脸弧的曲面全息战术护目镜（告别生硬蓝方块）
+      final cx = faceCenter.dx;
+      final cy = faceCenter.dy - 2;
+      final visorPath = Path()
+        ..moveTo(cx - 42, cy - 8)
+        ..quadraticBezierTo(cx, cy - 16, cx + 42, cy - 8)
+        ..quadraticBezierTo(cx + 45, cy, cx + 38, cy + 9)
+        ..quadraticBezierTo(cx + 18, cy + 13, cx + 7, cy + 8)
+        ..quadraticBezierTo(cx, cy + 3.5, cx - 7, cy + 8)
+        ..quadraticBezierTo(cx - 18, cy + 13, cx - 38, cy + 9)
+        ..quadraticBezierTo(cx - 45, cy, cx - 42, cy - 8)
+        ..close();
 
-      final visorBg = Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xDD0EA5E9), Color(0xAA0284C7), Color(0xDD06B6D4)],
-        ).createShader(visorRect);
-      canvas.drawRRect(visorRRect, visorBg);
+      // 投影
+      canvas.drawPath(
+        visorPath.shift(const Offset(0, 2.5)),
+        Paint()..color = Colors.black.withValues(alpha: 0.14),
+      );
 
-      final visorBorder = Paint()
-        ..color = const Color(0xFF00F0FF)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0;
-      canvas.drawRRect(visorRRect, visorBorder);
+      final visorBounds = Rect.fromCenter(center: Offset(cx, cy), width: 90, height: 28);
+      canvas.drawPath(
+        visorPath,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xD80EA5E9), Color(0xBB4338CA), Color(0xD806B6D4)],
+          ).createShader(visorBounds),
+      );
 
-      final scanY = visorRect.top + ((animTime * 28.0) % visorRect.height);
-      final scanPaint = Paint()
-        ..color = Colors.white.withValues(alpha: 0.7)
-        ..strokeWidth = 1.2;
-      canvas.drawLine(Offset(visorRect.left + 4, scanY), Offset(visorRect.right - 4, scanY), scanPaint);
-
+      canvas.save();
+      canvas.clipPath(visorPath);
+      // 弧面高光带
+      canvas.drawPath(
+        Path()
+          ..moveTo(cx - 40, cy - 6)
+          ..quadraticBezierTo(cx, cy - 13, cx + 40, cy - 6)
+          ..lineTo(cx + 40, cy - 1)
+          ..quadraticBezierTo(cx, cy - 8, cx - 40, cy - 1)
+          ..close(),
+        Paint()..color = Colors.white.withValues(alpha: 0.28),
+      );
+      // 扫描光束
+      final scanY = visorBounds.top + ((animTime * 26.0) % visorBounds.height);
+      canvas.drawLine(
+        Offset(cx - 44, scanY),
+        Offset(cx + 44, scanY),
+        Paint()
+          ..color = const Color(0xAAFFFFFF)
+          ..strokeWidth = 1.4,
+      );
+      // 右眼全息准星与左眼指示灯
       final hudPaint = Paint()
-        ..color = const Color(0xFF22C55E)
+        ..color = const Color(0xFF86EFAC)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4;
-      final targetCenter = Offset(faceCenter.dx + 22, faceCenter.dy - 2);
-      canvas.drawCircle(targetCenter, 4.0, hudPaint);
-      canvas.drawLine(Offset(targetCenter.dx - 6, targetCenter.dy), Offset(targetCenter.dx + 6, targetCenter.dy), hudPaint);
-      canvas.drawCircle(Offset(visorRect.left + 5, faceCenter.dy - 2), 2.0, Paint()..color = const Color(0xFF22C55E));
-      canvas.drawRect(Rect.fromLTWH(visorRect.right - 4, visorRect.top + 5, 5, 12), Paint()..color = const Color(0xFF0F172A));
+        ..strokeWidth = 1.3;
+      final reticle = Offset(cx + 21, cy + 1);
+      canvas.drawCircle(reticle, 4.2, hudPaint);
+      canvas.drawLine(reticle + const Offset(-6, 0), reticle + const Offset(6, 0), hudPaint);
+      canvas.drawCircle(Offset(cx - 29, cy + 1), 2.1, Paint()..color = const Color(0xFF86EFAC));
+      canvas.restore();
+
+      // 双层描边（内青辉 + 外绘本墨线）
+      canvas.drawPath(
+        visorPath,
+        Paint()
+          ..color = const Color(0xFF67E8F9)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2,
+      );
+      canvas.drawPath(visorPath, inkOutline..strokeWidth = 1.5);
+
+      // 两侧耳机卡扣
+      for (final side in const <double>[-1, 1]) {
+        final earRect = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(cx + side * 42, cy), width: 7, height: 14),
+          const Radius.circular(3.5),
+        );
+        canvas.drawRRect(earRect, Paint()..color = const Color(0xFF1E293B));
+        canvas.drawRRect(earRect, Paint()..color = const Color(0xFF38BDF8)..style = PaintingStyle.stroke..strokeWidth = 1.2);
+      }
     }
   }
 
-  /// 绘制前爪手持道具
+  /// 绘制前爪手持道具（统一绘本描边与立体高光）
   void _drawHandDecorations(Canvas canvas) {
     final handDeco = model.decorations['hand'];
     if (handDeco == null || handDeco == 'none') return;
 
+    final inkColor = _storybookInkColor(model.skinId);
+    final inkOutline = Paint()
+      ..color = inkColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+
     if (handDeco == 'keyboard_rgb') {
-      // ⌨️ 极客 RGB 机械键盘 (捧在胸前，轻微敲击微颤)
+      // ⌨️ 极客 RGB 机械键盘（立体斜台面 + 描边 + 柔和键帽发光）
       final typeBounce = math.sin(animTime * 14.0) * 1.0;
       final kbCenter = Offset(0, 52 + typeBounce);
-      final kbRect = Rect.fromCenter(center: kbCenter, width: 56, height: 22);
+      final kbRect = Rect.fromCenter(center: kbCenter, width: 58, height: 24);
+      final kbRRect = RRect.fromRectAndRadius(kbRect, const Radius.circular(5.5));
+      canvas.drawRRect(kbRRect.shift(const Offset(0, 2.5)), Paint()..color = Colors.black.withValues(alpha: 0.16));
+      canvas.drawRRect(
+        kbRRect,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF334155), Color(0xFF1E293B)],
+          ).createShader(kbRect),
+      );
+      canvas.drawRRect(kbRRect, inkOutline);
 
-      final casePaint = Paint()..color = const Color(0xFF1E293B);
-      final caseBorder = Paint()
-        ..color = const Color(0xFF475569)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5;
-      canvas.drawRRect(RRect.fromRectAndRadius(kbRect, const Radius.circular(4)), casePaint);
-      canvas.drawRRect(RRect.fromRectAndRadius(kbRect, const Radius.circular(4)), caseBorder);
-
-      final colors = [
-        const Color(0xFFEF4444),
-        const Color(0xFFF59E0B),
-        const Color(0xFF10B981),
-        const Color(0xFF06B6D4),
-        const Color(0xFF3B82F6),
-        const Color(0xFF8B5CF6),
+      const colors = [
+        Color(0xFFF87171),
+        Color(0xFFFBBF24),
+        Color(0xFF34D399),
+        Color(0xFF38BDF8),
+        Color(0xFF818CF8),
+        Color(0xFFC084FC),
       ];
-      const colW = 7.0;
+      const colW = 7.4;
       for (int row = 0; row < 2; row++) {
         for (int col = 0; col < 6; col++) {
           final colorIdx = (col + row + (animTime * 4.0).toInt()) % colors.length;
-          final keyPaint = Paint()..color = colors[colorIdx];
-          final kx = kbCenter.dx - 20 + col * colW;
-          final ky = kbCenter.dy - 6 + row * 8.0;
-          canvas.drawRRect(
-            RRect.fromRectAndRadius(Rect.fromLTWH(kx, ky, 5.5, 6), const Radius.circular(1.5)),
-            keyPaint,
+          final kx = kbCenter.dx - 21.5 + col * colW;
+          final ky = kbCenter.dy - 7 + row * 7.0;
+          final cap = RRect.fromRectAndRadius(Rect.fromLTWH(kx, ky, 5.8, 5.2), const Radius.circular(1.5));
+          canvas.drawRRect(cap, Paint()..color = colors[colorIdx]);
+          canvas.drawLine(
+            Offset(kx + 1, ky + 1.2),
+            Offset(kx + 4.8, ky + 1.2),
+            Paint()..color = Colors.white.withValues(alpha: 0.45)..strokeWidth = 0.9,
           );
         }
       }
+      // 空格键
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromCenter(center: kbCenter + const Offset(0, 8.2), width: 22, height: 3.6), const Radius.circular(1.6)),
+        Paint()..color = const Color(0xFFE2E8F0),
+      );
     } else if (handDeco == 'teaser_laser') {
-      // 🪄 全息逗猫棒
+      // 🪄 全息星光逗猫棒
       final stickAngle = -0.65 + math.sin(animTime * 4.0) * 0.15;
       const stickStart = Offset(18, 48);
       final stickEnd = Offset(
         stickStart.dx + math.cos(stickAngle) * 44,
         stickStart.dy + math.sin(stickAngle) * 44,
       );
-
-      final stickPaint = Paint()
-        ..color = const Color(0xFF38BDF8)
-        ..strokeWidth = 2.5
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(stickStart, stickEnd, stickPaint);
-
-      final sparkPaint = Paint()..color = const Color(0xFFEC4899);
-      canvas.drawCircle(stickEnd, 5.0, sparkPaint);
-      canvas.drawCircle(stickEnd, 2.5, Paint()..color = Colors.white);
+      canvas.drawLine(stickStart, stickEnd, inkOutline..strokeWidth = 4.6);
+      canvas.drawLine(
+        stickStart,
+        stickEnd,
+        Paint()
+          ..color = const Color(0xFF7DD3FC)
+          ..strokeWidth = 2.6
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawCircle(stickEnd, 5.8, Paint()..color = const Color(0xFFEC4899));
+      canvas.drawCircle(stickEnd, 5.8, inkOutline..strokeWidth = 1.4);
+      canvas.drawCircle(stickEnd + const Offset(-1.5, -1.5), 2.0, Paint()..color = Colors.white);
       for (int i = 0; i < 3; i++) {
         final a = animTime * 5.0 + i * 2.1;
         canvas.drawCircle(
-          Offset(stickEnd.dx + math.cos(a) * 8.0, stickEnd.dy + math.sin(a) * 8.0),
-          1.8,
-          Paint()..color = const Color(0xFFF472B6).withValues(alpha: 0.8),
+          Offset(stickEnd.dx + math.cos(a) * 9.0, stickEnd.dy + math.sin(a) * 9.0),
+          1.9,
+          Paint()..color = const Color(0xFFF9A8D4).withValues(alpha: 0.9),
         );
       }
     } else if (handDeco == 'coffee_cyber') {
-      // ☕ 极客黑客冷萃杯
-      const mugCenter = Offset(-18, 50);
-      final mugRect = Rect.fromCenter(center: mugCenter, width: 18, height: 24);
-      canvas.drawRRect(RRect.fromRectAndRadius(mugRect, const Radius.circular(3)), Paint()..color = const Color(0xFF0F172A));
-      canvas.drawRect(Rect.fromLTWH(mugRect.left, mugCenter.dy - 3, mugRect.width, 7), Paint()..color = const Color(0xFF0EA5E9));
-      canvas.drawLine(Offset(mugRect.left, mugRect.top), Offset(mugRect.right, mugRect.top), Paint()..color = const Color(0xFF64748B)..strokeWidth = 2);
-      final steamY = math.sin(animTime * 3.5) * 3.0;
-      canvas.drawCircle(Offset(mugCenter.dx - 2, mugRect.top - 6 + steamY), 1.8, Paint()..color = const Color(0x8838BDF8));
-      canvas.drawCircle(Offset(mugCenter.dx + 3, mugRect.top - 11 + steamY), 2.2, Paint()..color = const Color(0x6638BDF8));
+      // ☕ 暖风外带咖啡杯（锥形杯身 + 奶白穹盖 + 蓝杯套 + 热气丝缕）
+      const mc = Offset(-19, 51);
+      final cup = Path()
+        ..moveTo(mc.dx - 9, mc.dy - 9)
+        ..lineTo(mc.dx + 9, mc.dy - 9)
+        ..lineTo(mc.dx + 6.5, mc.dy + 12)
+        ..lineTo(mc.dx - 6.5, mc.dy + 12)
+        ..close();
+      canvas.drawPath(cup.shift(const Offset(0, 2)), Paint()..color = Colors.black.withValues(alpha: 0.14));
+      canvas.drawPath(cup, Paint()..color = const Color(0xFFFFFDF9));
+      // 蓝色隔热杯套
+      final sleeve = Path()
+        ..moveTo(mc.dx - 8.2, mc.dy - 2.5)
+        ..lineTo(mc.dx + 8.2, mc.dy - 2.5)
+        ..lineTo(mc.dx + 7.2, mc.dy + 6.5)
+        ..lineTo(mc.dx - 7.2, mc.dy + 6.5)
+        ..close();
+      canvas.drawPath(sleeve, Paint()..color = const Color(0xFF0EA5E9));
+      canvas.drawCircle(mc + const Offset(0, 2), 2.0, Paint()..color = Colors.white.withValues(alpha: 0.9));
+      canvas.drawPath(cup, inkOutline);
+      // 圆顶杯盖
+      final lid = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: mc + const Offset(0, -10.5), width: 21, height: 5),
+        const Radius.circular(2.5),
+      );
+      canvas.drawRRect(lid, Paint()..color = Colors.white);
+      canvas.drawRRect(lid, inkOutline);
+      final steamX = math.sin(animTime * 3.5) * 2.0;
+      canvas.drawPath(
+        Path()
+          ..moveTo(mc.dx - 2, mc.dy - 15)
+          ..quadraticBezierTo(mc.dx - 5 + steamX, mc.dy - 20, mc.dx - 1, mc.dy - 24),
+        Paint()
+          ..color = const Color(0x9938BDF8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..strokeCap = StrokeCap.round,
+      );
     } else if (handDeco == 'gamepad_retro') {
-      // 🕹️ 8-bit 复古像素掌机
+      // 🕹️ 8-bit 复古像素掌机（柔白圆润机身 + 薄荷绿屏幕 + 精致十字键与按键）
       const padCenter = Offset(0, 52);
-      final padRect = Rect.fromCenter(center: padCenter, width: 38, height: 26);
-      canvas.drawRRect(RRect.fromRectAndRadius(padRect, const Radius.circular(5)), Paint()..color = const Color(0xFFE2E8F0));
-      canvas.drawRRect(RRect.fromRectAndRadius(padRect, const Radius.circular(5)), Paint()..color = const Color(0xFF94A3B8)..style = PaintingStyle.stroke..strokeWidth = 1.5);
-      final screenRect = Rect.fromCenter(center: Offset(padCenter.dx, padCenter.dy - 3), width: 22, height: 13);
-      canvas.drawRect(screenRect, Paint()..color = const Color(0xFF86EFAC));
-      canvas.drawRect(Rect.fromLTWH(screenRect.left + 5, screenRect.top + 4, 3, 3), Paint()..color = const Color(0xFF15803D));
-      canvas.drawCircle(Offset(padCenter.dx - 10, padCenter.dy + 6), 2.5, Paint()..color = const Color(0xFF334155));
-      canvas.drawCircle(Offset(padCenter.dx + 9, padCenter.dy + 6), 2.2, Paint()..color = const Color(0xFFEF4444));
+      final padRect = Rect.fromCenter(center: padCenter, width: 40, height: 28);
+      final padRRect = RRect.fromRectAndRadius(padRect, const Radius.circular(6));
+      canvas.drawRRect(padRRect.shift(const Offset(0, 2.2)), Paint()..color = Colors.black.withValues(alpha: 0.14));
+      canvas.drawRRect(
+        padRRect,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFF8FAFC), Color(0xFFCBD5E1)],
+          ).createShader(padRect),
+      );
+      canvas.drawRRect(padRRect, inkOutline);
+
+      final screenRect = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(padCenter.dx, padCenter.dy - 3.5), width: 25, height: 13.5),
+        const Radius.circular(2.5),
+      );
+      canvas.drawRRect(screenRect, Paint()..color = const Color(0xFF86EFAC));
+      canvas.drawRRect(screenRect, Paint()..color = const Color(0xFF334155)..style = PaintingStyle.stroke..strokeWidth = 1.2);
+      canvas.drawRect(Rect.fromLTWH(screenRect.left + 6, screenRect.top + 4, 4, 4), Paint()..color = const Color(0xFF15803D));
+      // 十字方向键
+      canvas.drawRect(Rect.fromCenter(center: Offset(padCenter.dx - 10, padCenter.dy + 7.5), width: 7.5, height: 2.6), Paint()..color = const Color(0xFF334155));
+      canvas.drawRect(Rect.fromCenter(center: Offset(padCenter.dx - 10, padCenter.dy + 7.5), width: 2.6, height: 7.5), Paint()..color = const Color(0xFF334155));
+      // 双红圆键
+      canvas.drawCircle(Offset(padCenter.dx + 8, padCenter.dy + 8.5), 2.2, Paint()..color = const Color(0xFFEF4444));
+      canvas.drawCircle(Offset(padCenter.dx + 13, padCenter.dy + 6.5), 2.2, Paint()..color = const Color(0xFFF43F5E));
     } else if (handDeco == 'dumbbell_power') {
-      // 🏋️ 能量哑铃
+      // 🏋️ 能量哑铃（立体金属杆 + 双层切面配重片 + 绘本描边）
       const dbCenter = Offset(0, 54);
-      canvas.drawLine(Offset(dbCenter.dx - 18, dbCenter.dy), Offset(dbCenter.dx + 18, dbCenter.dy), Paint()..color = const Color(0xFF94A3B8)..strokeWidth = 4.0..strokeCap = StrokeCap.round);
-      final ringPaint = Paint()..color = const Color(0xFF0EA5E9);
-      final glowPaint = Paint()..color = const Color(0xFF38BDF8).withValues(alpha: 0.5);
-      for (final side in [-1, 1]) {
-        final cx = dbCenter.dx + side * 16.0;
-        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(cx, dbCenter.dy), width: 8, height: 22), const Radius.circular(3)), ringPaint);
-        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(cx, dbCenter.dy), width: 10, height: 24), const Radius.circular(4)), glowPaint);
+      canvas.drawLine(Offset(dbCenter.dx - 18, dbCenter.dy), Offset(dbCenter.dx + 18, dbCenter.dy), inkOutline..strokeWidth = 6.4);
+      canvas.drawLine(
+        Offset(dbCenter.dx - 18, dbCenter.dy),
+        Offset(dbCenter.dx + 18, dbCenter.dy),
+        Paint()
+          ..color = const Color(0xFFE2E8F0)
+          ..strokeWidth = 3.6
+          ..strokeCap = StrokeCap.round,
+      );
+      for (final side in const <double>[-1, 1]) {
+        final cx = dbCenter.dx + side * 15.5;
+        final outer = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(cx, dbCenter.dy), width: 9, height: 23), const Radius.circular(3.5));
+        canvas.drawRRect(
+          outer,
+          Paint()
+            ..shader = const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF38BDF8), Color(0xFF0284C7)],
+            ).createShader(outer.outerRect),
+        );
+        canvas.drawRRect(outer, inkOutline..strokeWidth = 1.6);
+        canvas.drawLine(
+          Offset(cx - 2.2, dbCenter.dy - 8),
+          Offset(cx - 2.2, dbCenter.dy + 8),
+          Paint()..color = Colors.white.withValues(alpha: 0.45)..strokeWidth = 1.2,
+        );
       }
     }
   }

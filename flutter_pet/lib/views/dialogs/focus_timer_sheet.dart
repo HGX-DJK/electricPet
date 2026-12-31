@@ -14,10 +14,16 @@ class FocusTimerSheet extends StatelessWidget {
     super.key,
     required this.timer,
     required this.isNight,
+    this.onFocusStarted,
+    this.onToggleRainAmbient,
+    this.isRainAmbient = false,
   });
 
   final FocusTimer timer;
   final bool isNight;
+  final VoidCallback? onFocusStarted;
+  final VoidCallback? onToggleRainAmbient;
+  final bool isRainAmbient;
 
   @override
   Widget build(BuildContext context) {
@@ -114,11 +120,43 @@ class FocusTimerSheet extends StatelessWidget {
                           label: '$minutes 分钟',
                           selected: timer.plannedMinutes == minutes && timer.isIdle,
                           enabled: timer.isIdle,
-                          onTap: () => timer.start(minutes),
+                          onTap: () {
+                            timer.start(minutes);
+                            onFocusStarted?.call();
+                          },
                         ),
                       ),
                   ],
                 ),
+                if (onToggleRainAmbient != null) ...[
+                  const SizedBox(height: PokoSpacing.md),
+                  BouncyTouchFeedback(
+                    scaleDown: 0.95,
+                    onTap: onToggleRainAmbient,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: isRainAmbient
+                            ? PokoPalette.sky_500.withValues(alpha: isNight ? 0.25 : 0.14)
+                            : t.surfaceAlt,
+                        borderRadius: BorderRadius.circular(PokoRadius.pill),
+                        border: Border.all(
+                          color: isRainAmbient ? PokoPalette.sky_400 : t.border,
+                        ),
+                      ),
+                      child: Text(
+                        isRainAmbient ? '🌧️ 伴学雨声：已开启' : '🌧️ 开启伴学雨声白噪音',
+                        style: TextStyle(
+                          fontSize: PokoFont.caption,
+                          fontWeight: FontWeight.w600,
+                          color: isRainAmbient
+                              ? (isNight ? PokoPalette.sky_200 : PokoPalette.sky_700)
+                              : t.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: PokoSpacing.lg),
 
                 // 主操作
@@ -137,8 +175,10 @@ class FocusTimerSheet extends StatelessWidget {
                             timer.pause();
                           } else if (timer.isIdle || timer.isCompleted) {
                             timer.start(timer.plannedMinutes);
+                            onFocusStarted?.call();
                           } else {
                             timer.resume();
+                            onFocusStarted?.call();
                           }
                         },
                       ),
@@ -155,7 +195,7 @@ class FocusTimerSheet extends StatelessWidget {
                 ),
                 const SizedBox(height: PokoSpacing.sm),
                 Text(
-                  '完成后会奖励经验与亲密度，并记入陪伴统计',
+                  '完成后奖励经验、金币与亲密度，并记入陪伴统计',
                   style: TextStyle(fontSize: PokoFont.tiny, color: t.textMuted),
                 ),
               ],

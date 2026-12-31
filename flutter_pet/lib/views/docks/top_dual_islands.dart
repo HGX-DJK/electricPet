@@ -586,7 +586,15 @@ class _StatCellState extends State<_StatCell> with SingleTickerProviderStateMixi
         final cell = Semantics(
           label: '${widget.label} ${widget.value.toInt()}%',
           button: widget.onTap != null,
-          child: Column(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+            decoration: _isLow
+                ? BoxDecoration(
+                    color: PokoPalette.rose_500.withValues(alpha: 0.08 + 0.14 * alert),
+                    borderRadius: BorderRadius.circular(PokoRadius.xs),
+                  )
+                : null,
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               // ⚠️ 必须用 FittedBox 而不是 ellipsis：右岛在 390dp 上每格只有约 30px，
@@ -649,6 +657,7 @@ class _StatCellState extends State<_StatCell> with SingleTickerProviderStateMixi
                 ),
               ),
             ],
+          ),
           ),
         );
         if (widget.onTap == null) return cell;

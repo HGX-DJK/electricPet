@@ -2623,6 +2623,14 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         onPostcardClaimed: (card) {
           widget.petModel.coins += card.coinsEarned;
           widget.petModel.addIntimacy(card.intimacyEarned);
+          widget.petModel.recordMemory(
+            id: card.id,
+            title: card.title,
+            note: card.story,
+            emoji: ImmersionModel.souvenirById(card.souvenirId).emoji,
+            badge: '探险明信片',
+            timestamp: card.timestampMs,
+          );
           _spawnParticles(Offset(_petX, _petY - 28), emoji: '📬', count: 6);
           _spawnTextParticle(
             Offset(_petX - 44, _petY - 72),
@@ -3418,7 +3426,24 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     SoundService.playPop();
     _vibrate('light');
     _showBottomSheetModal(
-      FocusTimerSheet(timer: _focusTimer, isNight: _isNightMode),
+      StatefulBuilder(
+        builder: (ctx, setSheetState) => FocusTimerSheet(
+          timer: _focusTimer,
+          isNight: _isNightMode,
+          isRainAmbient: SoundService.ambientMode == 'rain',
+          onFocusStarted: () {
+            if (!widget.petModel.isSleeping) {
+              _playAction('DOZE_OFF');
+            }
+            _showDialogueBubble('波可乖乖趴在旁边陪你专注！加油哦~ ⏳🐾', duration: const Duration(seconds: 4));
+          },
+          onToggleRainAmbient: () async {
+            final next = SoundService.ambientMode == 'rain' ? 'none' : 'rain';
+            await SoundService.setAmbientMode(next);
+            if (ctx.mounted) setSheetState(() {});
+          },
+        ),
+      ),
     );
   }
 
@@ -3448,19 +3473,22 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     if (!mounted) return;
     _stats.recordFocus(minutes);
     final exp = minutes * 2.0;
+    final coins = (minutes * 1.2).round().clamp(10, 60);
     final intimacy = (minutes ~/ 5).clamp(3, 12);
+    widget.petModel.coins += coins;
     widget.petModel.addExp(exp);
     widget.petModel.addIntimacy(intimacy);
+    _recordImmersion('pet');
     _playAction('HAPPY_SPIN');
     _vibrate('heavy');
     SoundService.playCanChime();
     _spawnTextParticle(
       Offset(_petX - 40, _petY - 60),
-      '专注 $minutes 分钟 ✨',
+      '+$coins🪙 +${exp.round()}EXP',
       PokoPalette.amber_500,
     );
     _showDialogueBubble(
-      '⏳ 专注 $minutes 分钟完成！波可一直守在你旁边呢，奖励 +${exp.round()} 经验 +$intimacy 亲密~ 🎉',
+      '⏳ 专注 $minutes 分钟完成！波可一直守在你旁边呢，奖励 +$coins 金币 +${exp.round()} 经验 +$intimacy 亲密~ 🎉',
       duration: const Duration(seconds: 5),
     );
     _checkAchievementUnlocks();
@@ -6541,6 +6569,48 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   onVoiceChatTap: _openAiVoiceChatDialog,
                 ),
 
+              // 低精力困意提示微胶囊（仅精力 < 25% 且未入睡时轻浮在波可右上方，点击一键哄睡）
+              if (widget.petModel.energy < 25 &&
+                  !widget.petModel.isSleeping &&
+                  _canvasPlayMode == null &&
+                  !_isWardrobeMode &&
+                  !_isActionMode &&
+                  !_showFoodTray &&
+                  !_isLaserMode &&
+                  !_isImmersiveMode)
+                ValueListenableBuilder<int>(
+                  valueListenable: _motionTick,
+                  builder: (context, _, __) => Positioned(
+                    left: (_petX + 36).clamp(16.0, math.max(16.0, screenSize.width - 78)),
+                    top: (_petY - 82).clamp(108.0, math.max(108.0, screenSize.height - 160)),
+                    child: BouncyTouchFeedback(
+                      scaleDown: 0.92,
+                      onTap: () => _onTopStatTap('energy'),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: (isNight ? PokoPalette.night_surface : PokoPalette.rose_50)
+                              .withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(PokoRadius.pill),
+                          border: Border.all(
+                            color: PokoPalette.rose_300,
+                            width: 1.0,
+                          ),
+                          boxShadow: PokoShadow.soft(PokoPalette.rose_500),
+                        ),
+                        child: Text(
+                          '💤 困困',
+                          style: TextStyle(
+                            fontSize: PokoFont.tiny,
+                            fontWeight: FontWeight.bold,
+                            color: isNight ? PokoPalette.rose_200 : PokoPalette.rose_600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
               // 6.8 波可小心愿 & 探险状态轻量悬浮条
               if (!_isImmersiveMode &&
                   !_isWardrobeMode &&
@@ -6807,20 +6877,37 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         }
         break;
       case 'mood':
-        _triggerWink();
-        _triggerPurringState(
-          customDialogue: '当前心情 ${m.mood.toInt()}%，有主人陪在身边波可超级开心！💕',
-        );
+        if (m.mood < 45 && !m.isSleeping) {
+          _startFeatherWand();
+        } else {
+          _triggerWink();
+          _triggerPurringState(
+            customDialogue: '当前心情 ${m.mood.toInt()}%，有主人陪在身边波可超级开心！💕',
+          );
+        }
         break;
       case 'cleanliness':
-        _playAction('WASH_FACE');
-        _spawnParticles(Offset(_petX, _petY - 24), emoji: '🫧', count: 3);
-        _showDialogueBubble('当前清洁度 ${m.cleanliness.toInt()}%，舔舔爪子洗把小香脸~ 🫧', duration: const Duration(seconds: 3));
+        if (m.cleanliness < 45 && !m.isSleeping) {
+          _startBubbleBath();
+        } else {
+          _playAction('WASH_FACE');
+          _spawnParticles(Offset(_petX, _petY - 24), emoji: '🫧', count: 3);
+          _showDialogueBubble('当前清洁度 ${m.cleanliness.toInt()}%，舔舔爪子洗把小香脸~ 🫧', duration: const Duration(seconds: 3));
+        }
         break;
       case 'energy':
-        _playAction('STRETCH_YAWN');
-        _spawnParticles(Offset(_petX, _petY - 24), emoji: '⚡', count: 2);
-        _showDialogueBubble('当前精力 ${m.energy.toInt()}%，伸个懒腰元气充能！✨', duration: const Duration(seconds: 3));
+        if (m.isSleeping) {
+          _showDialogueBubble('呼噜噜... 正在暖被窝里充电中（当前精力 ${m.energy.toInt()}%）💤', duration: const Duration(seconds: 3));
+        } else if (m.energy < 30) {
+          m.toggleSleep();
+          setState(() => _isCoveredWithBlanket = true);
+          SoundService.startPurr();
+          _showDialogueBubble('精力快见底啦~ 马上给波可盖好被子安睡充能！💤⚡', duration: const Duration(seconds: 4));
+        } else {
+          _playAction('STRETCH_YAWN');
+          _spawnParticles(Offset(_petX, _petY - 24), emoji: '⚡', count: 2);
+          _showDialogueBubble('当前精力 ${m.energy.toInt()}%，伸个懒腰元气充能！✨', duration: const Duration(seconds: 3));
+        }
         break;
     }
   }
