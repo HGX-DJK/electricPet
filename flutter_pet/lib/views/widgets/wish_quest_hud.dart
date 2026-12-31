@@ -12,6 +12,9 @@ class WishQuestHud extends StatefulWidget {
   final ImmersionModel immersion;
   final bool isNight;
   final bool focusTimerVisible;
+  final String? focusClockText;
+  final bool focusCompleted;
+  final VoidCallback? onFocusTap;
   final void Function(PokoWish wish) onWishTap;
   final VoidCallback onOpenQuests;
   final VoidCallback onOpenExpedition;
@@ -20,7 +23,10 @@ class WishQuestHud extends StatefulWidget {
     super.key,
     required this.immersion,
     required this.isNight,
-    required this.focusTimerVisible,
+    this.focusTimerVisible = false,
+    this.focusClockText,
+    this.focusCompleted = false,
+    this.onFocusTap,
     required this.onWishTap,
     required this.onOpenQuests,
     required this.onOpenExpedition,
@@ -79,9 +85,9 @@ class _WishQuestHudState extends State<WishQuestHud>
     final isNight = widget.isNight;
     final t = context.poko(isNight);
     return Positioned(
-      top: widget.focusTimerVisible ? 112 : 76,
+      top: 76,
       left: 14,
-      right: 58,
+      right: 54,
       child: AnimatedBuilder(
         animation: Listenable.merge(<Listenable>[widget.immersion, _pulse]),
         builder: (context, _) {
@@ -93,9 +99,68 @@ class _WishQuestHudState extends State<WishQuestHud>
           final hasUnread = im.unreadPostcards > 0;
           final showExpAlert = expArrived || hasUnread;
           final glow = _pulse.value;
+          final showFocusPill =
+              widget.focusClockText != null && widget.onFocusTap != null;
 
           return Row(
             children: [
+              // 0. 专注计时微胶囊（与小心愿、探险并排单行，不再下挤遮挡拍立得）
+              if (showFocusPill) ...[
+                BouncyTouchFeedback(
+                  key: const ValueKey('focus_timer_hud_pill'),
+                  scaleDown: 0.92,
+                  onTap: widget.onFocusTap!,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: (isNight ? t.surface : PokoPalette.cream)
+                          .withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(PokoRadius.pill),
+                      border: Border.all(
+                        color: (widget.focusCompleted
+                                ? PokoPalette.emerald_400
+                                : PokoPalette.amber_400)
+                            .withValues(alpha: 0.85),
+                        width: 1.0,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (isNight
+                                  ? PokoTokens.night.shadow
+                                  : PokoPalette.amber_900)
+                              .withValues(alpha: 0.12),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          widget.focusCompleted ? '✨' : '⏳',
+                          style: const TextStyle(fontSize: PokoFont.tiny),
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          widget.focusClockText!,
+                          style: TextStyle(
+                            fontSize: PokoFont.tiny,
+                            fontWeight: FontWeight.bold,
+                            color: isNight
+                                ? PokoPalette.amber_200
+                                : PokoPalette.amber_900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 5),
+              ],
               // 1. 波可小心愿胶囊（点击直接去做 / 右侧小图标看每日清单）
               Flexible(
                 child: Container(
@@ -221,14 +286,14 @@ class _WishQuestHudState extends State<WishQuestHud>
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               // 2. 探险微胶囊
               BouncyTouchFeedback(
                 key: const ValueKey('expedition_hud_btn'),
                 scaleDown: 0.93,
                 onTap: widget.onOpenExpedition,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                   decoration: BoxDecoration(
                     color: showExpAlert
                         ? PokoPalette.pink_500

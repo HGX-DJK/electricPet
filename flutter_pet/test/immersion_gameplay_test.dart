@@ -166,6 +166,58 @@ void main() {
       model.dispose();
     });
 
+    testWidgets('WishQuestHud 与专注计时同行渲染无溢出且不遮挡夜间拍立得', (tester) async {
+      setPhoneViewport(tester);
+      final model = ImmersionModel();
+      var focusTapped = false;
+      var wishTapped = false;
+      var questTapped = false;
+      var expTapped = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              children: [
+                WishQuestHud(
+                  immersion: model,
+                  isNight: true,
+                  focusTimerVisible: true,
+                  focusClockText: '14:45',
+                  onFocusTap: () => focusTapped = true,
+                  onWishTap: (_) => wishTapped = true,
+                  onOpenQuests: () => questTapped = true,
+                  onOpenExpedition: () => expTapped = true,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      final hudBox = tester.renderObject<RenderBox>(find.byType(Row).first);
+      final hudRect = hudBox.localToGlobal(Offset.zero) & hudBox.size;
+      final nightLayout = RoomLayout.of(
+        screen: const Size(360, 780),
+        habitat: 'none',
+        isNight: true,
+        illustratedSkin: true,
+      );
+      expect(hudRect.bottom, lessThan(nightLayout.polaroid.dy));
+
+      await tester.tap(find.byKey(const ValueKey('focus_timer_hud_pill')));
+      await tester.tap(find.byKey(const ValueKey('wish_hud_pill')));
+      await tester.tap(find.byKey(const ValueKey('daily_quest_hud_btn')));
+      await tester.tap(find.byKey(const ValueKey('expedition_hud_btn')));
+      expect(focusTapped, isTrue);
+      expect(wishTapped, isTrue);
+      expect(questTapped, isTrue);
+      expect(expTapped, isTrue);
+      model.dispose();
+    });
+
     testWidgets('DailyQuestSheet 展示清单并支持领取奖励', (tester) async {
       setPhoneViewport(tester);
       final model = ImmersionModel();

@@ -183,12 +183,12 @@ void main() {
     await tester.pumpWidget(const DesktopElectricPetApp());
     await tester.pump(const Duration(milliseconds: 200));
 
-    // 开关已从顶部右岛收进背包抽屉
+    // 开关已从顶部右岛收进背包抽屉「环境档案」页签
     await tester.tap(find.text('奇妙背包'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-
-    // 验证初始状态音效开关处于开启态 (矢量图标)
+    await tester.tap(find.byKey(const ValueKey('backpack_tab_env')));
+    await tester.pump(const Duration(milliseconds: 250));
     final soundBtn = find.byKey(const ValueKey('sound_toggle_button'));
     expect(soundBtn, findsOneWidget);
     expect(find.descendant(of: soundBtn, matching: find.byIcon(Icons.volume_up_rounded)), findsOneWidget);
@@ -403,10 +403,12 @@ void main() {
     await tester.pumpWidget(const DesktopElectricPetApp());
     await tester.pump(const Duration(milliseconds: 200));
 
-    // 开关已从顶部右岛收进背包抽屉
+    // 开关已从顶部右岛收进背包抽屉「环境档案」页签
     await tester.tap(find.text('奇妙背包'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byKey(const ValueKey('backpack_tab_env')));
+    await tester.pump(const Duration(milliseconds: 250));
 
     // 1. 验证背包抽屉里的爪印切换按钮存在 (默认开启矢量爪印)
     final fpToggleFinder = find.byKey(const ValueKey('footprint_toggle_button'));
@@ -492,10 +494,12 @@ void main() {
     // 1. 验证顶部灵动岛即使在 360px 窄屏下也绝无溢出，所有按钮均在屏幕范围内；冗余唤回猫垫图标已移除
     expect(find.byIcon(Icons.home_rounded), findsNothing);
 
-    // 顶部右岛已不再放开关，四个开关都在背包抽屉里 —— 窄屏下同样不许溢出
+    // 顶部右岛已不再放开关，四个开关都在背包抽屉「环境档案」页签里 —— 窄屏下同样不许溢出
     await tester.tap(find.text('奇妙背包'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byKey(const ValueKey('backpack_tab_env')));
+    await tester.pump(const Duration(milliseconds: 250));
 
     final skyButtonFinder = find.byKey(const ValueKey('sky_rhythm_toggle_button'));
     expect(skyButtonFinder, findsOneWidget);
@@ -788,10 +792,12 @@ void main() {
     await tester.pumpWidget(const DesktopElectricPetApp());
     await tester.pump(const Duration(milliseconds: 200));
 
-    // 天象开关已从顶部右岛收进背包抽屉
+    // 天象开关已从顶部右岛收进背包抽屉「环境档案」页签
     await tester.tap(find.text('奇妙背包'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byKey(const ValueKey('backpack_tab_env')));
+    await tester.pump(const Duration(milliseconds: 250));
 
     final skyButtonFinder = find.byKey(const ValueKey('sky_rhythm_toggle_button'));
     expect(skyButtonFinder, findsOneWidget);

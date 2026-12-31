@@ -79,7 +79,7 @@ const Map<String, RoomSpec> _kRoomSpecs = <String, RoomSpec>{
     floorV: 0.545,
     nestV: 0.66,
     ceilingV: 0.105,
-    polaroidUV: Offset(0.085, 0.165),
+    polaroidUV: Offset(0.085, 0.195),
     window: Rect.fromLTRB(0.335, 0.115, 0.69, 0.43),
     catTree: Rect.fromLTRB(0.64, 0.30, 0.89, 0.56),
     sofa: Rect.fromLTRB(0.01, 0.43, 0.28, 0.63),
@@ -286,7 +286,7 @@ class RoomLayout {
         final raw = _project(usableScreen, spec, spec.polaroidUV.dx, spec.polaroidUV.dy);
         return Offset(
           raw.dx.clamp(12.0, math.max(12.0, usableScreen.width - 78.0)),
-          raw.dy.clamp(84.0, math.max(84.0, floorTop - 68.0)),
+          raw.dy.clamp(122.0, math.max(122.0, floorTop - 68.0)),
         );
       })(),
       dining: dining,

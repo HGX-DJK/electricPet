@@ -177,6 +177,8 @@ void main() {
       await tester.tap(find.text('奇妙背包'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.byKey(const ValueKey('backpack_tab_env')));
+      await tester.pump(const Duration(milliseconds: 250));
 
       expect(find.byKey(const ValueKey('weather_toggle_button')), findsOneWidget);
       expect(find.byKey(const ValueKey('weather_city_button')), findsOneWidget);

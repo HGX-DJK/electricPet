@@ -6858,7 +6858,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   ),
                 ),
 
-              // 6.8 波可小心愿 & 探险状态轻量悬浮条
+              // 6.8 波可小心愿 & 探险状态轻量悬浮条（专注计时运行时内联至同行左侧）
               if (!_isImmersiveMode &&
                   !_isWardrobeMode &&
                   !_isActionMode &&
@@ -6867,69 +6867,104 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   _canvasPlayMode == null)
                 AnimatedBuilder(
                   animation: _focusTimer,
-                  builder: (context, _) => WishQuestHud(
-                    immersion: _immersion,
-                    isNight: isNight,
-                    focusTimerVisible:
-                        _focusTimer.isRunning || _focusTimer.isCompleted,
-                    onWishTap: (wish) => _jumpToImmersionAction(wish.actionKey),
-                    onOpenQuests: _openDailyQuestSheet,
-                    onOpenExpedition: _openExpeditionSheet,
-                  ),
+                  builder: (context, _) {
+                    final showFocus =
+                        _focusTimer.isRunning || _focusTimer.isCompleted;
+                    return WishQuestHud(
+                      immersion: _immersion,
+                      isNight: isNight,
+                      focusTimerVisible: showFocus,
+                      focusClockText: showFocus
+                          ? (_focusTimer.isCompleted
+                              ? '完成啦'
+                              : _focusTimer.clockText)
+                          : null,
+                      focusCompleted: _focusTimer.isCompleted,
+                      onFocusTap: _openFocusSheet,
+                      onWishTap: (wish) =>
+                          _jumpToImmersionAction(wish.actionKey),
+                      onOpenQuests: _openDailyQuestSheet,
+                      onOpenExpedition: _openExpeditionSheet,
+                    );
+                  },
                 ),
 
-              // 6.9 专注计时悬浮胶囊：计时在跑时始终挂在左上角，
-              // 面板关掉也能看见还剩多久，点一下回到面板。
-              AnimatedBuilder(
-                animation: _focusTimer,
-                builder: (context, _) {
-                  if (!_focusTimer.isRunning && !_focusTimer.isCompleted) {
-                    return const SizedBox.shrink();
-                  }
-                  return Positioned(
-                    top: 76,
-                    left: 16,
-                    child: BouncyTouchFeedback(
-                      scaleDown: 0.92,
-                      onTap: _openFocusSheet,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: (isNight ? PokoPalette.slate_900 : Colors.white)
-                              .withValues(alpha: 0.88),
-                          borderRadius: BorderRadius.circular(PokoRadius.pill),
-                          border: Border.all(
-                            color: PokoPalette.amber_500.withValues(alpha: 0.55),
-                            width: 1,
+              // 6.9 专注计时悬浮胶囊：仅在小心愿条隐藏时单独挂在左上角，
+              // 避免重复渲染或形成第二行遮挡拍立得。
+              if (!(!_isImmersiveMode &&
+                  !_isWardrobeMode &&
+                  !_isActionMode &&
+                  !_showFoodTray &&
+                  !_isLaserMode &&
+                  _canvasPlayMode == null))
+                AnimatedBuilder(
+                  animation: _focusTimer,
+                  builder: (context, _) {
+                    if (!_focusTimer.isRunning && !_focusTimer.isCompleted) {
+                      return const SizedBox.shrink();
+                    }
+                    final t = context.poko(isNight);
+                    return Positioned(
+                      top: _isImmersiveMode ? 12 : 76,
+                      left: 14,
+                      child: BouncyTouchFeedback(
+                        key: const ValueKey('focus_timer_hud_pill'),
+                        scaleDown: 0.92,
+                        onTap: _openFocusSheet,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 5,
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: isNight ? 0.28 : 0.08),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
+                          decoration: BoxDecoration(
+                            color: (isNight ? t.surface : PokoPalette.cream)
+                                .withValues(alpha: 0.92),
+                            borderRadius: BorderRadius.circular(PokoRadius.pill),
+                            border: Border.all(
+                              color: (_focusTimer.isCompleted
+                                      ? PokoPalette.emerald_400
+                                      : PokoPalette.amber_400)
+                                  .withValues(alpha: 0.85),
+                              width: 1.0,
                             ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text('⏳', style: TextStyle(fontSize: PokoFont.small)),
-                            const SizedBox(width: 5),
-                            Text(
-                              _focusTimer.isCompleted ? '完成啦' : _focusTimer.clockText,
-                              style: TextStyle(
-                                fontSize: PokoFont.small,
-                                fontWeight: FontWeight.bold,
-                                color: isNight ? Colors.white : PokoPalette.slate_700,
+                            boxShadow: [
+                              BoxShadow(
+                                color: (isNight
+                                        ? PokoTokens.night.shadow
+                                        : PokoPalette.amber_900)
+                                    .withValues(alpha: 0.12),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _focusTimer.isCompleted ? '✨' : '⏳',
+                                style: const TextStyle(fontSize: PokoFont.tiny),
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                _focusTimer.isCompleted
+                                    ? '完成啦'
+                                    : _focusTimer.clockText,
+                                style: TextStyle(
+                                  fontSize: PokoFont.tiny,
+                                  fontWeight: FontWeight.bold,
+                                  color: isNight
+                                      ? PokoPalette.amber_200
+                                      : PokoPalette.amber_900,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                },
-              ),
+                    );
+                  },
+                ),
 
               // 8. 纯净沉浸剧场模式微按钮（一键收起/恢复四周控件，把全屏光影小窝还给波可）
               if (!_isWardrobeMode &&
