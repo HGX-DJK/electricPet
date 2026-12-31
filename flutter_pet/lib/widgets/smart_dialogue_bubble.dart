@@ -84,23 +84,22 @@ class SmartDialogueBubble extends StatelessWidget {
                       isNight: isNight,
                       pointingUp: true,
                       fillColor: _bubbleFill(t),
-                      borderColor: Colors.transparent,
+                      borderColor: _bubbleBorder(t),
                     ),
                   ),
                 ),
 
               // 主气泡容器 (附带文本切换弹性弹出动效)
               //
-              // 去面板感：不再画 1px 硬描边，改成暖奶油无描边 + 单一柔和阴影，
-              // 圆角放大到 28 —— 之前白底 + 描边 + 直角感太像"弹窗卡片"，
-              // 压在插画房间中央很突兀。
+              // 暖奶油半透明纸感 + 细腻 1px 暖描边，小尾巴与边框无缝衔接。
               Container(
                 width: bubbleWidth,
                 padding: const EdgeInsets.symmetric(
-                    horizontal: PokoSpacing.md + 2, vertical: PokoSpacing.sm + 2),
+                    horizontal: PokoSpacing.md + 1, vertical: PokoSpacing.sm + 1),
                 decoration: BoxDecoration(
                   color: _bubbleFill(t),
                   borderRadius: BorderRadius.circular(PokoRadius.xl),
+                  border: Border.all(color: _bubbleBorder(t), width: 1),
                   boxShadow: PokoShadow.card(t.shadow),
                 ),
                 child: AnimatedSwitcher(
@@ -125,14 +124,24 @@ class SmartDialogueBubble extends StatelessWidget {
                         child: Text(
                           currentDialogue,
                           style: TextStyle(
-                            fontSize: PokoFont.bodyMd,
+                            fontSize: PokoFont.body,
                             color: t.textPrimary,
                             fontWeight: FontWeight.w500,
-                            height: 1.45,
+                            height: 1.4,
                           ),
                           // 最多 4 行：气泡高度有上限，才不会顶出屏幕顶部
                           maxLines: 4,
                           overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(
+                          Icons.auto_awesome_rounded,
+                          size: PokoFont.tiny,
+                          color: (isNight ? PokoPalette.indigo_300 : PokoPalette.amber_500)
+                              .withValues(alpha: 0.72),
                         ),
                       ),
                     ],
@@ -150,7 +159,7 @@ class SmartDialogueBubble extends StatelessWidget {
                       isNight: isNight,
                       pointingUp: false,
                       fillColor: _bubbleFill(t),
-                      borderColor: Colors.transparent,
+                      borderColor: _bubbleBorder(t),
                     ),
                   ),
                 ),
@@ -164,7 +173,12 @@ class SmartDialogueBubble extends StatelessWidget {
   /// 气泡底色：白天暖奶油（与插画房间同调），夜间走深色 surface。
   Color _bubbleFill(PokoTokens t) => isNight
       ? t.surface.withValues(alpha: 0.94)
-      : PokoPalette.cream.withValues(alpha: 0.97);
+      : PokoPalette.cream.withValues(alpha: 0.96);
+
+  /// 气泡细腻描边：增强与明亮窗景的边界分离。
+  Color _bubbleBorder(PokoTokens t) => isNight
+      ? PokoPalette.indigo_400.withValues(alpha: 0.35)
+      : PokoPalette.amber_200.withValues(alpha: 0.78);
 }
 
 /// 气泡在房间 Stack 内的锚点委托。

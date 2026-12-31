@@ -208,13 +208,13 @@ class _DockItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.poko(isNight);
 
-    // 统一圆角矢量图标行（柔和语义色底托，提升单手拇指点按舒适度）
-    final iconRow = Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
+    // 统一圆角矢量图标（图标圆托始终严格居中于文字上方，上滑箭头收成右上角精致小徽标）
+    final Widget iconBadge = Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
       children: [
         Container(
-          padding: EdgeInsets.all(primary ? 2 : 5),
+          padding: EdgeInsets.all(primary ? 2.5 : 5.5),
           decoration: primary
               ? null
               : BoxDecoration(
@@ -227,14 +227,27 @@ class _DockItem extends StatelessWidget {
             color: primary ? Colors.white : accentColor,
           ),
         ),
-        if (showChevron) ...[
-          const SizedBox(width: 2),
-          Icon(
-            Icons.keyboard_arrow_up_rounded,
-            size: iconSize * 0.85,
-            color: primary ? Colors.white70 : t.textMuted.withValues(alpha: 0.75),
+        if (showChevron)
+          Positioned(
+            top: -3,
+            right: -6,
+            child: Container(
+              padding: const EdgeInsets.all(1),
+              decoration: BoxDecoration(
+                color: isNight ? t.surfaceAlt : PokoPalette.cream,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isNight ? t.border : PokoPalette.amber_200,
+                  width: 0.8,
+                ),
+              ),
+              child: Icon(
+                Icons.keyboard_arrow_up_rounded,
+                size: iconSize * 0.56,
+                color: primary ? Colors.white70 : PokoPalette.amber_600,
+              ),
+            ),
           ),
-        ],
       ],
     );
 
@@ -258,12 +271,18 @@ class _DockItem extends StatelessWidget {
                 : null,
             color: primary ? null : Colors.transparent,
             borderRadius: BorderRadius.circular(primary ? PokoRadius.pill : PokoRadius.md),
+            border: primary
+                ? Border.all(
+                    color: Colors.white.withValues(alpha: 0.28),
+                    width: 1,
+                  )
+                : null,
             boxShadow: primary
                 ? [
                     BoxShadow(
-                      color: PokoPalette.indigo_500.withValues(alpha: isNight ? 0.38 : 0.25),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
+                      color: PokoPalette.indigo_500.withValues(alpha: isNight ? 0.42 : 0.28),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
                     ),
                   ]
                 : null,
@@ -272,7 +291,7 @@ class _DockItem extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              iconRow,
+              iconBadge,
               SizedBox(height: iconTextGap),
               Text(
                 label,

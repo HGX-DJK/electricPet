@@ -28,6 +28,9 @@ class TopDualIslands extends StatelessWidget {
   final VoidCallback onFootprintsToggle;
   final VoidCallback onSkyRhythmToggle;
 
+  /// 点击四维状态格的互动回调（`'hunger'` / `'mood'` / `'cleanliness'` / `'energy'`）。
+  final void Function(String statKey)? onStatTap;
+
   /// 右岛是否显示那排微晶开关（声音 / 白噪音 / 爪印 / 天象）。
   ///
   /// 主界面传 false：开关全部收进背包抽屉，右岛只留四维数值。
@@ -46,6 +49,7 @@ class TopDualIslands extends StatelessWidget {
     required this.onSoundToggle,
     required this.onFootprintsToggle,
     required this.onSkyRhythmToggle,
+    this.onStatTap,
     this.showControls = true,
   });
 
@@ -356,6 +360,7 @@ class TopDualIslands extends StatelessWidget {
               value: petModel.hunger,
               color: PokoPalette.amber_500,
               textColor: isNight ? PokoPalette.amber_300 : PokoPalette.amber_700,
+              onTap: onStatTap == null ? null : () => onStatTap!('hunger'),
             ),
           ),
           _capsuleDivider(t),
@@ -366,6 +371,7 @@ class TopDualIslands extends StatelessWidget {
               value: petModel.mood,
               color: PokoPalette.pink_400,
               textColor: isNight ? PokoPalette.pink_300 : PokoPalette.pink_600,
+              onTap: onStatTap == null ? null : () => onStatTap!('mood'),
             ),
           ),
           _capsuleDivider(t),
@@ -376,6 +382,7 @@ class TopDualIslands extends StatelessWidget {
               value: petModel.cleanliness,
               color: PokoPalette.sky_400,
               textColor: isNight ? PokoPalette.sky_300 : PokoPalette.sky_700,
+              onTap: onStatTap == null ? null : () => onStatTap!('cleanliness'),
             ),
           ),
           _capsuleDivider(t),
@@ -386,6 +393,7 @@ class TopDualIslands extends StatelessWidget {
               value: petModel.energy,
               color: PokoPalette.violet_400,
               textColor: isNight ? PokoPalette.violet_300 : PokoPalette.violet_600,
+              onTap: onStatTap == null ? null : () => onStatTap!('energy'),
             ),
           ),
         ],
@@ -413,15 +421,32 @@ class TopDualIslands extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: islandHeight),
         padding: padding,
         decoration: BoxDecoration(
-          color: isNight
-              ? t.surface.withValues(alpha: 0.90)
-              : PokoPalette.cream.withValues(alpha: 0.94),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: isNight
+                ? [
+                    t.surface.withValues(alpha: 0.92),
+                    t.surfaceAlt.withValues(alpha: 0.88),
+                  ]
+                : [
+                    PokoPalette.cream.withValues(alpha: 0.96),
+                    PokoPalette.glow_soft.withValues(alpha: 0.92),
+                  ],
+          ),
           borderRadius: BorderRadius.circular(PokoRadius.lg),
           border: Border.all(
             color: isNight ? t.border : PokoPalette.amber_200,
             width: 1,
           ),
-          boxShadow: PokoShadow.soft(t.shadow),
+          boxShadow: [
+            BoxShadow(
+              color: (isNight ? t.shadow : PokoPalette.amber_900)
+                  .withValues(alpha: isNight ? 0.24 : 0.10),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
         ),
         child: child,
       ),
@@ -486,6 +511,7 @@ class _StatCell extends StatefulWidget {
   final double value;
   final Color color;
   final Color textColor;
+  final VoidCallback? onTap;
 
   const _StatCell({
     required this.icon,
@@ -493,6 +519,7 @@ class _StatCell extends StatefulWidget {
     required this.value,
     required this.color,
     required this.textColor,
+    this.onTap,
   });
 
   @override
@@ -556,8 +583,9 @@ class _StatCellState extends State<_StatCell> with SingleTickerProviderStateMixi
           PokoPalette.rose_500,
           _isLow ? 0.55 + 0.45 * alert : 0.0,
         )!;
-        return Semantics(
+        final cell = Semantics(
           label: '${widget.label} ${widget.value.toInt()}%',
+          button: widget.onTap != null,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -585,12 +613,12 @@ class _StatCellState extends State<_StatCell> with SingleTickerProviderStateMixi
               ),
               const SizedBox(height: 3),
               SizedBox(
-                height: 4,
+                height: 4.5,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(3),
                   child: Stack(
                     children: [
-                      Container(color: widget.color.withValues(alpha: 0.18)),
+                      Container(color: widget.color.withValues(alpha: 0.16)),
                       // ⚠️ 以前是 Tween(begin: ratio, end: ratio) —— 起止相同，
                       // 等于没有动画，数值变化时进度条是硬跳的。
                       TweenAnimationBuilder<double>(
@@ -598,7 +626,22 @@ class _StatCellState extends State<_StatCell> with SingleTickerProviderStateMixi
                         duration: PokoDuration.base,
                         builder: (context, animated, _) => FractionallySizedBox(
                           widthFactor: animated.clamp(0.0, 1.0),
-                          child: Container(color: barColor),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  barColor.withValues(alpha: 0.85),
+                                  barColor,
+                                ],
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: barColor.withValues(alpha: _isLow ? 0.45 : 0.20),
+                                  blurRadius: 3,
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -607,6 +650,12 @@ class _StatCellState extends State<_StatCell> with SingleTickerProviderStateMixi
               ),
             ],
           ),
+        );
+        if (widget.onTap == null) return cell;
+        return BouncyTouchFeedback(
+          scaleDown: 0.90,
+          onTap: widget.onTap!,
+          child: cell,
         );
       },
     );

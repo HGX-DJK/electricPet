@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 品牌启动闪屏 (API 21+)：根据系统昼夜自动切换星空深紫/纯白暖调 + 居中萌宠波可应用图标 -->
+<!-- 品牌启动闪屏 (API 21+)：根据系统昼夜自动切换星空深紫/暖奶油底色 + 居中独立波可图标 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/launch_bg_color" />
     <item>
         <bitmap
             android:gravity="center"
-            android:src="@mipmap/ic_launcher" />
+            android:src="@drawable/launch_icon" />
     </item>
 </layer-list>

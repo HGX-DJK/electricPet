@@ -144,13 +144,13 @@ class PolaroidFrame extends StatelessWidget {
             color: isNight ? const Color(0xFF241D49) : PokoPalette.cream,
             borderRadius: BorderRadius.circular(PokoRadius.xs),
             border: Border.all(
-              color: isNight ? PokoPalette.indigo_500.withValues(alpha: 0.3) : PokoPalette.amber_200,
+              color: isNight ? PokoPalette.indigo_500.withValues(alpha: 0.32) : PokoPalette.amber_200,
               width: 1,
             ),
             boxShadow: [
               BoxShadow(
-                color: PokoLight.umbra.withValues(alpha: isNight ? 0.42 : 0.14),
-                blurRadius: 8,
+                color: PokoLight.umbra.withValues(alpha: isNight ? 0.44 : 0.16),
+                blurRadius: 9,
                 offset: const Offset(1.4, 4),
               ),
             ],
@@ -158,23 +158,41 @@ class PolaroidFrame extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // 和纸胶带
-              Container(
-                width: 20,
-                height: 4.5,
-                decoration: BoxDecoration(
-                  color: PokoPalette.pink_400.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(2),
+              // 和纸胶带（带微微半透明斜切质感）
+              Transform.rotate(
+                angle: -0.05,
+                child: Container(
+                  width: 22,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        PokoPalette.pink_300.withValues(alpha: 0.85),
+                        PokoPalette.rose_300.withValues(alpha: 0.88),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
               const SizedBox(height: 3),
-              // 照片内框
+              // 照片内框（带温润胶片晕角）
               Container(
                 width: 44,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: isNight ? const Color(0xFF161131) : PokoPalette.blue_50,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: isNight
+                        ? const [Color(0xFF1A143A), Color(0xFF120D28)]
+                        : const [PokoPalette.blue_50, PokoPalette.amber_50],
+                  ),
                   borderRadius: BorderRadius.circular(4),
+                  border: Border.all(
+                    color: (isNight ? Colors.white : PokoPalette.amber_200).withValues(alpha: 0.35),
+                    width: 0.7,
+                  ),
                 ),
                 child: const Center(
                   child: Text('🐾❤️', style: TextStyle(fontSize: PokoFont.body)),
@@ -232,7 +250,7 @@ class FloorContactShadow extends StatelessWidget {
   }
 }
 
-/// 插画房里的家具小字标：没有底色，只靠一圈柔光保证在木地板上读得清。
+/// 插画房里的家具小字标：柔和磨砂暖奶油微胶囊，保证在深浅木地板上都清晰易读。
 class FloorItemLabel extends StatelessWidget {
   final String text;
   final bool isNight;
@@ -247,18 +265,35 @@ class FloorItemLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: TextStyle(
-        fontSize: PokoFont.microSm,
-        fontWeight: FontWeight.bold,
-        color: color ?? (isNight ? PokoPalette.amber_100 : PokoPalette.amber_900),
-        shadows: [
-          Shadow(
-            color: (isNight ? Colors.black : Colors.white).withValues(alpha: isNight ? 0.85 : 0.9),
-            blurRadius: 3,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: isNight
+            ? PokoPalette.night_surface.withValues(alpha: 0.84)
+            : PokoPalette.cream.withValues(alpha: 0.88),
+        borderRadius: BorderRadius.circular(PokoRadius.pill),
+        border: Border.all(
+          color: isNight
+              ? PokoPalette.night_border.withValues(alpha: 0.8)
+              : PokoPalette.amber_200.withValues(alpha: 0.85),
+          width: 0.8,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: PokoLight.umbra.withValues(alpha: isNight ? 0.30 : 0.08),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
           ),
         ],
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: PokoFont.microSm,
+          fontWeight: FontWeight.bold,
+          height: 1.15,
+          color: color ?? (isNight ? PokoPalette.amber_100 : PokoPalette.amber_900),
+        ),
       ),
     );
   }
@@ -266,13 +301,13 @@ class FloorItemLabel extends StatelessWidget {
 
 /// 软装家具 1：萌宠有机猫草盆栽 (轻触轻摇，散发清香与青草粒子)
 ///
-/// [blended] 为 true 时走"插画房"外观：只有花盆 + 落地阴影 + 小字标，
-/// 不再套白色圆角卡片 —— 白卡片压在手绘房间上就是一张贴纸。
+/// [blended] 为 true 时走"插画房"外观：只有花盆 + 落地阴影 + 柔和微胶囊字标。
 class CatGrassPlanter extends StatelessWidget {
   final bool isNight;
   final double plantTilt;
   final VoidCallback onTap;
   final bool blended;
+  final Animation<double>? idleAnimation;
 
   const CatGrassPlanter({
     super.key,
@@ -280,6 +315,7 @@ class CatGrassPlanter extends StatelessWidget {
     required this.plantTilt,
     required this.onTap,
     this.blended = false,
+    this.idleAnimation,
   });
 
   @override
@@ -303,7 +339,7 @@ class CatGrassPlanter extends StatelessWidget {
       children: [
         plant,
         FloorContactShadow(width: 42, isNight: isNight, height: 7),
-        const SizedBox(height: 1),
+        const SizedBox(height: 2),
         FloorItemLabel(text: '猫草', isNight: isNight),
       ],
     );
@@ -353,78 +389,122 @@ class CatGrassPlanter extends StatelessWidget {
     );
   }
 
-  /// 鲜嫩多层次猫草盆栽 (陶瓷花盆 + 肥沃土壤 + 鲜翠麦苗)
+  /// 手绘多层次猫草盆栽 (带微风摇曳的 7 片翠绿麦苗 + 奶油陶土盆 + 小肉垫徽章)
   Widget _buildPlant() {
     return SizedBox(
-      width: 38,
-      height: 32,
-      child: Stack(
-        alignment: Alignment.bottomCenter,
-        children: [
-          // 陶瓷花盆底座
-          Container(
-            width: 32,
-            height: 16,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: isNight
-                    ? [PokoPalette.slate_700, PokoPalette.slate_800]
-                    : [PokoPalette.amber_100, PokoPalette.amber_200],
-              ),
-              borderRadius: const BorderRadius.only(
-                bottomLeft: Radius.circular(PokoRadius.xs),
-                bottomRight: Radius.circular(PokoRadius.xs),
-                topLeft: Radius.circular(3),
-                topRight: Radius.circular(3),
-              ),
-              border: Border.all(
-                color: isNight ? PokoPalette.slate_600 : PokoPalette.amber_500,
-                width: 1.0,
-              ),
-            ),
-          ),
-          // 肥沃土壤表层
-          Positioned(
-            bottom: 12,
-            child: Container(
-              width: 30,
-              height: 5,
-              decoration: BoxDecoration(
-                color: const Color(0xFF451A03),
-                borderRadius: BorderRadius.circular(3),
-              ),
-            ),
-          ),
-          // 鲜嫩挺拔的猫草青叶 (多株交错麦苗)
-          Positioned(
-            bottom: 11,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Transform.rotate(
-                  angle: -0.15,
-                  child: const Text('🌱', style: TextStyle(fontSize: PokoFont.titleSm)),
-                ),
-                const SizedBox(width: 1),
-                Transform.translate(
-                  offset: const Offset(0, -3),
-                  child: const Text('🌿', style: TextStyle(fontSize: PokoFont.subtitle)),
-                ),
-                const SizedBox(width: 1),
-                Transform.rotate(
-                  angle: 0.15,
-                  child: const Text('🌱', style: TextStyle(fontSize: PokoFont.bodyLg)),
-                ),
-              ],
-            ),
-          ),
-        ],
+      width: 44,
+      height: 40,
+      child: CustomPaint(
+        painter: _CatGrassPainter(
+          isNight: isNight,
+          sway: idleAnimation,
+        ),
       ),
     );
   }
+}
+
+/// 精致手绘猫草盆栽画笔（替代重叠生硬的 emoji 组合）
+class _CatGrassPainter extends CustomPainter {
+  final bool isNight;
+  final Animation<double>? sway;
+
+  _CatGrassPainter({required this.isNight, this.sway}) : super(repaint: sway);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final t = (sway?.value ?? 0.0) * 2 * math.pi;
+
+    // 7 株层次分明的鲜嫩猫草叶片（从后到前绘制，随微风轻轻摇曳）
+    const blades = <({double bx, double tipX, double tipY, double width, double phase, bool dark})>[
+      (bx: 0.30, tipX: 0.10, tipY: 0.18, width: 3.6, phase: 0.2, dark: true),
+      (bx: 0.70, tipX: 0.90, tipY: 0.22, width: 3.6, phase: 1.5, dark: true),
+      (bx: 0.44, tipX: 0.34, tipY: 0.04, width: 3.8, phase: 0.7, dark: true),
+      (bx: 0.58, tipX: 0.68, tipY: 0.08, width: 3.8, phase: 2.1, dark: true),
+      (bx: 0.36, tipX: 0.20, tipY: 0.14, width: 3.2, phase: 1.1, dark: false),
+      (bx: 0.50, tipX: 0.52, tipY: 0.02, width: 3.6, phase: 0.0, dark: false),
+      (bx: 0.64, tipX: 0.80, tipY: 0.16, width: 3.2, phase: 2.6, dark: false),
+    ];
+
+    for (final b in blades) {
+      final swayDx = math.sin(t + b.phase) * 2.1;
+      final start = Offset(w * b.bx, h * 0.60);
+      final tip = Offset(w * b.tipX + swayDx, h * b.tipY);
+      final ctrl = Offset((start.dx + tip.dx) / 2, h * 0.28);
+      final path = Path()
+        ..moveTo(start.dx - b.width / 2, start.dy)
+        ..quadraticBezierTo(ctrl.dx - b.width * 0.35, ctrl.dy, tip.dx, tip.dy)
+        ..quadraticBezierTo(ctrl.dx + b.width * 0.35, ctrl.dy, start.dx + b.width / 2, start.dy)
+        ..close();
+      final color = b.dark
+          ? (isNight ? PokoPalette.emerald_700 : PokoPalette.emerald_600)
+          : (isNight ? PokoPalette.emerald_500 : PokoPalette.emerald_400);
+      canvas.drawPath(path, Paint()..color = color);
+    }
+
+    // 肥沃土壤椭圆表层
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(w / 2, h * 0.58), width: w * 0.68, height: h * 0.16),
+      Paint()..color = isNight ? PokoPalette.slate_900 : PokoPalette.amber_900,
+    );
+
+    // 陶瓷花盆主体
+    final potPath = Path()
+      ..moveTo(w * 0.14, h * 0.56)
+      ..lineTo(w * 0.86, h * 0.56)
+      ..lineTo(w * 0.77, h * 0.96)
+      ..quadraticBezierTo(w * 0.50, h * 1.00, w * 0.23, h * 0.96)
+      ..close();
+    canvas.drawPath(
+      potPath,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: isNight
+              ? const [PokoPalette.slate_700, PokoPalette.slate_600, PokoPalette.slate_800]
+              : const [PokoPalette.amber_200, PokoPalette.cream, PokoPalette.amber_300],
+        ).createShader(Rect.fromLTWH(w * 0.14, h * 0.56, w * 0.72, h * 0.44)),
+    );
+    canvas.drawPath(
+      potPath,
+      Paint()
+        ..color = isNight ? PokoPalette.slate_500 : PokoPalette.amber_600.withValues(alpha: 0.75)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.9,
+    );
+
+    // 花盆圆润上沿
+    final rim = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.11, h * 0.52, w * 0.78, h * 0.12),
+      const Radius.circular(3),
+    );
+    canvas.drawRRect(
+      rim,
+      Paint()
+        ..color = isNight ? PokoPalette.slate_600 : PokoPalette.amber_100,
+    );
+    canvas.drawRRect(
+      rim,
+      Paint()
+        ..color = isNight ? PokoPalette.slate_500 : PokoPalette.amber_600.withValues(alpha: 0.75)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.9,
+    );
+
+    // 盆身小肉垫装饰点
+    final pawColor = isNight ? PokoPalette.emerald_300.withValues(alpha: 0.7) : PokoPalette.amber_700.withValues(alpha: 0.55);
+    canvas.drawCircle(Offset(w * 0.50, h * 0.80), 2.1, Paint()..color = pawColor);
+    canvas.drawCircle(Offset(w * 0.44, h * 0.74), 0.95, Paint()..color = pawColor);
+    canvas.drawCircle(Offset(w * 0.50, h * 0.72), 0.95, Paint()..color = pawColor);
+    canvas.drawCircle(Offset(w * 0.56, h * 0.74), 0.95, Paint()..color = pawColor);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CatGrassPainter old) =>
+      old.isNight != isNight || old.sway != sway;
 }
 
 /// 软装家具 2：原木剑麻猫抓柱 (磨爪解压，轻触咔嚓磨爪与木屑火花)
@@ -539,6 +619,44 @@ class CatScratchingPost extends StatelessWidget {
                   ),
                 ),
               ),
+              // 悬垂小毛球玩具（随柱子晃动摆动）
+              Positioned(
+                top: 11,
+                right: 3,
+                child: Transform.rotate(
+                  angle: (postWiggle * 0.18).clamp(-0.55, 0.55),
+                  alignment: Alignment.topCenter,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 1.1,
+                        height: 12,
+                        color: woodEdge.withValues(alpha: 0.7),
+                      ),
+                      Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: RadialGradient(
+                            center: const Alignment(-0.3, -0.3),
+                            colors: isNight
+                                ? const [PokoPalette.pink_200, PokoPalette.pink_400]
+                                : const [PokoPalette.cream, PokoPalette.pink_300],
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: PokoPalette.pink_400.withValues(alpha: 0.35),
+                              blurRadius: 3,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               // 磨爪时的小爪印
               if (isScratching)
                 const Positioned(
@@ -550,7 +668,7 @@ class CatScratchingPost extends StatelessWidget {
           ),
         ),
         FloorContactShadow(width: 48, isNight: isNight, height: 8),
-        const SizedBox(height: 1),
+        const SizedBox(height: 2),
         FloorItemLabel(
           text: isScratching ? '解压中' : '磨爪',
           isNight: isNight,
@@ -986,7 +1104,7 @@ class CoveredBlanket extends StatelessWidget {
       return Positioned(
         key: const ValueKey('tuck_in_blanket_button'),
         left: chipLeft,
-        top: nestY + 30,
+        top: nestY + 10,
         child: AnimatedOpacity(
           opacity: isWardrobeMode ? 0.0 : 1.0,
           duration: PokoDuration.normal,
@@ -1314,16 +1432,19 @@ class KittenNightLamp extends StatelessWidget {
             ),
 
             // 3. 复古实木/陶瓷圆形底座 + 铭刻 ON/OFF 开关铭牌 (满足测试并模拟真实开关状态)
+            FloorContactShadow(width: 42, isNight: isNight, height: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
                 color: blended
-                    ? (isNight ? const Color(0xFF4A3626) : const Color(0xFFD9B98A))
+                    ? (isNight
+                        ? PokoPalette.night_surface.withValues(alpha: 0.88)
+                        : PokoPalette.cream.withValues(alpha: 0.90))
                     : (isNight ? PokoPalette.slate_800 : Colors.white),
-                borderRadius: BorderRadius.circular(PokoRadius.xs),
+                borderRadius: BorderRadius.circular(PokoRadius.pill),
                 border: Border.all(
                   color: isNightLampOn
-                      ? PokoPalette.amber_500.withValues(alpha: 0.6)
+                      ? PokoPalette.amber_500.withValues(alpha: 0.65)
                       : (isNight ? PokoPalette.slate_600 : PokoPalette.slate_200),
                   width: 1.0,
                 ),
@@ -1467,14 +1588,22 @@ class IllustratedWindowWeather extends StatelessWidget {
               child: IgnorePointer(
                 child: Center(
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2.5),
                     decoration: BoxDecoration(
                       color: (isNight ? PokoPalette.night_canvas : PokoPalette.cream)
-                          .withValues(alpha: isNight ? 0.62 : 0.78),
+                          .withValues(alpha: isNight ? 0.72 : 0.86),
                       borderRadius: BorderRadius.circular(PokoRadius.pill),
                       border: Border.all(
-                        color: (isNight ? Colors.white : PokoPalette.amber_800).withValues(alpha: 0.18),
+                        color: (isNight ? Colors.white : PokoPalette.amber_800).withValues(alpha: 0.2),
+                        width: 0.8,
                       ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: PokoLight.umbra.withValues(alpha: isNight ? 0.28 : 0.08),
+                          blurRadius: 6,
+                          offset: const Offset(0, 1.5),
+                        ),
+                      ],
                     ),
                     child: Text(
                       tag,

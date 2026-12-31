@@ -21,6 +21,8 @@ class RoomSpec {
     required this.ceilingV,
     required this.polaroidUV,
     this.window,
+    this.catTree,
+    this.sofa,
   });
 
   /// 底图原始像素尺寸。
@@ -43,6 +45,12 @@ class RoomSpec {
 
   /// 插画窗户的**玻璃区域**；null 表示这张底图不画窗天气。
   final Rect? window;
+
+  /// 插画猫爬架可交互热区；null 表示没有。
+  final Rect? catTree;
+
+  /// 插画沙发可交互热区；null 表示没有。
+  final Rect? sofa;
 }
 
 /// 各张底图的锚点表。坐标都是对着原图量出来的，改图时要一起复核。
@@ -54,8 +62,10 @@ const Map<String, RoomSpec> _kRoomSpecs = <String, RoomSpec>{
     floorV: 0.52,
     nestV: 0.63,
     ceilingV: 0.105,
-    polaroidUV: Offset(0.41, 0.42),
+    polaroidUV: Offset(0.115, 0.27),
     window: Rect.fromLTRB(0.335, 0.155, 0.665, 0.40),
+    catTree: Rect.fromLTRB(0.71, 0.26, 0.96, 0.51),
+    sofa: Rect.fromLTRB(0.01, 0.41, 0.31, 0.59),
   ),
   // 夜晚插画房：构图不同（左侧落地灯、右侧书架），圆毯位于木地板中段与白天客厅呼应
   'assets/rooms/cozy_illustrated_night.jpg': RoomSpec(
@@ -64,8 +74,10 @@ const Map<String, RoomSpec> _kRoomSpecs = <String, RoomSpec>{
     floorV: 0.545,
     nestV: 0.66,
     ceilingV: 0.105,
-    polaroidUV: Offset(0.42, 0.445),
+    polaroidUV: Offset(0.085, 0.165),
     window: Rect.fromLTRB(0.335, 0.115, 0.69, 0.43),
+    catTree: Rect.fromLTRB(0.64, 0.30, 0.89, 0.56),
+    sofa: Rect.fromLTRB(0.01, 0.43, 0.28, 0.63),
   ),
   // 禅意插画房：整片榻榻米，蒲团在下方（这张不画窗天气与串灯）
   'assets/rooms/zen_illustrated_day.jpg': RoomSpec(
@@ -128,6 +140,8 @@ class RoomLayout {
     required this.diningStandY,
     required this.lampTop,
     this.windowGlass,
+    this.catTreeRect,
+    this.sofaRect,
   });
 
   final Size screen;
@@ -149,6 +163,12 @@ class RoomLayout {
 
   /// 插画窗户玻璃区域（屏幕矩形）；null 表示不画窗天气。
   final Rect? windowGlass;
+
+  /// 插画猫爬架热区（屏幕矩形）；null 表示没有。
+  final Rect? catTreeRect;
+
+  /// 插画沙发热区（屏幕矩形）；null 表示没有。
+  final Rect? sofaRect;
 
   /// 食水托盘（屏幕矩形）。
   final Rect dining;
@@ -224,7 +244,7 @@ class RoomLayout {
     final minTrayTop = floorTop + 36.0;
     final maxTrayTop = math.max(minTrayTop, dockClearanceBottom - traySize.height);
     final dining = Rect.fromLTWH(
-      12.0,
+      10.0,
       (nestY + 54.0).clamp(minTrayTop, maxTrayTop),
       traySize.width,
       traySize.height,
@@ -236,6 +256,8 @@ class RoomLayout {
     );
 
     final window = spec.window;
+    final catTree = spec.catTree;
+    final sofa = spec.sofa;
     return RoomLayout._(
       screen: usableScreen,
       hasRoom: true,
@@ -255,6 +277,18 @@ class RoomLayout {
           : Rect.fromPoints(
               _project(usableScreen, spec, window.left, window.top),
               _project(usableScreen, spec, window.right, window.bottom),
+            ),
+      catTreeRect: catTree == null
+          ? null
+          : Rect.fromPoints(
+              _project(usableScreen, spec, catTree.left, catTree.top),
+              _project(usableScreen, spec, catTree.right, catTree.bottom),
+            ),
+      sofaRect: sofa == null
+          ? null
+          : Rect.fromPoints(
+              _project(usableScreen, spec, sofa.left, sofa.top),
+              _project(usableScreen, spec, sofa.right, sofa.bottom),
             ),
     );
   }

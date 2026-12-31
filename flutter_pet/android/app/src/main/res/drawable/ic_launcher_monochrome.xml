@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 13+ Material You themed icon silhouette of Poko -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Cat head silhouette with eye cutouts using evenOdd fill -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M36,48 C34,37 36,30 39,30 C42,30 46,35 48,40 C50,39.3 58,39.3 60,40 C62,35 66,30 69,30 C72,30 74,37 72,48 C76,53 76,61 71,66 C66,71 42,71 37,66 C32,61 32,53 36,48 Z M46,54 m-3.2,0 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0 M62,54 m-3.2,0 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" />
+    <!-- Collar curve & tiny bell -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M41,72.5 C46,76.5 62,76.5 67,72.5" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,75 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <!-- Delicate sparkles -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M80,35 L81.2,38.8 L85,40 L81.2,41.2 L80,45 L78.8,41.2 L75,40 L78.8,38.8 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,62 L28.9,64.8 L31.7,65.7 L28.9,66.6 L28,69.4 L27.1,66.6 L24.3,65.7 L27.1,64.8 Z" />
+</vector>
