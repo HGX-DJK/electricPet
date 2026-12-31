@@ -11,11 +11,20 @@ class AtmosphericLightingLayer extends StatelessWidget {
   final double tiltX;
   final Animation<double> idleAnimation;
 
+  /// 插画窗户玻璃区域（屏幕矩形）。给了它，白天的光束与夜晚的月晕就锚定在真窗上，
+  /// 而不是原来那两条和窗户对不上的固定多边形。null 时退回通用位置。
+  final Rect? windowGlass;
+
+  /// 地板线（光束落地的高度）。null 时按屏高的经验比例。
+  final double? floorTop;
+
   const AtmosphericLightingLayer({
     super.key,
     required this.isNight,
     required this.tiltX,
     required this.idleAnimation,
+    this.windowGlass,
+    this.floorTop,
   });
 
   @override
@@ -29,6 +38,8 @@ class AtmosphericLightingLayer extends StatelessWidget {
               isNight: isNight,
               tiltX: tiltX,
               animation: idleAnimation,
+              windowGlass: windowGlass,
+              floorTop: floorTop,
             ),
           ),
         ),
@@ -41,11 +52,15 @@ class _AtmosphericLightingPainter extends CustomPainter {
   final bool isNight;
   final double tiltX;
   final Animation<double> animation;
+  final Rect? windowGlass;
+  final double? floorTop;
 
   _AtmosphericLightingPainter({
     required this.isNight,
     required this.tiltX,
     required this.animation,
+    this.windowGlass,
+    this.floorTop,
   }) : super(repaint: animation);
 
   /// 呼吸时钟相位（0 ~ 2π）
@@ -66,42 +81,54 @@ class _AtmosphericLightingPainter extends CustomPainter {
 
   void _paintDayAtmosphere(Canvas canvas, double w, double h, double px) {
     // 1. 柔和丁达尔斜射体积光束 (God Rays)
+    //
+    // 主光在左上（与 PokoLight.castDirection 一致：投影落向右下），
+    // 所以光束从窗玻璃上沿射入、向右下铺到地板线，而不是原来那两条固定多边形。
     final beamBreath = 0.88 + 0.12 * math.sin(phase);
+    final win = windowGlass;
+    final floorY = floorTop ?? h * 0.68;
+    final srcLeft = win?.left ?? w * 0.36;
+    final srcRight = win?.right ?? w * 0.92;
+    final srcTop = win?.top ?? 0.0;
+    final srcBottom = win?.bottom ?? floorY * 0.6;
+    final shift = w * 0.16;
+
     final ray1 = Path()
-      ..moveTo(w * 0.62 + px, 0)
-      ..lineTo(w * 0.92 + px, 0)
-      ..lineTo(w * 0.56 + px, h * 0.68)
-      ..lineTo(w * 0.16 + px, h * 0.68)
+      ..moveTo(srcLeft + px, srcTop)
+      ..lineTo(srcRight + px, srcTop)
+      ..lineTo(srcRight + shift + px, floorY)
+      ..lineTo(srcLeft + shift * 0.55 + px, floorY)
       ..close();
 
     final rayPaint1 = Paint()
       ..shader = LinearGradient(
-        begin: Alignment.topRight,
-        end: Alignment.bottomLeft,
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
         colors: [
           Colors.white.withValues(alpha: 0.22 * beamBreath),
           PokoPalette.amber_300.withValues(alpha: 0.08 * beamBreath),
           Colors.transparent,
         ],
-      ).createShader(Rect.fromLTWH(0, 0, w, h * 0.72));
+      ).createShader(Rect.fromLTRB(0, srcTop, w, floorY));
     canvas.drawPath(ray1, rayPaint1);
 
+    final mid = (srcLeft + srcRight) / 2;
     final ray2 = Path()
-      ..moveTo(w * 0.36 + px * 0.7, 0)
-      ..lineTo(w * 0.54 + px * 0.7, 0)
-      ..lineTo(w * 0.24 + px * 0.7, h * 0.58)
-      ..lineTo(w * 0.02 + px * 0.7, h * 0.58)
+      ..moveTo(mid - w * 0.06 + px * 0.7, srcBottom)
+      ..lineTo(mid + w * 0.05 + px * 0.7, srcBottom)
+      ..lineTo(mid + w * 0.05 + shift * 1.3 + px * 0.7, floorY)
+      ..lineTo(mid - w * 0.10 + shift * 1.3 + px * 0.7, floorY)
       ..close();
 
     final rayPaint2 = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
-        end: Alignment.bottomLeft,
+        end: Alignment.bottomRight,
         colors: [
           Colors.white.withValues(alpha: 0.14 * beamBreath),
           Colors.transparent,
         ],
-      ).createShader(Rect.fromLTWH(0, 0, w * 0.6, h * 0.6));
+      ).createShader(Rect.fromLTRB(0, srcBottom, w, floorY));
     canvas.drawPath(ray2, rayPaint2);
 
     // 2. 极淡柔雾流云（双层圆润矢量，随时间微移）
@@ -137,6 +164,13 @@ class _AtmosphericLightingPainter extends CustomPainter {
 
   void _paintNightAtmosphere(Canvas canvas, double w, double h, double px) {
     // 1. 静谧月晕光瀑
+    // 月晕同样锚定真窗：有窗时从窗玻璃中心晕开，而不是固定在右上角
+    final moonCenter = windowGlass == null
+        ? Offset(w * 0.80 + px * 0.5, h * 0.16)
+        : Offset(windowGlass!.center.dx + px * 0.5, windowGlass!.center.dy);
+    final moonRadius = windowGlass == null
+        ? w * 0.42
+        : math.max(w * 0.42, windowGlass!.width * 1.6);
     final moonGlow = Paint()
       ..shader = RadialGradient(
         colors: [
@@ -144,8 +178,8 @@ class _AtmosphericLightingPainter extends CustomPainter {
           PokoPalette.sky_400.withValues(alpha: 0.06),
           Colors.transparent,
         ],
-      ).createShader(Rect.fromCircle(center: Offset(w * 0.80 + px * 0.5, h * 0.16), radius: w * 0.42));
-    canvas.drawCircle(Offset(w * 0.80 + px * 0.5, h * 0.16), w * 0.42, moonGlow);
+      ).createShader(Rect.fromCircle(center: moonCenter, radius: moonRadius));
+    canvas.drawCircle(moonCenter, moonRadius, moonGlow);
 
     // 2. 呼吸闪烁矢量星空（四角微星 + 细腻星点）
     const starCoords = <List<double>>[
@@ -208,5 +242,8 @@ class _AtmosphericLightingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _AtmosphericLightingPainter old) =>
-      old.isNight != isNight || (old.tiltX - tiltX).abs() > 0.005;
+      old.isNight != isNight ||
+      (old.tiltX - tiltX).abs() > 0.005 ||
+      old.windowGlass != windowGlass ||
+      old.floorTop != floorTop;
 }

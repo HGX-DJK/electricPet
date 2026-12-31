@@ -3,6 +3,7 @@ import '../../widgets/bouncy_touch_feedback.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../widgets/poko_sheet.dart';
 import 'package:record/record.dart';
 import '../../config/ai_config.dart';
 import '../../services/haptic_service.dart';
@@ -40,10 +41,8 @@ class AiVoiceChatDialog extends StatefulWidget {
     required Function(String action, String dialogue) onActionTriggered,
     String? petContext,
   }) {
-    return showModalBottomSheet(
+    return showPokoSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (ctx) => AiVoiceChatDialog(
         isNight: isNight,
         autoStartListening: autoStartListening,
@@ -412,10 +411,8 @@ class _AiVoiceChatDialogState extends State<AiVoiceChatDialog> with SingleTicker
     HapticService.medium();
     SoundService.playPop();
 
-    showModalBottomSheet(
+    showPokoSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
       builder: (ctx) {
         final isNight = widget.isNight;
         final t = ctx.poko(isNight);

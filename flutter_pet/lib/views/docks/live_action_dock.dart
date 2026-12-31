@@ -11,6 +11,9 @@ class LiveActionDock extends StatelessWidget {
   final void Function(String actionId) onActionSelected;
   final VoidCallback onClose;
 
+  /// 打开小游戏面板（猜拳 / 骰子）。null 时不显示入口。
+  final VoidCallback? onMinigameTap;
+
   const LiveActionDock({
     super.key,
     required this.isNight,
@@ -18,6 +21,7 @@ class LiveActionDock extends StatelessWidget {
     required this.actions,
     required this.onActionSelected,
     required this.onClose,
+    this.onMinigameTap,
   });
 
   @override
@@ -126,6 +130,42 @@ class LiveActionDock extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
+
+                // 小游戏入口（猜拳 / 骰子，带胜负与奖励闭环）
+                if (onMinigameTap != null) ...[
+                  BouncyTouchFeedback(
+                    key: const ValueKey('minigame_entry'),
+                    scaleDown: 0.94,
+                    onTap: onMinigameTap,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: cardBg,
+                        borderRadius: BorderRadius.circular(PokoRadius.md),
+                        border: Border.all(
+                          color: PokoPalette.violet_500.withValues(alpha: 0.45),
+                          width: 1.0,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('🎲', style: TextStyle(fontSize: PokoFont.small)),
+                          const SizedBox(width: 3),
+                          Text(
+                            '小游戏',
+                            style: TextStyle(
+                              fontSize: PokoFont.small,
+                              fontWeight: FontWeight.bold,
+                              color: isNight ? PokoPalette.violet_200 : PokoPalette.violet_700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
 
                 // 完成退出点播按钮
                 BouncyTouchFeedback(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/haptic_service.dart';
 import '../../theme/poko_theme.dart';
 import '../../widgets/bouncy_touch_feedback.dart';
 
@@ -12,7 +13,6 @@ class BottomFloatingBar extends StatelessWidget {
   final VoidCallback onWardrobeTap;
   final VoidCallback onActionTap;
   final VoidCallback? onVoiceChatTap;
-  final VoidCallback? onHabitatTap;
   final VoidCallback? onGachaTap;
 
   const BottomFloatingBar({
@@ -22,7 +22,6 @@ class BottomFloatingBar extends StatelessWidget {
     required this.onWardrobeTap,
     required this.onActionTap,
     this.onVoiceChatTap,
-    this.onHabitatTap,
     this.onGachaTap,
   });
 
@@ -245,7 +244,10 @@ class _DockItem extends StatelessWidget {
     return Flexible(
       child: BouncyTouchFeedback(
         scaleDown: 0.93,
-        onTap: onTap,
+        onTap: () {
+          HapticService.light();
+          onTap();
+        },
         onVerticalDragEnd: onVerticalDragEnd,
         child: Container(
           padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),

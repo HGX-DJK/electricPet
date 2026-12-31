@@ -5,6 +5,7 @@ import '../../models/pet_model.dart';
 import '../../renderers/pet_painter.dart';
 import '../../services/skin_pack_service.dart';
 import '../../theme/poko_theme.dart';
+import '../habitat/light_spec.dart';
 
 /// 外置/高精皮肤包渲染视图（支持高帧率预解码零闪烁序列播放 + 分层微动 + 全套 5 槽位装扮夹层）
 class CustomSkinPetView extends StatefulWidget {
@@ -20,6 +21,9 @@ class CustomSkinPetView extends StatefulWidget {
   final double userScale;
   final double depthScale;
 
+  /// 天气把室内环境光削弱的程度（0~1）：阴雨雪雾越重，照片皮肤越暗越灰。
+  final double weatherDim;
+
   const CustomSkinPetView({
     super.key,
     required this.pack,
@@ -33,6 +37,7 @@ class CustomSkinPetView extends StatefulWidget {
     this.lookOffset,
     this.userScale = 1.0,
     this.depthScale = 1.0,
+    this.weatherDim = 0.0,
   });
 
   @override
@@ -115,7 +120,13 @@ class _CustomSkinPetViewState extends State<CustomSkinPetView> {
 
   Widget _buildGroundShadow({double hopOffset = 0.0}) {
     final shadowScale = (1.0 - hopOffset * 0.022).clamp(0.75, 1.0);
-    final shadowAlpha = (0.26 - hopOffset * 0.012).clamp(0.12, 0.26);
+    // 与矢量猫、家具共用同一套投影规格：暖棕色、夜晚与阴雨天更浓
+    final ambient = PokoLight.ambient(
+      isNight: widget.isNight,
+      weatherDim: widget.weatherDim,
+    );
+    final shadowAlpha =
+        ((0.26 - hopOffset * 0.012).clamp(0.12, 0.26) * ambient).clamp(0.10, 0.5);
     return Positioned(
       bottom: 8,
       child: IgnorePointer(
@@ -129,8 +140,8 @@ class _CustomSkinPetViewState extends State<CustomSkinPetView> {
               borderRadius: BorderRadius.circular(PokoRadius.pill),
               gradient: RadialGradient(
                 colors: [
-                  Colors.black.withValues(alpha: shadowAlpha),
-                  Colors.black.withValues(alpha: shadowAlpha * 0.38),
+                  PokoLight.umbra.withValues(alpha: shadowAlpha),
+                  PokoLight.penumbra.withValues(alpha: shadowAlpha * 0.38),
                   Colors.transparent,
                 ],
                 stops: const [0.0, 0.55, 1.0],
@@ -140,6 +151,51 @@ class _CustomSkinPetViewState extends State<CustomSkinPetView> {
         ),
       ),
     );
+  }
+
+  /// 场景光统一滤镜：让照片皮肤跟随昼夜与天气调色。
+  ///
+  /// 此前照片皮肤不套任何 ColorFilter，白天偏亮、夜里和雨天却依旧"贴纸白"，
+  /// 和矢量猫 / 插画房间不是一个光。这里按夜晚偏冷偏暗、阴雨降饱和降亮处理。
+  ColorFilter? _sceneFilter() {
+    final dim = widget.weatherDim.clamp(0.0, 1.0);
+    if (!widget.isNight && dim <= 0.01) return null;
+
+    final brightness = widget.isNight ? 0.80 : 1.0 - 0.20 * dim;
+    final saturation = widget.isNight ? 0.86 : 1.0 - 0.25 * dim;
+    final tint = widget.isNight
+        ? const <double>[0.92, 0.95, 1.06]
+        : const <double>[0.96, 0.99, 1.04];
+
+    const lr = 0.2126;
+    const lg = 0.7152;
+    const lb = 0.0722;
+    final sr = (1 - saturation) * lr;
+    final sg = (1 - saturation) * lg;
+    final sb = (1 - saturation) * lb;
+
+    return ColorFilter.matrix(<double>[
+      (sr + saturation) * brightness * tint[0],
+      sg * brightness * tint[0],
+      sb * brightness * tint[0],
+      0,
+      0,
+      sr * brightness * tint[1],
+      (sg + saturation) * brightness * tint[1],
+      sb * brightness * tint[1],
+      0,
+      0,
+      sr * brightness * tint[2],
+      sg * brightness * tint[2],
+      (sb + saturation) * brightness * tint[2],
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+    ]);
   }
 
   @override
@@ -402,6 +458,10 @@ class _CustomSkinPetViewState extends State<CustomSkinPetView> {
     }
 
     final totalScale = userScale * depthScale;
+    final filter = _sceneFilter();
+    final litBody = filter == null
+        ? body
+        : ColorFiltered(colorFilter: filter, child: body);
     return Transform(
       alignment: Alignment.bottomCenter,
       transform: Matrix4.diagonal3Values(
@@ -409,7 +469,7 @@ class _CustomSkinPetViewState extends State<CustomSkinPetView> {
         totalScale,
         1.0,
       ),
-      child: body,
+      child: litBody,
     );
   }
 }

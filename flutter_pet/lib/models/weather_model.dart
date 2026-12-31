@@ -65,6 +65,33 @@ enum WeatherCondition {
 }
 
 extension WeatherConditionX on WeatherCondition {
+  /// 这类天气把室内环境光削弱的程度（0~1）：阴雨雪雾越重，房间越暗。
+  /// 照片皮肤、投影浓度都读这一份，避免各处各写一套「阴天=多暗」。
+  double get lightDim {
+    switch (this) {
+      case WeatherCondition.clear:
+        return 0.0;
+      case WeatherCondition.partlyCloudy:
+        return 0.12;
+      case WeatherCondition.cloudy:
+        return 0.25;
+      case WeatherCondition.fog:
+        return 0.30;
+      case WeatherCondition.drizzle:
+        return 0.40;
+      case WeatherCondition.rain:
+        return 0.55;
+      case WeatherCondition.heavyRain:
+        return 0.70;
+      case WeatherCondition.sleet:
+        return 0.60;
+      case WeatherCondition.snow:
+        return 0.30;
+      case WeatherCondition.thunderstorm:
+        return 0.85;
+    }
+  }
+
   /// 中文标签（抽屉与窗口标签用）。
   String get label {
     switch (this) {

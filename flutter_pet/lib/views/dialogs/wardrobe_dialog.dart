@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import '../../widgets/bouncy_touch_feedback.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/poko_sheet.dart';
 import 'package:flutter/services.dart';
 import '../../models/pet_model.dart';
 import '../../theme/poko_theme.dart';
@@ -60,6 +61,7 @@ class _WardrobeDialogState extends State<WardrobeDialog> with SingleTickerProvid
     {'id': 'cape_cyber', 'name': '赛博霓虹披风', 'icon': '🦸‍♂️', 'desc': '暗曜战术织物，流淌天青与粉紫数字电路光纹'},
     {'id': 'wings_angel', 'name': '圣洁天使羽翼', 'icon': '🪽', 'desc': '纯白发光羽翼，微风轻拂轻盈振翅'},
     {'id': 'shell_turtle', 'name': '萌趣硬壳龟包', 'icon': '🐢', 'desc': '六边形天然翠绿小龟壳，呆萌可爱'},
+    {'id': 'cushion_zen', 'name': '禅意榻榻米软垫', 'icon': '🍵', 'desc': '随心躺平蒲团，安睡体力恢复 +35%（扭蛋限定）'},
   ];
 
   // 5. 前爪手持道具库
@@ -144,11 +146,19 @@ class _WardrobeDialogState extends State<WardrobeDialog> with SingleTickerProvid
                         HapticFeedback.mediumImpact();
                         final rand = math.Random();
                         setState(() {
-                          final heads = _headDecos.map((e) => e['id']!).toList();
-                          final faces = _faceDecos.map((e) => e['id']!).toList();
-                          final necks = _neckDecos.map((e) => e['id']!).toList();
-                          final backs = _backDecos.map((e) => e['id']!).toList();
-                          final hands = _handDecos.map((e) => e['id']!).toList();
+                          // 混搭只能从「已解锁」里挑，否则会一键穿上没抽到的奖池物品
+                          List<String> pickable(List<Map<String, String>> all) => all
+                              .where((e) => model.isItemAvailable(
+                                    e['id']!,
+                                    minStage: int.tryParse(e['minStage'] ?? '') ?? 0,
+                                  ))
+                              .map((e) => e['id']!)
+                              .toList();
+                          final heads = pickable(_headDecos);
+                          final faces = pickable(_faceDecos);
+                          final necks = pickable(_neckDecos);
+                          final backs = pickable(_backDecos);
+                          final hands = pickable(_handDecos);
                           model.setDecoration('head', heads[rand.nextInt(heads.length)]);
                           model.setDecoration('face', faces[rand.nextInt(faces.length)]);
                           model.setDecoration('neck', necks[rand.nextInt(necks.length)]);
@@ -198,10 +208,8 @@ class _WardrobeDialogState extends State<WardrobeDialog> with SingleTickerProvid
                       scaleDown: 0.95,
         onTap: () {
                         HapticFeedback.lightImpact();
-                        showModalBottomSheet(
+                        showPokoSheet<void>(
                           context: context,
-                          isScrollControlled: true,
-                          backgroundColor: Colors.transparent,
                           builder: (_) => GachaDialog(
                             model: widget.model,
                             onUpdated: () => setState(() {}),
@@ -648,15 +656,11 @@ class _WardrobeDialogState extends State<WardrobeDialog> with SingleTickerProvid
         final item = decos[index];
         final id = item['id']!;
         final isSelected = (currentVal == id);
-        final minStageStr = item['minStage'];
-        final minStage = minStageStr != null ? int.parse(minStageStr) : 0;
-        final currentStage = (model.intimacyBondInfo['stage'] as int?) ?? 1;
-        // ⚠️ 抽到过就签收：
-        // gold_crown_sparkle 既是 UR 奖池项、又是 4 阶羞绑专属。
-        // 只看羞绑阶的话，1 阶玩家抽到它却穿不上 —— 看起来像抽卡骗人。
-        // 接口前验收：「羞绑阶不够 **且** 没抽到过」才锁。
-        final isLocked = minStage > currentStage &&
-            !model.unlockedItems.contains(id);
+        final minStage = int.tryParse(item['minStage'] ?? '') ?? 0;
+        // 统一走模型层判定（扭蛋 + 羁绊），与换装坞共用同一份规则
+        final isLocked = !model.isItemAvailable(id, minStage: minStage);
+        final lockText = model.lockReason(id, minStage: minStage);
+        final needsBond = lockText.startsWith('羁绊');
 
         return BouncyTouchFeedback(
           scaleDown: 0.97,
@@ -665,7 +669,9 @@ class _WardrobeDialogState extends State<WardrobeDialog> with SingleTickerProvid
               HapticFeedback.heavyImpact();
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text('🔒 专属装扮：亲密度羁绊需达到第 $minStage 阶解锁！多与波可互动吧~ 💖'),
+                  content: Text(needsBond
+                      ? '🔒 专属装扮：亲密度羁绊需达到第 $minStage 阶解锁！多与波可互动吧~ 💖'
+                      : '🔒 这件装扮还没抽到 —— 去「盲盒」扭蛋试试手气吧！🔮'),
                   duration: const Duration(seconds: 2),
                   behavior: SnackBarBehavior.floating,
                   backgroundColor: PokoPalette.violet_500,
@@ -755,7 +761,7 @@ class _WardrobeDialogState extends State<WardrobeDialog> with SingleTickerProvid
                         ),
                         const SizedBox(width: PokoSpacing.xxs),
                         Text(
-                          '阶$minStage解锁',
+                          needsBond ? '阶$minStage解锁' : '扭蛋获取',
                           style: const TextStyle(
                             fontSize: PokoFont.tiny,
                             fontWeight: FontWeight.bold,
@@ -804,10 +810,23 @@ class _WardrobeDialogState extends State<WardrobeDialog> with SingleTickerProvid
         final id = item['id']!;
         final isSelected = (currentHabitat == id) ||
             (id == 'default' && currentHabitat == 'none');
+        final isLocked = !model.isItemAvailable(id);
 
         return BouncyTouchFeedback(
           scaleDown: 0.97,
         onTap: () {
+            if (isLocked) {
+              HapticFeedback.heavyImpact();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('🔒 这个小窝还没抽到 —— 去「盲盒」扭蛋试试手气吧！🔮'),
+                  duration: Duration(seconds: 2),
+                  behavior: SnackBarBehavior.floating,
+                  backgroundColor: PokoPalette.violet_500,
+                ),
+              );
+              return;
+            }
             HapticFeedback.lightImpact();
             setState(() {
               model.setHabitat(id);
@@ -870,7 +889,37 @@ class _WardrobeDialogState extends State<WardrobeDialog> with SingleTickerProvid
                     ],
                   ),
                 ),
-                if (isSelected)
+                if (isLocked)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: PokoSpacing.xs,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: PokoPalette.amber_500.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(PokoRadius.xs),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.lock_rounded,
+                          size: 12,
+                          color: PokoPalette.amber_500,
+                        ),
+                        SizedBox(width: PokoSpacing.xxs),
+                        Text(
+                          '扭蛋获取',
+                          style: TextStyle(
+                            fontSize: PokoFont.tiny,
+                            fontWeight: FontWeight.bold,
+                            color: PokoPalette.amber_500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (isSelected)
                   const Icon(
                     Icons.check_circle_rounded,
                     color: PokoPalette.violet_500,

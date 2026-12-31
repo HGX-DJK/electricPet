@@ -88,7 +88,8 @@ class _DesktopElectricPetAppState extends State<DesktopElectricPetApp> {
         final mq = MediaQuery.of(context);
         return MediaQuery(
           data: mq.copyWith(
-            textScaler: mq.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 1.15),
+            // 放宽动态字号上限：大字号用户此前被截断在 1.15
+            textScaler: mq.textScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.4),
           ),
           child: child!,
         );

@@ -549,6 +549,129 @@ class PetModel extends ChangeNotifier {
   /// 的坑 —— loadFromDisk 之后 level 可能从 1 直接变成 7，那不是升级。
   void Function(int newLevel)? onLevelUp;
 
+  /// 成长阶段跃迁回调（体型进化仪式）
+  void Function(int newStage)? onGrowthStageUp;
+
+  /// 成长阶段（对齐桌面端「幼崽 → 成长 → 成熟 → 究极」的体型进化）。
+  /// 由等级推导，不单独落盘 —— 老存档升级后自动进入对应阶段。
+  static const List<Map<String, dynamic>> growthStages = <Map<String, dynamic>>[
+    {'stage': 0, 'name': '幼崽期', 'icon': '🍼', 'minLevel': 1, 'scale': 0.88},
+    {'stage': 1, 'name': '成长期', 'icon': '🐾', 'minLevel': 5, 'scale': 1.0},
+    {'stage': 2, 'name': '成熟期', 'icon': '👑', 'minLevel': 10, 'scale': 1.1},
+    {'stage': 3, 'name': '究极星辉体', 'icon': '✨', 'minLevel': 18, 'scale': 1.2},
+  ];
+
+  static int growthStageForLevel(int lv) {
+    var stage = 0;
+    for (final st in growthStages) {
+      if (lv >= (st['minLevel'] as int)) stage = st['stage'] as int;
+    }
+    return stage;
+  }
+
+  int get growthStage => growthStageForLevel(level);
+
+  Map<String, dynamic> get growthStageInfo => growthStages[growthStage];
+
+  /// 当前阶段的体型缩放系数
+  double get growthScale => growthStageInfo['scale'] as double;
+
+  /// 距离下一阶段还差几级（0 = 已到最终阶段）
+  int get levelsToNextGrowthStage {
+    final next = growthStage + 1;
+    if (next >= growthStages.length) return 0;
+    return (growthStages[next]['minLevel'] as int) - level;
+  }
+
+  /// 每日才艺 / 小游戏奖励次数上限（防止无限刷）
+  static const int dailyTalentRewardCap = 12;
+  static const int dailyMinigameRewardCap = 10;
+
+  int talentRewardDay = 0;
+  int talentRewardsToday = 0;
+  int minigameRewardDay = 0;
+  int minigameRewardsToday = 0;
+
+  static int _todayKey() {
+    final now = DateTime.now();
+    return now.year * 10000 + now.month * 100 + now.day;
+  }
+
+  /// 才艺点播奖励：玩家亲手点播才给，每日封顶后只播动画不再给数值。
+  Map<String, double> rewardTalentPlay() {
+    final today = _todayKey();
+    if (talentRewardDay != today) {
+      talentRewardDay = today;
+      talentRewardsToday = 0;
+    }
+    if (talentRewardsToday >= dailyTalentRewardCap) {
+      return const {'mood': 0, 'exp': 0, 'intimacy': 0, 'capped': 1};
+    }
+    talentRewardsToday++;
+    final moodBefore = mood;
+    mood = (mood + 3.0).clamp(0.0, 100.0);
+    intimacy += 1;
+    recordQuestProgress('play_1');
+    addExp(3.0);
+    return {
+      'mood': (mood - moodBefore).clamp(0.0, 9999),
+      'exp': 3.0,
+      'intimacy': 1,
+      'capped': 0,
+    };
+  }
+
+  /// 小游戏结算（猜拳 / 骰子）。result: 'win' | 'draw' | 'lose'。
+  /// 每日奖励封顶后仍然能玩，但不再发奖。
+  Map<String, num> settleMinigame(String result) {
+    final today = _todayKey();
+    if (minigameRewardDay != today) {
+      minigameRewardDay = today;
+      minigameRewardsToday = 0;
+    }
+    final rewarded = minigameRewardsToday < dailyMinigameRewardCap;
+    if (rewarded) minigameRewardsToday++;
+
+    var coinsGain = 0;
+    var expGain = 0.0;
+    var moodGain = 0.0;
+    switch (result) {
+      case 'win':
+        coinsGain = 12;
+        expGain = 8.0;
+        moodGain = 6.0;
+        break;
+      case 'draw':
+        coinsGain = 4;
+        expGain = 4.0;
+        moodGain = 2.0;
+        break;
+      default:
+        expGain = 3.0;
+        moodGain = -2.0;
+    }
+    if (!rewarded) {
+      coinsGain = 0;
+      expGain = 0.0;
+      moodGain = 0.0;
+    }
+
+    coins += coinsGain;
+    mood = (mood + moodGain).clamp(0.0, 100.0);
+    if (expGain > 0) {
+      addExp(expGain);
+    } else {
+      notifyListeners();
+      saveToDisk();
+    }
+    return {
+      'coins': coinsGain,
+      'exp': expGain,
+      'mood': moodGain,
+      'rewarded': rewarded ? 1 : 0,
+    };
+  }
+
   /// 已领取跨天陪伴津贴的最后一天 —— 跨天奖励的**幂等凭据**。
   ///
   /// 初值是 1（而不是 0）：刚形为天的宠物属于「第 1 天」，**首日不算跨天**，从第 2 天起才发。
@@ -695,6 +818,9 @@ class PetModel extends ChangeNotifier {
   bool enableHaptics = true;
   bool enableFootprints = true;
   double userScale = 1.0;
+
+  /// 是否已经看过首次手势引导（只看一次，看完落盘）
+  bool hasSeenGestureGuide = false;
 
   Map<String, int> personalityStats = {
     'tech': 0,
@@ -908,6 +1034,51 @@ class PetModel extends ChangeNotifier {
 {'rarity': 'R', 'slot': 'neck', 'code': 'bell', 'name': '招财金小挂铃', 'icon': '🔔', 'weight': 25, 'desc': '清脆招财金铃铛，叮当悦耳'},
 {'rarity': 'R', 'slot': 'face', 'code': 'glasses_black', 'name': '黑框智能平光镜', 'icon': '🤓', 'weight': 25, 'desc': '学霸文青标配，斯文温和'},
   ];
+
+  /// 奖池 code 全集（装扮 + 小窝场景），解锁判定的唯一真源。
+  static final Set<String> gachaCodes =
+      gachaPool.map((e) => e['code'] as String).toSet();
+
+  /// 该 id 是否属于「必须扭蛋抽到（或羁绊达标）才可使用」的奖池物品。
+  /// `none` / `default` 这类占位项永远开放。
+  static bool isGachaItem(String id) =>
+      id != 'none' && id != 'default' && gachaCodes.contains(id);
+
+  /// 当前羁绊阶段（1~5）。
+  int get bondStage => (intimacyBondInfo['stage'] as int?) ?? 1;
+
+  /// 统一解锁判定 —— 衣橱弹窗 / 换装坞 / 小窝页共用这一份，
+  /// 避免「弹窗能穿、坞里锁着」这种两处规则打架。
+  ///
+  /// 规则：羁绊阶不够 **且** 没抽到过 → 锁；奖池物品没抽到过 → 锁。
+  bool isItemAvailable(String id, {int minStage = 0}) {
+    final owned = unlockedItems.contains(id);
+    if (minStage > 0 && minStage > bondStage && !owned) return false;
+    if (isGachaItem(id) && !owned) return false;
+    return true;
+  }
+
+  /// 被锁住时给玩家看的原因（空串表示没锁）。
+  String lockReason(String id, {int minStage = 0}) {
+    if (isItemAvailable(id, minStage: minStage)) return '';
+    if (minStage > 0 && minStage > bondStage && !unlockedItems.contains(id)) {
+      return '羁绊第 $minStage 阶解锁';
+    }
+    return '扭蛋盲盒获取';
+  }
+
+  /// 兼容旧存档：此前衣橱不校验解锁表，玩家可能早已穿上 / 用上没抽到的奖池物品。
+  /// 读档时把「当前身上和小窝正在用的」补签为已拥有，避免升级后突然被锁。
+  void _grandfatherEquippedItems() {
+    for (final id in decorations.values) {
+      if (isGachaItem(id) && !unlockedItems.contains(id)) {
+        unlockedItems.add(id);
+      }
+    }
+    if (isGachaItem(habitat) && !unlockedItems.contains(habitat)) {
+      unlockedItems.add(habitat);
+    }
+  }
 
   /// 赛博盲盒抽卡系统 (单抽 / 十连保底 SSR/UR)
   List<Map<String, dynamic>> drawGacha(int count) {
@@ -1357,6 +1528,7 @@ class PetModel extends ChangeNotifier {
   /// 获得经验升级
   void addExp(double amount) {
     final levelBefore = level;
+    final stageBefore = growthStageForLevel(levelBefore);
     exp += amount;
     while (exp >= maxExpForLevel) {
       exp -= maxExpForLevel;
@@ -1374,6 +1546,19 @@ class PetModel extends ChangeNotifier {
     }
     if (level > levelBefore) {
       onLevelUp?.call(level);
+      final stageAfter = growthStage;
+      if (stageAfter > stageBefore) {
+        final info = growthStageInfo;
+        recordMemory(
+          id: 'growth_$stageAfter',
+          title: '蜕变 · ${info['name']}',
+          note: '体型又长大了一圈！波可正式进入「${info['name']}」，'
+              '毛色更亮、脚步更稳 ${info['icon']}',
+          emoji: info['icon'] as String,
+          badge: '成长蜕变',
+        );
+        onGrowthStageUp?.call(stageAfter);
+      }
     }
     notifyListeners();
     saveToDisk();
@@ -1428,6 +1613,14 @@ class PetModel extends ChangeNotifier {
     return seconds;
   }
 
+  /// 标记手势引导已看过（首启只弹一次）
+  void markGestureGuideSeen() {
+    if (hasSeenGestureGuide) return;
+    hasSeenGestureGuide = true;
+    notifyListeners();
+    saveToDisk();
+  }
+
   void setUserScale(double scale) {
     userScale = scale.clamp(0.75, 1.45);
     notifyListeners();
@@ -1465,6 +1658,11 @@ class PetModel extends ChangeNotifier {
       'enableHaptics': enableHaptics,
       'enableFootprints': enableFootprints,
       'userScale': userScale,
+      'hasSeenGestureGuide': hasSeenGestureGuide,
+      'talentRewardDay': talentRewardDay,
+      'talentRewardsToday': talentRewardsToday,
+      'minigameRewardDay': minigameRewardDay,
+      'minigameRewardsToday': minigameRewardsToday,
       'questDay': questDay,
       'dailyQuests': dailyQuests.map((k, v) => MapEntry(k, Map<String, dynamic>.from(v))),
       'memories': memories.map((m) => m.toMap()).toList(),
@@ -1518,10 +1716,16 @@ class PetModel extends ChangeNotifier {
     if (data['unlockedItems'] != null) {
       unlockedItems = List<String>.from(data['unlockedItems']);
     }
+    _grandfatherEquippedItems();
     enableSound = data['enableSound'] ?? enableSound;
     enableHaptics = data['enableHaptics'] ?? enableHaptics;
     enableFootprints = data['enableFootprints'] ?? enableFootprints;
     userScale = (data['userScale'] as num?)?.toDouble() ?? userScale;
+    hasSeenGestureGuide = data['hasSeenGestureGuide'] == true;
+    talentRewardDay = (data['talentRewardDay'] as num?)?.toInt() ?? 0;
+    talentRewardsToday = (data['talentRewardsToday'] as num?)?.toInt() ?? 0;
+    minigameRewardDay = (data['minigameRewardDay'] as num?)?.toInt() ?? 0;
+    minigameRewardsToday = (data['minigameRewardsToday'] as num?)?.toInt() ?? 0;
     questDay = (data['questDay'] as num?)?.toInt() ?? questDay;
     final rawQuests = data['dailyQuests'];
     if (rawQuests is Map) {

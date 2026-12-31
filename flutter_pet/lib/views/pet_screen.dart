@@ -33,9 +33,12 @@ import 'dialogs/stats_sheet.dart';
 import 'dialogs/reminder_sheet.dart';
 import '../widgets/smart_dialogue_bubble.dart';
 import '../widgets/poko_tap_target.dart';
+import '../widgets/poko_sheet.dart';
 import 'physics/floor_footprints.dart';
 import 'physics/yarn_ball_widget.dart';
 import 'dialogs/weather_city_sheet.dart';
+import 'dialogs/gesture_guide_overlay.dart';
+import 'dialogs/minigame_dialog.dart';
 import 'habitat/room_layout.dart';
 import 'habitat/weather_room_tint.dart';
 import '../models/weather_model.dart';
@@ -462,6 +465,11 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
   // 6大高阶交互演进定时器
   Timer? _highFiveTimer;
+
+  /// 拖拽速度（px/ms，平滑）与松手后的抛掷惯性滑行
+  Timer? _throwGlideTimer;
+  double _dragVelocityX = 0.0;
+  double _dragVelocityY = 0.0;
   Timer? _drinkTimer;
   Timer? _grassNibbleTimer;
   Timer? _sprintTimer;
@@ -486,6 +494,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     // coins += 20，还记了一张纪念卡，可界面上什么都没发生，
     // 用户只在相册里某天多出一张「升级啦 · Lv.7」才知道自己升了级。
     widget.petModel.onLevelUp = _celebrateLevelUp;
+    widget.petModel.onGrowthStageUp = _celebrateGrowthStage;
 
     // 真实天气：读取开关 / 城市 / 缓存；开着的话顺手拉一次实况
     _initWeather();
@@ -1731,10 +1740,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
   /// 选城市（城市搜索走 Open-Meteo 地理编码，无需密钥）。
   Future<void> _openWeatherCitySheet() async {
-    final city = await showModalBottomSheet<WeatherCity>(
+    final city = await showPokoSheet<WeatherCity>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (ctx) => WeatherCitySheet(current: _weatherCity),
     );
@@ -1824,10 +1831,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         .ceil();
     final isNight = _windowWeather == 3;
 
-    showModalBottomSheet(
+    showPokoSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
       builder: (ctx) {
         return Container(
           decoration: BoxDecoration(
@@ -2399,10 +2404,11 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
   /// 双击触发开心旋转绝活
   void _onPetDoubleTap() {
+    _cancelBackgroundGestureTimers();
     _idleSeconds = 0;
     _stopRoaming();
     _vibrate('heavy');
-    _playAction('HAPPY_SPIN');
+    _playAction('HAPPY_SPIN', playerTriggered: true);
     _spawnParticles(Offset(_petX, _petY - 40), emoji: '⭐', count: 1);
     _showDialogueBubble('看波可开心大回旋！主人笑一个嘛~ 🌀✨', speak: true);
   }
@@ -2426,7 +2432,71 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     );
   }
 
-  void _playAction(String actionId) {
+  /// 成长阶段跃迁仪式：体型进化是养成里最重的一个时刻，
+  /// 此前移动端完全没有阶段概念（桌面端有「幼崽 → 究极」）。
+  void _celebrateGrowthStage(int newStage) {
+    if (!mounted) return;
+    final info = PetModel.growthStages[newStage];
+    final name = info['name'] as String;
+    final icon = info['icon'] as String;
+    _playAction('HAPPY_SPIN');
+    _vibrate('heavy');
+    _spawnParticles(Offset(_petX, _petY - 32), emoji: icon, count: 8);
+    _spawnTextParticle(
+        Offset(_petX - 40, _petY - 62), '蜕变 · $name', PokoPalette.violet_500);
+    SoundService.playCanChime();
+    _showDialogueBubble(
+      '✨ 奇迹蜕变！波可长成了「$name」，体型又大了一圈~ $icon',
+      duration: const Duration(seconds: 6),
+      speak: true,
+    );
+  }
+
+  /// 打开小游戏面板（猜拳 / 骰子）
+  void _openMinigameSheet() {
+    _idleSeconds = 0;
+    _vibrate('light');
+    SoundService.playPop();
+    _showBottomSheetModal(MinigameDialog(
+      model: widget.petModel,
+      isNight: _isNightMode,
+    ));
+  }
+
+  /// 抛掷惯性滑行：按松手速度继续移动并衰减，落地后回到待机。
+  ///
+  /// 位置更新走 [_motionTick] 局部刷新，不触发整树重建。
+  void _startThrowGlide(double vx, double vy, Size screenSize) {
+    _throwGlideTimer?.cancel();
+    var curVx = vx * 16.0;
+    var curVy = vy * 16.0;
+    var ticks = 0;
+    _throwGlideTimer = Timer.periodic(const Duration(milliseconds: 16), (timer) {
+      if (!mounted || _isDragging) {
+        timer.cancel();
+        return;
+      }
+      ticks++;
+      _petX = (_petX + curVx).clamp(35.0, screenSize.width - 35.0);
+      _petY = (_petY + curVy).clamp(90.0, screenSize.height - 110.0);
+      if (curVx.abs() > 0.5) _facingLeft = curVx < 0;
+      _motionTick.value++;
+      curVx *= 0.90;
+      curVy *= 0.90;
+      if (ticks > 55 || (curVx.abs() < 0.4 && curVy.abs() < 0.4)) {
+        timer.cancel();
+        if (!mounted) return;
+        setState(() {
+          if (_state == 'DANGLING') _state = 'IDLE';
+        });
+        _squishController.forward(from: 0.0);
+        _vibrate('light');
+        _spawnParticles(Offset(_petX, _petY + 28), emoji: '💨', count: 2);
+      }
+    });
+  }
+
+  void _playAction(String actionId, {bool playerTriggered = false}) {
     _idleSeconds = 0;
     _stopRoaming();
     if (actionId == 'PLAY_YARN') {
@@ -2494,6 +2564,18 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _showDialogueBubble(msg, duration: const Duration(seconds: 5));
     _spawnParticles(Offset(_petX, _petY - 40), emoji: actionEmojis[actionId], count: 1);
 
+    // 才艺接数值：只有玩家亲手点播才给奖励（自主待机动作不给），每日封顶
+    if (playerTriggered) {
+      final reward = widget.petModel.rewardTalentPlay();
+      final capped = (reward['capped'] ?? 0) != 0;
+      final expGain = (reward['exp'] ?? 0).toInt();
+      _spawnTextParticle(
+        Offset(_petX - 30, _petY - 62),
+        capped ? '今日才艺奖励已满' : '+$expGain 经验',
+        capped ? PokoPalette.slate_500 : PokoPalette.amber_500,
+      );
+    }
+
     _actionTimer?.cancel();
     _actionTimer = Timer(const Duration(milliseconds: 5200), () {
       if (mounted && _state == actionId) {
@@ -2518,6 +2600,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     final floorTop = roomLayout.floorTop;
     final nestY = roomLayout.nestY;
     final rnd = math.Random();
+    final m = widget.petModel;
+    final pers = m.personality;
 
     // 45% 概率在 2.5D 房间内自由漫步穿梭视察家具
     if (rnd.nextDouble() < 0.45) {
@@ -2576,19 +2660,51 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
           },
       ];
 
-      // 挑选一个离当前位置有一定真实 2D 距离的目标 (避免原地踏步)
+      // 按需求 / 时段 / 性格加权，而不是纯随机 shuffle：
+      // 饿了更想去食盆、困了想回窝、运动型更爱追球磨爪、佛系更爱晒太阳。
+      // （桌面端 pet/window.py 早已按状态加权，移动端此前是均匀抽。）
+      double weightFor(String name) {
+        switch (name) {
+          case 'FOOD_BOWL':
+            return m.hunger < 35 ? 6.0 : (m.hunger < 60 ? 2.2 : 1.0);
+          case 'COZY_NEST':
+            return m.energy < 35 ? 5.0 : 1.0;
+          case 'YARN_BALL':
+            return m.mood < 45 ? 3.0 : (pers == 'ATHLETE' ? 2.5 : 1.0);
+          case 'SCRATCHING_POST':
+            return pers == 'ATHLETE' ? 2.5 : 1.0;
+          case 'SUNBEAM_PATCH':
+            return pers == 'LAZY' ? 2.5 : 1.2;
+          case 'CAT_GRASS':
+            return m.cleanliness < 45 ? 2.5 : 1.0;
+          case 'NIGHT_LAMP':
+            return _isNightMode ? 2.0 : 1.0;
+          default:
+            return 1.0;
+        }
+      }
+
+      // 只在「离当前有点距离」的目标里加权挑（避免原地踏步）
       targets.shuffle();
-      Map<String, dynamic>? selectedTarget;
-      for (final t in targets) {
+      final farTargets = targets.where((t) {
         final tx = t['x'] as double;
         final ty = t['y'] as double;
-        final dist = math.sqrt((tx - _petX) * (tx - _petX) + (ty - _petY) * (ty - _petY));
-        if (dist > 35.0) {
+        return math.sqrt((tx - _petX) * (tx - _petX) + (ty - _petY) * (ty - _petY)) > 35.0;
+      }).toList();
+      final pool = farTargets.isEmpty ? targets : farTargets;
+      var totalWeight = 0.0;
+      for (final t in pool) {
+        totalWeight += weightFor(t['name'] as String);
+      }
+      var roll = rnd.nextDouble() * totalWeight;
+      Map<String, dynamic> selectedTarget = pool.first;
+      for (final t in pool) {
+        roll -= weightFor(t['name'] as String);
+        if (roll <= 0) {
           selectedTarget = t;
           break;
         }
       }
-      selectedTarget ??= targets.first;
 
       final targetX = selectedTarget['x'] as double;
       final targetY = selectedTarget['y'] as double;
@@ -2606,7 +2722,28 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         'STRETCH_YAWN',
         'DOZE_OFF',
       ];
-      final act = idleActions[rnd.nextInt(idleActions.length)];
+      // 原地小动作同样按状态加权：脏了更想洗脸，困了 / 夜里更想打盹
+      final idleWeights = <String, double>{
+        'WASH_FACE': m.cleanliness < 45 ? 4.0 : 1.0,
+        'TILT_HEAD': pers == 'HACKER' ? 2.0 : 1.0,
+        'LOOK_AROUND': pers == 'HACKER' ? 2.0 : 1.0,
+        'SIT_WAG_TAIL': 1.0,
+        'STRETCH_YAWN': m.energy < 50 ? 2.5 : 1.0,
+        'DOZE_OFF': (m.energy < 40 || _isNightMode) ? 4.0 : 1.0,
+      };
+      var idleTotal = 0.0;
+      for (final a in idleActions) {
+        idleTotal += idleWeights[a] ?? 1.0;
+      }
+      var idleRoll = rnd.nextDouble() * idleTotal;
+      String act = idleActions.first;
+      for (final a in idleActions) {
+        idleRoll -= idleWeights[a] ?? 1.0;
+        if (idleRoll <= 0) {
+          act = a;
+          break;
+        }
+      }
       setState(() {
         _state = act;
       });
@@ -2643,7 +2780,16 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
   /// 启动 2.5D 小碎步全向漫步巡视（路线 1 实景固定机位下直接在暖绒地毯原地切换对应互动，告别横移漂浮感）
   void _startWalkingTo(double targetX, double targetY, String targetName, String msg) {
-    if (!mounted || _isDragging || widget.petModel.isSleeping) return;
+    if (!mounted) return;
+    // 此前睡着 / 被拎着时点家具是**静默失败**，玩家点了没有任何反应
+    if (_isDragging) {
+      _showDialogueBubble('波可正被拎在手里呢，先把它放下来吧~ 🐾');
+      return;
+    }
+    if (widget.petModel.isSleeping) {
+      _showDialogueBubble('波可正在被窝里熟睡呢，轻轻摸摸头唤醒它吧~ 💤');
+      return;
+    }
     if (widget.petModel.preferRealisticSkins) {
       _showDialogueBubble(msg, duration: const Duration(seconds: 3));
       _onArrivedAtDestination(targetName);
@@ -2698,9 +2844,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         _startNibblingGrass(floorTop);
         break;
       case 'SCRATCHING_POST':
+        // 只触发磨爪：此前紧接着又播 WASH_FACE，会把磨爪状态与台词整个覆盖掉
         _onScratcherTap(false);
-        _playAction('WASH_FACE');
-        _showDialogueBubble('巡视剑麻猫抓柱~ 伸个懒腰准备磨爪爪！🪵🐾');
         break;
       case 'FOOD_BOWL':
         _popFishFromBowl(nestX, nestY);
@@ -2737,10 +2882,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
   /// 优雅的半屏 BottomSheet 唤起，顶部半屏留空小猫互动演出
   void _showBottomSheetModal(Widget sheet) {
-    showModalBottomSheet(
+    showPokoSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (ctx) => sheet,
     );
@@ -2975,10 +3118,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
   /// 打开时光纪念相册
   void _openMemoryAlbum() {
-    showModalBottomSheet(
+    showPokoSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (ctx) => MemoryAlbumDialog(
         model: widget.petModel,
         isNight: _isNightMode,
@@ -3070,10 +3211,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _targetWalkX = null;
     SoundService.playPop();
     _vibrate('light');
-    showModalBottomSheet(
+    showPokoSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (_) => GachaDialog(
         model: widget.petModel,
         isNight: _isNightMode,
@@ -3111,13 +3250,30 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _showDialogueBubble('收好激光笔啦！波可抓得超尽兴~ 🐾✨');
   }
 
+  /// 彩蛋奖励冷却：流星 / 晴空 / 切天象此前点一下就 +10 经验且无冷却，可以无限刷。
+  /// 这里统一 60 秒一次，超出后仍然有演出但不加分。
+  DateTime? _lastEasterEggReward;
+
+  bool _claimEasterEggReward() {
+    final now = DateTime.now();
+    final last = _lastEasterEggReward;
+    if (last != null && now.difference(last).inSeconds < 60) return false;
+    _lastEasterEggReward = now;
+    return true;
+  }
+
   /// 天象互动：夜空月亮轻触 (流星许愿)
   void _onMoonTap() {
     _vibrate('light');
     _spawnParticles(Offset(_petX - 30, _petY - 60), emoji: '🌠', count: 2);
     _spawnParticles(Offset(_petX + 30, _petY - 80), emoji: '⭐', count: 4);
-    _spawnTextParticle(Offset(_petX - 30, _petY - 95), '流星许愿 +10 ⭐', PokoPalette.yellow_300);
-    widget.petModel.addExp(10.0);
+    final rewarded = _claimEasterEggReward();
+    _spawnTextParticle(
+      Offset(_petX - 30, _petY - 95),
+      rewarded ? '流星许愿 +10 ⭐' : '流星划过 ✨',
+      PokoPalette.yellow_300,
+    );
+    if (rewarded) widget.petModel.addExp(10.0);
     _showDialogueBubble('哇！流星划过静谧星空啦~ 愿主人的愿望全部实现！⭐✨', duration: const Duration(seconds: 4));
   }
 
@@ -3125,8 +3281,13 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
   void _onSunTap() {
     _vibrate('light');
     _spawnParticles(Offset(_petX - 60, _petY - 60), emoji: '🌈', count: 3);
-    _spawnTextParticle(Offset(_petX - 25, _petY - 95), '晴空温煦 +10 ☀️', PokoPalette.amber_500);
-    widget.petModel.addExp(10.0);
+    final rewarded = _claimEasterEggReward();
+    _spawnTextParticle(
+      Offset(_petX - 25, _petY - 95),
+      rewarded ? '晴空温煦 +10 ☀️' : '晴空微风 ☀️',
+      PokoPalette.amber_500,
+    );
+    if (rewarded) widget.petModel.addExp(10.0);
     _showDialogueBubble('微风拂过晴空，有波可陪伴的每一天都是大晴天~ ☀️🌈', duration: const Duration(seconds: 4));
   }
 
@@ -3156,10 +3317,17 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _spawnParticles(Offset(_petX, _petY - 60), emoji: currentTheme.icon, count: 4);
     _spawnTextParticle(
       Offset(_petX - 35, _petY - 95),
-      currentTheme.isManual ? '光影流转 +10' : '天文流转 +10',
+      currentTheme.isManual ? '光影流转' : '天文流转',
       currentTheme.isNight ? const Color(0xFFC4B5FD) : PokoPalette.amber_500,
     );
-    widget.petModel.addExp(10.0);
+    if (_claimEasterEggReward()) {
+      _spawnTextParticle(
+        Offset(_petX - 20, _petY - 115),
+        '天象彩蛋 +10',
+        PokoPalette.amber_500,
+      );
+      widget.petModel.addExp(10.0);
+    }
 
     String tip;
     if (currentTheme.isManual) {
@@ -3173,6 +3341,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
   /// 趣味交互：遮眼躲猫猫 (Peek-a-boo 藏头露尾) 开始
   void _startPeekABoo() {
+    _cancelBackgroundGestureTimers();
     _idleSeconds = 0;
     _isRoaming = false;
     _targetWalkX = null;
@@ -3990,6 +4159,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
   /// 维度一：部位差异化触感与猫咪打呼噜反应
   void _handleBodyPartTouch(Offset localPos, Size screenSize) {
+    _cancelBackgroundGestureTimers();
     _idleSeconds = 0;
     _isRoaming = false;
     _targetWalkX = null;
@@ -4049,6 +4219,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
     // 3. 触摸左耳 (俏皮机敏轻抖耳廓)
     if (localPos.dx >= 45 && localPos.dx <= 88 && localPos.dy >= 18 && localPos.dy <= 62) {
+      SoundService.playPop();
       _vibrate('light');
       setState(() {
         _twitchEar = 'LEFT';
@@ -4069,6 +4240,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
     // 4. 触摸右耳 (俏皮机敏轻抖耳廓)
     if (localPos.dx >= 112 && localPos.dx <= 155 && localPos.dy >= 18 && localPos.dy <= 62) {
+      SoundService.playPop();
       _vibrate('light');
       setState(() {
         _twitchEar = 'RIGHT';
@@ -4091,6 +4263,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     final isLeftCheek = (localPos.dx >= 52 && localPos.dx <= 84 && localPos.dy >= 70 && localPos.dy <= 104);
     final isRightCheek = (localPos.dx >= 116 && localPos.dx <= 148 && localPos.dy >= 70 && localPos.dy <= 104);
     if (isLeftCheek || isRightCheek) {
+      SoundService.playPop();
       _vibrate('light');
       _squishController.forward(from: 0.0);
       setState(() => _bodyTiltAngle = isLeftCheek ? 0.07 : -0.07);
@@ -4213,7 +4386,16 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
   /// 轻触空白背景区域：眼神机敏注视追踪与双击轻敲地板呼唤 (Eye Glance & Floor Calling)
   void _onBackgroundPointerDown(Offset globalPos, Size screenSize) {
+    // 首启手势引导：第一次触碰（不管点在哪儿）就收起，看完即可开玩
+    if (!widget.petModel.hasSeenGestureGuide) {
+      widget.petModel.markGestureGuideSeen();
+      setState(() {});
+    }
     if (_isDragging || _isLaserMode || _showFoodTray || _isWardrobeMode || _isActionMode || widget.petModel.isSleeping) return;
+
+    // 落在宠物本体 / 家具 / 毛线球上的一律交给前景，背景手势整体让路。
+    // 否则「长按猫躲猫猫」时 450ms 击掌与 600ms 招手的计时器会并行触发、状态互抢。
+    if (_isForegroundHit(globalPos, screenSize)) return;
 
     // 触碰柔光扩散波纹 + 长按「招手即来」互动
     _touchLights.add(TouchLightPoint(position: globalPos, isRipple: true));
@@ -4286,6 +4468,42 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         });
       }
     }
+  }
+
+  /// 这次按下是否落在「前景可交互物」上（宠物本体 / 家具 / 毛线球 / 窝垫）。
+  bool _isForegroundHit(Offset globalPos, Size screenSize) {
+    // 宠物本体：200x200 的命中盒
+    if ((globalPos.dx - _petX).abs() <= 100.0 &&
+        (globalPos.dy - _petY).abs() <= 100.0) {
+      return true;
+    }
+    final layout = _roomLayout(screenSize);
+    // 就餐角托盘
+    if (layout.dining.inflate(6.0).contains(globalPos)) return true;
+    // 猫草盆栽（左）与猫抓柱（右）
+    if (Rect.fromLTWH(18.0, layout.floorTop + _kPlantTopOffset - 6.0, 76.0, 96.0)
+        .contains(globalPos)) {
+      return true;
+    }
+    if (Rect.fromLTWH(screenSize.width - 24.0 - 76.0, layout.floorTop + 10.0, 82.0, 120.0)
+        .contains(globalPos)) {
+      return true;
+    }
+    // 暖绒圆垫（自带轻触踩奶 + 长按入眠）
+    if ((globalPos.dx - layout.nestX).abs() < 85.0 &&
+        (globalPos.dy - layout.nestY).abs() < 60.0) {
+      return true;
+    }
+    // 毛线球
+    if ((globalPos - Offset(_yarnX, _yarnY)).distance <= 26.0) return true;
+    return false;
+  }
+
+  /// 背景手势计时器统一收口：前景开始响应时调用，避免两套状态机互抢。
+  void _cancelBackgroundGestureTimers() {
+    _beckonTimer?.cancel();
+    _highFiveTimer?.cancel();
+    _glanceTimer?.cancel();
   }
 
   /// 双击地板空白处：轻敲地面呼唤唤回波可 (Floor Double-Tap Calling)
@@ -4477,6 +4695,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   isNight: isNight,
                   tiltX: _tiltX,
                   idleAnimation: _idleAnimController,
+                  // 光束 / 月晕锚定插画真窗，并落在真实地板线上
+                  windowGlass: roomLayout.windowGlass,
+                  floorTop: roomLayout.floorTop,
                 ),
 
                 // 真实天气给整间屋子蒙的色调：阴雨天变暗、下雪泛冷白、雷暴会闪一下
@@ -4870,6 +5091,14 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                         }
                       }
 
+                      // 记录拖拽速度（px/ms，平滑），松手后做抛掷惯性
+                      if (_hasExceededDragThreshold && dt > 0) {
+                        _dragVelocityX = _dragVelocityX * 0.6 +
+                            (details.focalPointDelta.dx / dt) * 0.4;
+                        _dragVelocityY = _dragVelocityY * 0.6 +
+                            (details.focalPointDelta.dy / dt) * 0.4;
+                      }
+
                       setState(() {
                         if (_hasExceededDragThreshold) {
                           _petX += details.focalPointDelta.dx;
@@ -4940,6 +5169,25 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                       _dragTotalDistance = 0.0;
                       _hasExceededDragThreshold = false;
 
+                      // 抛掷惯性：松手速度够快就先滑行一段再落地（此前松手即原地落下）
+                      final throwVx = _dragVelocityX;
+                      final throwVy = _dragVelocityY;
+                      _dragVelocityX = 0.0;
+                      _dragVelocityY = 0.0;
+                      if (wasDragging &&
+                          math.sqrt(throwVx * throwVx + throwVy * throwVy) > 0.35) {
+                        setState(() {
+                          _isDragging = false;
+                          _touchPos = null;
+                          _petProgress = 0.0;
+                          _dragDirectionReversals = 0;
+                          _bodyTiltAngle = 0.0;
+                          if (_state != 'DIZZY') _state = 'DANGLING';
+                        });
+                        _startThrowGlide(throwVx, throwVy, screenSize);
+                        return;
+                      }
+
                       setState(() {
                         _isDragging = false;
                         _touchPos = null;
@@ -4971,6 +5219,25 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                           return;
                         }
 
+                        // 落点交互：把猫拖到食碗 / 水碗上，直接触发对应行为
+                        // （此前只有窝垫一个落点，拖到家具上没有任何反应）
+                        final dropLayout = _roomLayout(screenSize);
+                        final dropPos = Offset(_petX, _petY);
+                        if ((dropPos - dropLayout.foodSpot).distance < 70.0) {
+                          _popFishFromBowl(nestX, nestY);
+                          _showDialogueBubble('把小猫放到食碗边~ 弹一条小鲜鱼出来！🐟🥣');
+                          return;
+                        }
+                        if ((dropPos - dropLayout.waterSpot).distance < 70.0) {
+                          _startDrinkingWater(nestY);
+                          return;
+                        }
+                        final postCenter = _postCenter(screenSize);
+                        if ((dropPos - postCenter).distance < 70.0) {
+                          _onScratcherTap(false);
+                          return;
+                        }
+
                         // 拖拽释放平稳平滑着陆，回归自然待机状态
                         if (_state != 'DIZZY') {
                           _state = 'IDLE';
@@ -4991,12 +5258,16 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                             .clamp(0.0, 1.0);
                         final depthScale = 0.86 + depthT * 0.22;
                         final tilt = customPack != null ? _bodyTiltAngle * 0.55 : _bodyTiltAngle;
-                        final sx = customPack != null
-                            ? 1.0 + (_squishScaleX.value - 1.0) * 0.5
-                            : _squishScaleX.value * depthScale;
-                        final sy = customPack != null
-                            ? 1.0 + (_squishScaleY.value - 1.0) * 0.5
-                            : _squishScaleY.value * depthScale;
+                        // 成长阶段体型（幼崽 0.88 → 究极 1.2）
+                        final growth = widget.petModel.growthScale;
+                        final sx = (customPack != null
+                                ? 1.0 + (_squishScaleX.value - 1.0) * 0.5
+                                : _squishScaleX.value * depthScale) *
+                            growth;
+                        final sy = (customPack != null
+                                ? 1.0 + (_squishScaleY.value - 1.0) * 0.5
+                                : _squishScaleY.value * depthScale) *
+                            growth;
                         return Transform.rotate(
                           angle: tilt,
                           child: Transform.scale(
@@ -5023,8 +5294,10 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                                       isPurring: _isPurring,
                                       isNight: isNight,
                                       lookOffset: lookTarget,
-                                      userScale: _userScale,
+                                      userScale: _userScale * widget.petModel.growthScale,
                                       depthScale: depthScale,
+                                      // 照片皮肤跟着昼夜与天气调色，不再永远"贴纸白"
+                                      weatherDim: realWeather?.condition.lightDim ?? 0.0,
                                     );
                                   }
                                   return CustomPaint(
@@ -5132,7 +5405,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                           }
                         });
                         if (_showFoodTray) {
-                          _showDialogueBubble('喵~ 好吃的！按住小鱼干拖给波可吧~ 🥣✨', duration: const Duration(seconds: 3));
+                          _showDialogueBubble('喵~ 好吃的！点一下小鱼干就能喂给波可，也可以按住拖过去~ 🥣✨', duration: const Duration(seconds: 3));
                         }
                       },
                       onFoodBowlDoubleTap: () => _popFishFromBowl(nestX, nestY),
@@ -5653,10 +5926,11 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   onActionSelected: (actionId) {
                     // 只有用户在绝活点播台亲手点的才记「才艺」——
                     // 波可自己待机时的小动作不该算进统计里。
-                    _playAction(actionId);
+                    _playAction(actionId, playerTriggered: true);
                     _stats.recordPlay();
                     _checkAchievementUnlocks();
                   },
+                  onMinigameTap: _openMinigameSheet,
                   onClose: () {
                     _vibrate('light');
                     setState(() => _isActionMode = false);
@@ -5674,6 +5948,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     isFull: widget.petModel.isFull,
                     foodMenu: PetModel.foodMenu,
                     onFoodTap: (id, name, icon, hunger, intimacyGain) {
+                      _vibrate('light');
                       _draggingFoodId = id;
                       _draggingFoodName = name;
                       _draggingFoodIcon = icon;
@@ -5840,6 +6115,17 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                       ),
                     ),
                   ),
+                ),
+
+              // 9. 首次启动手势引导（只看一次，看完落盘）
+              if (!widget.petModel.hasSeenGestureGuide)
+                GestureGuideOverlay(
+                  isNight: isNight,
+                  onDismiss: () {
+                    HapticService.medium();
+                    widget.petModel.markGestureGuideSeen();
+                    setState(() {});
+                  },
                 ),
             ],
           ),

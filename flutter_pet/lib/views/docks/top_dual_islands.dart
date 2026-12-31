@@ -445,10 +445,14 @@ class TopDualIslands extends StatelessWidget {
     );
   }
 
-  /// 饱腹 / 心情 双联数值胶囊（精简模式与完整模式共用）
+  /// 四维状态胶囊：饱腹 / 心情 / 清洁 / 精力（精简模式与完整模式共用）
+  ///
+  /// 每项 = 图标 + 百分比 + 迷你进度条。数值变化时条形平滑过渡，
+  /// 低于阈值时整格变色并呼吸闪烁 —— 让「状态正在掉」一眼可见，
+  /// 而不是等气泡提醒。清洁与精力此前在主屏完全不可见，这里一并上屏。
   Widget _statusCapsule(PokoTokens t) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: t.surfaceAlt.withValues(alpha: isNight ? 0.65 : 0.85),
         borderRadius: BorderRadius.circular(PokoRadius.pill),
@@ -457,56 +461,65 @@ class TopDualIslands extends StatelessWidget {
           width: 0.8,
         ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.restaurant_rounded,
-            size: PokoFont.tiny,
-            color: PokoPalette.amber_500,
-          ),
-          const SizedBox(width: 3),
-          AnimatedBuilder(
-            animation: petModel,
-            builder: (context, _) => Text(
-              '${petModel.hunger.toInt()}%',
-              style: const TextStyle(
-                fontSize: PokoFont.tiny,
-                fontWeight: FontWeight.w800,
-                height: 1.1,
-                color: PokoPalette.amber_700,
+      child: AnimatedBuilder(
+        animation: petModel,
+        builder: (context, _) => Row(
+          mainAxisSize: MainAxisSize.max,
+          children: [
+            Expanded(
+              child: _StatCell(
+                icon: Icons.restaurant_rounded,
+                label: '饱腹',
+                value: petModel.hunger,
+                color: PokoPalette.amber_500,
+                textColor:
+                    isNight ? PokoPalette.amber_300 : PokoPalette.amber_700,
               ),
             ),
-          ),
-          Container(
-            width: 1,
-            height: 8,
-            margin: const EdgeInsets.symmetric(horizontal: 6),
-            color: t.border.withValues(alpha: 0.8),
-          ),
-          const Icon(
-            Icons.favorite_rounded,
-            size: PokoFont.tiny,
-            color: PokoPalette.pink_400,
-          ),
-          const SizedBox(width: 3),
-          AnimatedBuilder(
-            animation: petModel,
-            builder: (context, _) => Text(
-              '${petModel.mood.toInt()}%',
-              style: TextStyle(
-                fontSize: PokoFont.tiny,
-                fontWeight: FontWeight.w800,
-                height: 1.1,
-                color: isNight ? PokoPalette.emerald_400 : PokoPalette.emerald_700,
+            _capsuleDivider(t),
+            Expanded(
+              child: _StatCell(
+                icon: Icons.favorite_rounded,
+                label: '心情',
+                value: petModel.mood,
+                color: PokoPalette.pink_400,
+                textColor:
+                    isNight ? PokoPalette.emerald_400 : PokoPalette.emerald_700,
               ),
             ),
-          ),
-        ],
+            _capsuleDivider(t),
+            Expanded(
+              child: _StatCell(
+                icon: Icons.cleaning_services_rounded,
+                label: '清洁',
+                value: petModel.cleanliness,
+                color: PokoPalette.sky_400,
+                textColor: isNight ? PokoPalette.sky_300 : PokoPalette.sky_700,
+              ),
+            ),
+            _capsuleDivider(t),
+            Expanded(
+              child: _StatCell(
+                icon: Icons.bolt_rounded,
+                label: '精力',
+                value: petModel.energy,
+                color: PokoPalette.violet_400,
+                textColor:
+                    isNight ? PokoPalette.violet_300 : PokoPalette.violet_700,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
+
+  Widget _capsuleDivider(PokoTokens t) => Container(
+        width: 1,
+        height: 10,
+        margin: const EdgeInsets.symmetric(horizontal: 5),
+        color: t.border.withValues(alpha: 0.8),
+      );
 
   /// 通用毛玻璃灵动外壳 (统一 22px 药丸圆角 + 高光微描边 + 柔和双层阴影)
   Widget _islandShell(
@@ -627,6 +640,131 @@ class TopDualIslands extends StatelessWidget {
 
     return Flexible(
       child: content,
+    );
+  }
+}
+
+
+/// 单格状态：图标 + 百分比 + 迷你进度条；低值时变色呼吸。
+class _StatCell extends StatefulWidget {
+  final IconData icon;
+  final String label;
+  final double value;
+  final Color color;
+  final Color textColor;
+
+  const _StatCell({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+    required this.textColor,
+  });
+
+  @override
+  State<_StatCell> createState() => _StatCellState();
+}
+
+class _StatCellState extends State<_StatCell> with SingleTickerProviderStateMixin {
+  /// 低于该值视为「需要照顾」，触发变色与呼吸提醒。
+  static const double lowThreshold = 35;
+
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: PokoDuration.steady,
+  );
+
+  bool get _isLow => widget.value < lowThreshold;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncPulse();
+  }
+
+  @override
+  void didUpdateWidget(covariant _StatCell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncPulse();
+  }
+
+  void _syncPulse() {
+    if (_isLow) {
+      if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
+    } else if (_pulse.isAnimating || _pulse.value != 0) {
+      _pulse.stop();
+      _pulse.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = (widget.value / 100).clamp(0.0, 1.0);
+    return AnimatedBuilder(
+      animation: _pulse,
+      builder: (context, _) {
+        final alert = _isLow ? _pulse.value : 0.0;
+        final barColor = Color.lerp(
+          widget.color,
+          PokoPalette.rose_500,
+          _isLow ? 0.55 + 0.45 * alert : 0.0,
+        )!;
+        return Semantics(
+          label: '${widget.label} ${widget.value.toInt()}%',
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(widget.icon, size: PokoFont.tiny, color: barColor),
+                  const SizedBox(width: 2),
+                  Flexible(
+                    child: Text(
+                      '${widget.value.toInt()}%',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: PokoFont.tiny,
+                        fontWeight: FontWeight.w800,
+                        height: 1.1,
+                        color: _isLow ? PokoPalette.rose_600 : widget.textColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              SizedBox(
+                height: 3,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(1.5),
+                  child: Stack(
+                    children: [
+                      Container(color: widget.color.withValues(alpha: 0.18)),
+                      TweenAnimationBuilder<double>(
+                        tween: Tween<double>(begin: ratio, end: ratio),
+                        duration: PokoDuration.base,
+                        builder: (context, animated, _) => FractionallySizedBox(
+                          widthFactor: animated.clamp(0.0, 1.0),
+                          child: Container(color: barColor),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

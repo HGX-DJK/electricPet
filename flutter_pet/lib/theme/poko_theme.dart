@@ -381,7 +381,8 @@ class PokoTokens {
     shadow: Color(0xFF4C1D95),
     textPrimary: Color(0xFF1E293B),
     textSecondary: Color(0xFF475569),
-    textMuted: Color(0xFF94A3B8),
+    // 弱化文字在白底上约 2.4:1，低于 AA；改用 slate_500（约 4.8:1）
+    textMuted: PokoPalette.slate_500,
     accent: PokoPalette.indigo_500,
     accentGradient: PokoPalette.brandGradient,
     accentSoft: PokoPalette.indigo_50,
@@ -400,7 +401,8 @@ class PokoTokens {
     shadow: Color(0xFF08061A),
     textPrimary: Color(0xFFF1F5F9),
     textSecondary: Color(0xFFCBD5E1),
-    textMuted: Color(0xFF64748B),
+    // 夜间深底上改用更亮的 slate_400，保证弱化文字也能过 AA
+    textMuted: PokoPalette.slate_400,
     accent: Color(0xFF818CF8),
     accentGradient: [Color(0xFF6366F1), Color(0xFFA855F7)],
     accentSoft: Color(0xFF262352),
@@ -527,7 +529,8 @@ class PokoSheetShell extends StatelessWidget {
         maxHeight: media.size.height * maxHeightFactor,
       ),
       decoration: BoxDecoration(
-        color: t.isNight ? const Color(0xFF1E1B4B) : Colors.white,
+        // 夜间底色统一走 token（此前写死 0xFF1E1B4B，与 night.surface 0xFF1E1A3C 不一致）
+        color: t.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(PokoRadius.xl)),
         boxShadow: PokoShadow.layer(t.shadow),
       ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/poko_sheet.dart';
 
 import '../../widgets/bouncy_touch_feedback.dart';
 import '../../models/overlay_settings.dart';
@@ -17,10 +18,8 @@ class FloatingPetSettingsSheet extends StatefulWidget {
 
   /// 便捷弹出
   static Future<void> show(BuildContext context, {required bool isNight}) {
-    return showModalBottomSheet<void>(
+    return showPokoSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
       builder: (ctx) => FloatingPetSettingsSheet(isNight: isNight),
     );
   }

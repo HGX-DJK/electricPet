@@ -63,6 +63,7 @@ class LiveWardrobeDock extends StatelessWidget {
     {'id': 'cape_cyber', 'name': '赛博霓虹披风', 'icon': '🦸‍♂️'},
     {'id': 'wings_angel', 'name': '圣洁天使羽翼', 'icon': '🪽'},
     {'id': 'shell_turtle', 'name': '萌趣龟壳', 'icon': '🐢'},
+    {'id': 'cushion_zen', 'name': '禅意软垫', 'icon': '🍵'},
   ];
 
   static const handDecos = [
@@ -510,10 +511,16 @@ class LiveWardrobeDock extends StatelessWidget {
                             final id = item['id']!;
                             final isSelected = (petModel.habitat == id) ||
                                 (id == 'default' && petModel.habitat == 'none');
+                            final isLocked = !petModel.isItemAvailable(id);
 
                             return BouncyTouchFeedback(
                               scaleDown: 0.95,
         onTap: () {
+                                if (isLocked) {
+                                  if (petModel.enableHaptics) HapticService.heavy();
+                                  onShowDialogue?.call('🔒 这个小窝还没抽到 —— 去「盲盒」扭蛋试试手气吧！🔮');
+                                  return;
+                                }
                                 if (petModel.enableHaptics) HapticService.light();
                                 onHabitatSelected(id, item['icon']!);
                               },
@@ -537,7 +544,19 @@ class LiveWardrobeDock extends StatelessWidget {
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Text(item['icon']!, style: const TextStyle(fontSize: PokoFont.headline)),
+                                    if (isLocked)
+                                      Stack(
+                                        alignment: Alignment.center,
+                                        children: [
+                                          Opacity(
+                                            opacity: 0.35,
+                                            child: Text(item['icon']!, style: const TextStyle(fontSize: PokoFont.subtitle)),
+                                          ),
+                                          const Icon(Icons.lock_rounded, size: 14, color: PokoPalette.amber_500),
+                                        ],
+                                      )
+                                    else
+                                      Text(item['icon']!, style: const TextStyle(fontSize: PokoFont.headline)),
                                     const SizedBox(height: 2),
                                     Text(
                                       item['name']!,
@@ -546,9 +565,11 @@ class LiveWardrobeDock extends StatelessWidget {
                                       style: TextStyle(
                                         fontSize: PokoFont.microSm,
                                         fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                        color: isSelected
-                                            ? (isNight ? PokoPalette.violet_200 : PokoPalette.violet_800)
-                                            : titleColor,
+                                        color: isLocked
+                                            ? PokoPalette.slate_400
+                                            : (isSelected
+                                                ? (isNight ? PokoPalette.violet_200 : PokoPalette.violet_800)
+                                                : titleColor),
                                       ),
                                     ),
                                   ],
@@ -579,17 +600,19 @@ class LiveWardrobeDock extends StatelessWidget {
                                 final item = list[index];
                                 final id = item['id']!;
                                 final isSelected = (current == id);
-                                final minStageStr = item['minStage'];
-                                final minStage = minStageStr != null ? int.parse(minStageStr) : 0;
-                                final currentStage = (petModel.intimacyBondInfo['stage'] as int?) ?? 1;
-                                final isLocked = minStage > currentStage;
+                                final minStage = int.tryParse(item['minStage'] ?? '') ?? 0;
+                                // 与衣橱弹窗共用模型层判定，避免「弹窗能穿、坞里锁着」
+                                final isLocked = !petModel.isItemAvailable(id, minStage: minStage);
+                                final lockText = petModel.lockReason(id, minStage: minStage);
 
                                 return BouncyTouchFeedback(
                                   scaleDown: 0.95,
         onTap: () {
                                     if (isLocked) {
                                       if (petModel.enableHaptics) HapticService.heavy();
-                                      onShowDialogue?.call('🔒 专属装扮：亲密度羁绊需达到第 $minStage 阶解锁！多与波可互动吧~ 💖');
+                                      onShowDialogue?.call(lockText.startsWith('羁绊')
+                                          ? '🔒 专属装扮：亲密度羁绊需达到第 $minStage 阶解锁！多与波可互动吧~ 💖'
+                                          : '🔒 这件装扮还没抽到 —— 去「盲盒」扭蛋试试手气吧！🔮');
                                       return;
                                     }
                                     if (petModel.enableHaptics) HapticService.light();

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models/pet_model.dart';
 import '../services/skin_pack_service.dart';
+import '../views/habitat/light_spec.dart';
 
 /// 装饰层绘制模式：full 为完整矢量猫；backOnly / frontOnly 供写实皮肤包前后夹层叠加全部装扮
 enum PetDecorationLayer { full, backOnly, frontOnly }
@@ -679,7 +680,7 @@ class PetPainter extends CustomPainter {
     final penumbraHeight = 24.0 * scale;
     final penumbraAlpha = (0x24 * (1.0 - jumpHeight * 0.018)).clamp(4, 0x24).toInt();
     final penumbraPaint = Paint()
-      ..color = Color.fromARGB(penumbraAlpha, 74, 48, 30)
+      ..color = PokoLight.penumbra.withValues(alpha: penumbraAlpha / 255)
       ..style = PaintingStyle.fill;
     canvas.drawOval(
       Rect.fromCenter(center: Offset(center.dx, groundY), width: penumbraWidth, height: penumbraHeight),
@@ -692,7 +693,7 @@ class PetPainter extends CustomPainter {
     final umbraAlpha = (0x3A * (1.0 - jumpHeight * 0.032)).clamp(0, 0x3A).toInt();
     if (umbraAlpha > 0) {
       final umbraPaint = Paint()
-        ..color = Color.fromARGB(umbraAlpha, 62, 38, 22)
+        ..color = PokoLight.umbra.withValues(alpha: umbraAlpha / 255)
         ..style = PaintingStyle.fill;
       canvas.drawOval(
         Rect.fromCenter(center: Offset(center.dx, groundY + 1.0), width: umbraWidth, height: umbraHeight),

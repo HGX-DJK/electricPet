@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../widgets/bouncy_touch_feedback.dart';
 import '../../models/weather_model.dart';
 import '../habitat/ambient_effects.dart';
+import '../habitat/light_spec.dart';
 
 /// 舒睡暖垫羽绒被绗缝暗纹绘制器 (Quilting Diamond Stitches)
 class BlanketQuiltPainter extends CustomPainter {
@@ -148,9 +149,9 @@ class PolaroidFrame extends StatelessWidget {
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: isNight ? 0.35 : 0.10),
+                color: PokoLight.umbra.withValues(alpha: isNight ? 0.42 : 0.14),
                 blurRadius: 8,
-                offset: const Offset(1, 4),
+                offset: const Offset(1.4, 4),
               ),
             ],
           ),
@@ -219,9 +220,10 @@ class FloorContactShadow extends StatelessWidget {
           borderRadius: BorderRadius.all(Radius.elliptical(width / 2, height / 2)),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: isNight ? 0.45 : 0.24),
+              color: PokoLight.umbra.withValues(alpha: isNight ? 0.52 : 0.28),
               blurRadius: 6,
               spreadRadius: 1.5,
+              offset: const Offset(1, 2),
             ),
           ],
         ),
@@ -673,9 +675,9 @@ class FrenchArchWindow extends StatelessWidget {
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: isNight ? 0.35 : 0.08),
+                color: PokoLight.umbra.withValues(alpha: isNight ? 0.40 : 0.12),
                 blurRadius: 10,
-                offset: const Offset(0, 3),
+                offset: const Offset(1, 3),
               ),
             ],
           ),
@@ -846,9 +848,9 @@ class CatRugBed extends StatelessWidget {
                   borderRadius: const BorderRadius.all(Radius.elliptical(rugWidth * 0.92 / 2, rugHeight * 0.44 / 2)),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: isNight ? 0.25 : 0.05),
+                      color: PokoLight.penumbra.withValues(alpha: isNight ? 0.30 : 0.09),
                       blurRadius: 14,
-                      offset: const Offset(0, 4),
+                      offset: const Offset(1.4, 4),
                     ),
                   ],
                 ),
@@ -1061,9 +1063,9 @@ class CoveredBlanket extends StatelessWidget {
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.14),
+                    color: PokoLight.penumbra.withValues(alpha: 0.18),
                     blurRadius: 8,
-                    offset: const Offset(0, 4),
+                    offset: const Offset(1.4, 4),
                   ),
                 ],
               ),
@@ -1144,7 +1146,7 @@ class CoveredBlanket extends StatelessWidget {
                     borderRadius: BorderRadius.circular(PokoRadius.xs),
                     border: Border.all(color: PokoPalette.rose_500, width: 1),
                     boxShadow: [
-                      BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 4),
+                      BoxShadow(color: PokoLight.umbra.withValues(alpha: 0.16), blurRadius: 4, offset: const Offset(0.5, 1.5)),
                     ],
                   ),
                   child: const Text('掀被 ☀️', style: TextStyle(fontSize: PokoFont.micro, fontWeight: FontWeight.bold, color: PokoPalette.rose_600)),
@@ -1236,9 +1238,9 @@ class KittenNightLamp extends StatelessWidget {
                       ]
                     : [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.08),
+                          color: PokoLight.umbra.withValues(alpha: 0.12),
                           blurRadius: 4,
-                          offset: const Offset(0, 1.5),
+                          offset: const Offset(0.5, 1.5),
                         ),
                       ],
               ),
@@ -1327,9 +1329,9 @@ class KittenNightLamp extends StatelessWidget {
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: isNight ? 0.3 : 0.08),
+                    color: PokoLight.umbra.withValues(alpha: isNight ? 0.36 : 0.12),
                     blurRadius: 4,
-                    offset: const Offset(0, 1.5),
+                    offset: const Offset(0.5, 1.5),
                   ),
                 ],
               ),
