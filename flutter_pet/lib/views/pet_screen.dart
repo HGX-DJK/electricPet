@@ -2670,10 +2670,38 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     }
   }
 
+  void _onRoomEncounterAppear(RoomEncounterType type, Offset pos) {
+    if (!mounted || widget.petModel.isSleeping || _isDragging) return;
+    _facingLeft = pos.dx < _petX;
+    _lookTargetPos = pos - Offset(_petX, _petY);
+    _motionTick.value++;
+    _scheduleOneShot(const Duration(seconds: 4), () {
+      if (mounted && _canvasPlayMode == null && !_isLaserMode) {
+        _lookTargetPos = null;
+        _motionTick.value++;
+      }
+    });
+  }
+
   void _onRoomEncounterTap(RoomEncounterType type, Offset pos) {
     _idleSeconds = 0;
     SoundService.playPop();
     HapticService.medium();
+    _facingLeft = pos.dx < _petX;
+    switch (type) {
+      case RoomEncounterType.cardboardBox:
+        _playAction('CARDBOARD_BOX');
+        break;
+      case RoomEncounterType.butterfly:
+        _playAction('PLAY_YARN');
+        break;
+      case RoomEncounterType.catGift:
+        _playAction('HAPPY_SPIN');
+        break;
+      case RoomEncounterType.windowVisitor:
+        _playAction('HIGH_FIVE');
+        break;
+    }
     final coins = switch (type) {
       RoomEncounterType.butterfly => 8,
       RoomEncounterType.cardboardBox => 10,
@@ -4119,6 +4147,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       _isWaterRippling = true;
       _facingLeft = true;
     });
+    _setFocusLean(true);
 
     // 饮水过程水花四溅微粒子
     _spawnParticles(Offset(water.dx - 6, water.dy - 8), emoji: '💧', count: 4);
@@ -4149,6 +4178,8 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
           _isWaterRippling = false;
           _state = 'WASH_FACE';
         });
+        _setFocusLean(false);
+        _recordImmersion('feed');
 
         final drinkQuotes = [
           '咕嘟咕嘟~ 今天的清水甘甜又清凉，波可的小肚肚好舒服呀！(ฅ^ω^ฅ)💧',
@@ -4191,7 +4222,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     final summonLayout = _roomLayout(_lastScreenSize);
     _touchLights.add(TouchLightPoint(position: summonLayout.canSpot, isRipple: true));
     _ensureParticleTimer();
-    final targetX = summonLayout.hasRoom ? summonLayout.canSpot.dx : 85.0;
+    final targetX = summonLayout.hasRoom
+        ? (summonLayout.canSpot.dx + 44.0).clamp(56.0, _lastScreenSize.width - 45.0)
+        : 85.0;
     final targetY = summonLayout.hasRoom ? summonLayout.diningStandY : nestY + 85.0;
     final startX = _petX;
     final startY = _petY;
@@ -4217,6 +4250,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
           _squishController.forward(from: 0.0);
           setState(() {
             _state = 'IDLE';
+            _facingLeft = true;
             _showFoodTray = true;
           });
           _spawnParticles(Offset(_petX, _petY - 20), emoji: '😋', count: 3);
@@ -5310,6 +5344,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     !_isLaserMode &&
                     _canvasPlayMode == null &&
                     !widget.petModel.isSleeping,
+                onEncounterAppear: _onRoomEncounterAppear,
                 onEncounterTap: _onRoomEncounterTap,
               ),
 
@@ -6214,12 +6249,23 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                         _petY = (_petY + dy.sign * math.min(dy.abs() * 0.06, 2.8))
                             .clamp(floorTop + 26.0, screenSize.height - 96.0);
                       }
+                      if (_state != 'HAPPY_SPIN' && _state != 'PLAY_YARN') {
+                        final desired = dx.abs() > 80 ? 'SPRINT' : (dx.abs() > 14 ? 'WALK' : 'IDLE');
+                        if (_state != desired) _state = desired;
+                      }
+                      _motionTick.value++;
+                    } else if (_state == 'WALK' || _state == 'SPRINT') {
+                      _state = 'IDLE';
                       _motionTick.value++;
                     }
                   },
                   onPounce: (pos, combo) {
+                    _playAction(combo >= 4 ? 'HAPPY_SPIN' : 'PLAY_YARN');
                     _squishController.forward(from: 0.0);
                     _spawnParticles(pos, emoji: '✨', count: 4);
+                    if (combo >= 3 && combo % 3 == 0) {
+                      SoundService.playMeow(tone: MeowTone.short);
+                    }
                     if (combo >= 2) {
                       _spawnTextParticle(
                         Offset(_petX - 30, _petY - 62),
@@ -6232,6 +6278,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     setState(() {
                       _canvasPlayMode = null;
                       _lookTargetPos = null;
+                      _state = 'IDLE';
                     });
                     if (catches > 0) {
                       final coins = math.min(35, 5 + catches * 3 + maxCombo * 2);
@@ -6258,8 +6305,23 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   petPosition: Offset(_petX, _petY),
                   onScrubTick: () {
                     _squishController.forward(from: 0.0);
+                    if (!_isPurring) {
+                      _isPurring = true;
+                      SoundService.startPurr();
+                      _motionTick.value++;
+                    }
+                    _scheduleStopPurr(const Duration(milliseconds: 1400));
+                  },
+                  onStageChanged: (stage) {
+                    if (stage == 2) {
+                      SoundService.stopPurr();
+                      _isPurring = false;
+                      _playAction('HAPPY_SPIN');
+                    }
                   },
                   onComplete: ({required manualScrub}) {
+                    SoundService.stopPurr();
+                    _isPurring = false;
                     widget.petModel.wash();
                     final bonusCoins = manualScrub ? 18 : 6;
                     widget.petModel.coins += bonusCoins;
@@ -6268,6 +6330,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     }
                     _recordImmersion('bath');
                     setState(() => _canvasPlayMode = null);
+                    _playAction('WASH_FACE');
                     _spawnParticles(Offset(_petX, _petY - 26), emoji: '🫧', count: 8);
                     _spawnTextParticle(
                       Offset(_petX - 38, _petY - 66),
@@ -6281,7 +6344,12 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     );
                   },
                   onCancel: () {
-                    setState(() => _canvasPlayMode = null);
+                    SoundService.stopPurr();
+                    _isPurring = false;
+                    setState(() {
+                      _canvasPlayMode = null;
+                      _state = 'IDLE';
+                    });
                   },
                 )
               else if (_canvasPlayMode == _CanvasPlayMode.fishCatch)
@@ -6291,12 +6359,25 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   initialPetX: _petX,
                   bestScore: _immersion.bestFishScore,
                   onMovePetX: (x, facingLeft) {
+                    if ((x - _petX).abs() > 1.5 &&
+                        _state != 'EATING' &&
+                        _state != 'DIZZY' &&
+                        _state != 'HAPPY_SPIN') {
+                      _state = 'WALK';
+                    }
                     _petX = x;
                     _facingLeft = facingLeft;
                     _motionTick.value++;
                   },
                   onCatchItem: (pos, emoji, delta, combo) {
                     _squishController.forward(from: 0.0);
+                    if (delta < 0) {
+                      _playAction('DIZZY');
+                    } else if (combo >= 5 && combo % 5 == 0) {
+                      _playAction('HAPPY_SPIN');
+                    } else {
+                      _playAction('EATING');
+                    }
                     _spawnTextParticle(
                       pos + const Offset(-18, -22),
                       delta > 0 ? '+$delta $emoji' : '$emoji -1',
@@ -6312,9 +6393,13 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     widget.petModel.addIntimacy(math.min(10, 2 + score ~/ 3));
                     _stats.recordPlay();
                     _recordImmersion('fish_game');
+                    setState(() => _state = 'IDLE');
                   },
                   onClose: () {
-                    setState(() => _canvasPlayMode = null);
+                    setState(() {
+                      _canvasPlayMode = null;
+                      _state = 'IDLE';
+                    });
                   },
                 )
               else if (_isWardrobeMode)
@@ -6386,11 +6471,15 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                     foodMenu: PetModel.foodMenu,
                     onFoodTap: (id, name, icon, hunger, intimacyGain) {
                       _vibrate('light');
+                      _facingLeft = roomLayout.foodSpot.dx < _petX;
                       _draggingFoodId = id;
                       _draggingFoodName = name;
                       _draggingFoodIcon = icon;
                       _draggingFoodPos = Offset(_petX, _petY - 20);
                       _finishDragToFeed(hunger, intimacyGain);
+                      if (!widget.petModel.isSleeping && !widget.petModel.isFull) {
+                        _playAction('EATING');
+                      }
                       _spawnParticles(_draggingFoodPos!, emoji: icon, count: 4);
                     },
                     onFoodPanStart: (id, name, icon, details) {
@@ -6622,6 +6711,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
               blended: roomLayout.hasRoom,
               isNight: isNight,
               isHungry: widget.petModel.hunger < 50,
+              isFull: widget.petModel.isFull,
               showFoodTray: _showFoodTray,
               isWaterRippling: _isWaterRippling,
               isDrinking: _state == 'DRINK_WATER',
@@ -6633,9 +6723,17 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   if (_showFoodTray) {
                     _isWardrobeMode = false;
                     _isActionMode = false;
+                    _facingLeft = roomLayout.foodSpot.dx < _petX;
+                    _lookTargetPos = roomLayout.foodSpot - Offset(_petX, _petY);
+                  } else {
+                    _lookTargetPos = null;
                   }
                 });
                 if (_showFoodTray) {
+                  _squishController.forward(from: 0.0);
+                  if (widget.petModel.hunger < 50) {
+                    SoundService.playMeow(tone: MeowTone.short);
+                  }
                   _showDialogueBubble('喵~ 好吃的！点一下小鱼干就能喂给波可，也可以按住拖过去~ 🥣✨', duration: const Duration(seconds: 3));
                 }
               },
@@ -6655,7 +6753,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                   return;
                 }
 
-                final isNearBowl = (_petX - roomLayout.waterSpot.dx).abs() < 80 &&
+                final standX = (roomLayout.waterSpot.dx + 46.0)
+                    .clamp(56.0, _lastScreenSize.width - 45.0);
+                final isNearBowl = (_petX - standX).abs() < 65 &&
                     (_petY - roomLayout.diningStandY).abs() < 75;
 
                 if (isNearBowl) {
@@ -6664,7 +6764,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                 } else {
                   _showDialogueBubble('听到清脆的倒水声啦！踱步过去喝清甜纯净水~ 💧🐾', duration: const Duration(seconds: 3), speak: true);
                   _startWalkingTo(
-                    roomLayout.waterSpot.dx,
+                    standX,
                     roomLayout.diningStandY,
                     'WATER_BOWL',
                     '添了清澈纯净水~ 踱步去水碗喝口清甜水水！💧🐾',

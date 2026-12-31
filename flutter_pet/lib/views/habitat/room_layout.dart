@@ -204,9 +204,8 @@ class RoomLayout {
     // Stack 在 SafeArea 内部，真实可用高度必须扣除顶部状态栏与底部导航手势条
     final usableHeight = math.max(300.0, screen.height - verticalInset);
     final usableScreen = Size(screen.width, usableHeight);
-    // 底部浮动栏/投喂坞安全线：同时避开 BottomFloatingBar 与展开时的 LiveFeedingDock（92px 卡片区），
-    // 确保食盆、水碗、罐头与小夜灯始终完整露出可点按
-    final dockClearanceBottom = usableHeight - 176.0;
+    // 底部浮动栏/投喂坞安全线：留出充足空间让食水餐垫落在左下角木地板（离开圆毯）
+    final dockClearanceBottom = usableHeight - 162.0;
 
     final path = RealisticRoomBackdrop.assetPathFor(
       habitat,
@@ -247,18 +246,18 @@ class RoomLayout {
     final rawNestY = _project(usableScreen, spec, 0.5, spec.nestV).dy;
     // 猫窝留出足够空间给前方小被子（最深呼吸下沿 nestY + 73）和左下角横排托盘；
     // 矮屏上 minNestY 不得越过 maxNestY，避免小被子被顶下去压到食水托盘。
-    final maxNestY = math.max(floorTop + 34.0, dockClearanceBottom - 134.0);
+    final maxNestY = math.max(floorTop + 34.0, dockClearanceBottom - 140.0);
     final minNestY = math.min(floorTop + 62.0, maxNestY);
     final nestY = rawNestY.clamp(minNestY, maxNestY);
 
-    // 横排矮托盘：贴左摆在猫脚边前侧地板，垂直方向严格低于小被子最大呼吸下沿，
-    // 同时整只托盘底边严格高于底部悬浮栏与展开的投喂坞。
+    // 地面融合餐垫：摆放在左下角木地板（圆毯外缘前侧），避开猫草标签与小被子下沿，
+    // 且底边严格高于底部悬浮栏与展开的投喂坞。
     const traySize = CatDiningStation.blendedTraySize;
-    final minTrayTop = floorTop + 36.0;
+    final minTrayTop = floorTop + 86.0;
     final maxTrayTop = math.max(minTrayTop, dockClearanceBottom - traySize.height);
     final dining = Rect.fromLTWH(
-      8.0,
-      (nestY + 84.0).clamp(minTrayTop, maxTrayTop),
+      14.0,
+      (nestY + 104.0).clamp(minTrayTop, maxTrayTop),
       traySize.width,
       traySize.height,
     );

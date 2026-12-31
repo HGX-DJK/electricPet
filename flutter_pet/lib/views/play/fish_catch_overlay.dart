@@ -265,104 +265,136 @@ class _FishCatchOverlayState extends State<FishCatchOverlay>
                   painter: _FishCatchPainter(
                     treats: _treats,
                     rings: _rings,
+                    petX: _petX,
+                    floorY: widget.floorY,
+                    isFever: _combo >= 5,
                   ),
                   child: const SizedBox.expand(),
                 ),
               ),
             ),
-            // 顶部计时与计分条
+            // 顶部计时与计分条（含 Fever 徽章与倒计时进度条）
             Positioned(
               top: 74,
               left: 14,
               right: 14,
-              child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: (widget.isNight ? t.surface : PokoPalette.cream)
-                          .withValues(alpha: 0.94),
-                      borderRadius: BorderRadius.circular(PokoRadius.pill),
-                      border: Border.all(
-                        color: widget.isNight
-                            ? PokoPalette.amber_500.withValues(alpha: 0.45)
-                            : PokoPalette.amber_200,
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: (widget.isNight ? t.surface : PokoPalette.cream)
+                              .withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(PokoRadius.pill),
+                          border: Border.all(
+                            color: _combo >= 5
+                                ? PokoPalette.orange_400
+                                : (widget.isNight
+                                    ? PokoPalette.amber_500.withValues(alpha: 0.45)
+                                    : PokoPalette.amber_200),
+                            width: _combo >= 5 ? 1.4 : 1.0,
+                          ),
+                          boxShadow: _combo >= 5
+                              ? PokoShadow.soft(PokoPalette.orange_400)
+                              : null,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('🐟', style: TextStyle(fontSize: PokoFont.body)),
+                            const SizedBox(width: 5),
+                            Text(
+                              '$_score 分',
+                              style: TextStyle(
+                                fontSize: PokoFont.small,
+                                fontWeight: FontWeight.bold,
+                                color: widget.isNight ? Colors.white : PokoPalette.amber_900,
+                              ),
+                            ),
+                            if (_combo >= 2) ...[
+                              const SizedBox(width: 6),
+                              Text(
+                                _combo >= 5 ? '🔥x$_combo' : 'x$_combo',
+                                style: TextStyle(
+                                  fontSize: PokoFont.tiny,
+                                  fontWeight: FontWeight.bold,
+                                  color: widget.isNight
+                                      ? PokoPalette.orange_300
+                                      : PokoPalette.orange_600,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text('🐟', style: TextStyle(fontSize: PokoFont.body)),
-                        const SizedBox(width: 5),
-                        Text(
-                          '$_score 分',
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: (widget.isNight ? t.surface : PokoPalette.cream)
+                              .withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(PokoRadius.pill),
+                          border: Border.all(
+                            color: _timeLeft <= 5
+                                ? PokoPalette.red_400
+                                : (widget.isNight
+                                    ? PokoPalette.night_border
+                                    : PokoPalette.sky_200),
+                          ),
+                        ),
+                        child: Text(
+                          '⏱ ${_timeLeft.ceil()}s',
                           style: TextStyle(
                             fontSize: PokoFont.small,
                             fontWeight: FontWeight.bold,
-                            color: widget.isNight ? Colors.white : PokoPalette.amber_900,
+                            color: _timeLeft <= 5
+                                ? PokoPalette.red_500
+                                : (widget.isNight ? Colors.white : PokoPalette.sky_700),
                           ),
                         ),
-                        if (_combo >= 2) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            'x$_combo',
+                      ),
+                      const Spacer(),
+                      BouncyTouchFeedback(
+                        scaleDown: 0.92,
+                        onTap: widget.onClose,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: (widget.isNight ? t.surfaceAlt : Colors.white)
+                                .withValues(alpha: 0.92),
+                            borderRadius: BorderRadius.circular(PokoRadius.pill),
+                            border: Border.all(color: t.border),
+                          ),
+                          child: Text(
+                            '退出',
                             style: TextStyle(
-                              fontSize: PokoFont.tiny,
-                              fontWeight: FontWeight.bold,
-                              color: widget.isNight
-                                  ? PokoPalette.orange_300
-                                  : PokoPalette.orange_600,
+                              fontSize: PokoFont.small,
+                              fontWeight: FontWeight.w600,
+                              color: t.textSecondary,
                             ),
                           ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: (widget.isNight ? t.surface : PokoPalette.cream)
-                          .withValues(alpha: 0.94),
-                      borderRadius: BorderRadius.circular(PokoRadius.pill),
-                      border: Border.all(
-                        color: _timeLeft <= 5
-                            ? PokoPalette.red_400
-                            : (widget.isNight
-                                ? PokoPalette.night_border
-                                : PokoPalette.sky_200),
-                      ),
-                    ),
-                    child: Text(
-                      '⏱ ${_timeLeft.ceil()}s',
-                      style: TextStyle(
-                        fontSize: PokoFont.small,
-                        fontWeight: FontWeight.bold,
-                        color: _timeLeft <= 5
-                            ? PokoPalette.red_500
-                            : (widget.isNight ? Colors.white : PokoPalette.sky_700),
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  BouncyTouchFeedback(
-                    scaleDown: 0.92,
-                    onTap: widget.onClose,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                      decoration: BoxDecoration(
-                        color: (widget.isNight ? t.surfaceAlt : Colors.white)
-                            .withValues(alpha: 0.92),
-                        borderRadius: BorderRadius.circular(PokoRadius.pill),
-                        border: Border.all(color: t.border),
-                      ),
-                      child: Text(
-                        '退出',
-                        style: TextStyle(
-                          fontSize: PokoFont.small,
-                          fontWeight: FontWeight.w600,
-                          color: t.textSecondary,
                         ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value: (_timeLeft / _kRoundSeconds).clamp(0.0, 1.0),
+                      minHeight: 4,
+                      backgroundColor: widget.isNight
+                          ? PokoPalette.night_border.withValues(alpha: 0.7)
+                          : Colors.white.withValues(alpha: 0.7),
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        _timeLeft <= 5
+                            ? PokoPalette.red_400
+                            : (_combo >= 5
+                                ? PokoPalette.orange_400
+                                : PokoPalette.amber_400),
                       ),
                     ),
                   ),
@@ -535,14 +567,38 @@ class _FishCatchOverlayState extends State<FishCatchOverlay>
 class _FishCatchPainter extends CustomPainter {
   final List<_FallingTreat> treats;
   final List<_CatchRing> rings;
+  final double petX;
+  final double floorY;
+  final bool isFever;
 
   const _FishCatchPainter({
     required this.treats,
     required this.rings,
+    required this.petX,
+    required this.floorY,
+    required this.isFever,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
+    // 脚下接取柔光提示区
+    final padColor = isFever ? PokoPalette.orange_300 : PokoPalette.amber_200;
+    final padRect = Rect.fromCenter(
+      center: Offset(petX, floorY + 26),
+      width: isFever ? 108 : 92,
+      height: 22,
+    );
+    canvas.drawOval(
+      padRect,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            padColor.withValues(alpha: isFever ? 0.55 : 0.34),
+            padColor.withValues(alpha: 0.0),
+          ],
+        ).createShader(padRect),
+    );
+
     for (final r in rings) {
       final radius = 14.0 + r.progress * 34.0;
       canvas.drawCircle(
@@ -556,19 +612,39 @@ class _FishCatchPainter extends CustomPainter {
     }
 
     for (final item in treats) {
+      final glow = switch (item.kind) {
+        _TreatKind.fish => PokoPalette.sky_300,
+        _TreatKind.salmon => PokoPalette.orange_300,
+        _TreatKind.star => PokoPalette.amber_300,
+        _TreatKind.pepper => PokoPalette.red_300,
+      };
+      // 下落动态拖尾
+      canvas.drawCircle(
+        item.pos + const Offset(0, -24),
+        4.5,
+        Paint()..color = glow.withValues(alpha: 0.32),
+      );
+      canvas.drawCircle(
+        item.pos + const Offset(0, -34),
+        2.8,
+        Paint()..color = glow.withValues(alpha: 0.18),
+      );
+
       canvas.save();
       canvas.translate(item.pos.dx, item.pos.dy);
       canvas.rotate(math.sin(item.wobble) * 0.14);
-      final glow = switch (item.kind) {
-        _TreatKind.fish => PokoPalette.sky_200,
-        _TreatKind.salmon => PokoPalette.orange_200,
-        _TreatKind.star => PokoPalette.amber_200,
-        _TreatKind.pepper => PokoPalette.red_200,
-      };
       canvas.drawCircle(
         Offset.zero,
-        19,
-        Paint()..color = glow.withValues(alpha: 0.45),
+        20,
+        Paint()..color = glow.withValues(alpha: 0.38),
+      );
+      canvas.drawCircle(
+        Offset.zero,
+        20,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4
+          ..color = Colors.white.withValues(alpha: 0.85),
       );
       final glyph = switch (item.kind) {
         _TreatKind.fish => '🐟',

@@ -657,7 +657,7 @@ class _ExpeditionSheetState extends State<ExpeditionSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            height: 82,
+            height: 106,
             width: double.infinity,
             child: CustomPaint(
               painter: _ExpeditionPostcardPainter(routeId: card.routeId),
@@ -800,7 +800,7 @@ class _ExpeditionSheetState extends State<ExpeditionSheet> {
   }
 }
 
-/// 手绘感明信片顶部风景插画。
+/// 手绘感明信片顶部风景插画（每条路线专属微缩景观 + 右上角邮票与猫爪邮戳）。
 class _ExpeditionPostcardPainter extends CustomPainter {
   final String routeId;
 
@@ -809,64 +809,306 @@ class _ExpeditionPostcardPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final colors = switch (routeId) {
-      'sunlit_bakery' => [PokoPalette.amber_100, PokoPalette.orange_200],
-      'sakura_alley' => [PokoPalette.pink_100, PokoPalette.rose_200],
-      'starry_pier' => [PokoPalette.sky_200, PokoPalette.indigo_600],
-      _ => [PokoPalette.indigo_shadow, PokoPalette.violet_600],
-    };
+    switch (routeId) {
+      case 'sunlit_bakery':
+        _paintBakery(canvas, size, rect);
+        break;
+      case 'sakura_alley':
+        _paintSakuraAlley(canvas, size, rect);
+        break;
+      case 'starry_pier':
+        _paintStarryPier(canvas, size, rect);
+        break;
+      default:
+        _paintObservatory(canvas, size, rect);
+        break;
+    }
+    _paintStampCorner(canvas, size);
+  }
+
+  void _paintBakery(Canvas canvas, Size size, Rect rect) {
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: colors,
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [PokoPalette.amber_50, PokoPalette.orange_200],
         ).createShader(rect),
     );
-    // 太阳 / 月亮
+    // 暖色橱窗圆拱
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        Rect.fromLTWH(22, 34, 84, size.height - 34),
+        topLeft: const Radius.circular(PokoRadius.xl),
+        topRight: const Radius.circular(PokoRadius.xl),
+      ),
+      Paint()..color = PokoPalette.amber_100,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        Rect.fromLTWH(22, 34, 84, size.height - 34),
+        topLeft: const Radius.circular(PokoRadius.xl),
+        topRight: const Radius.circular(PokoRadius.xl),
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..color = PokoPalette.amber_700.withValues(alpha: 0.45),
+    );
+    // 红白条纹雨棚
+    for (var i = 0; i < 6; i++) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(10 + i * 19.0, 14, 19, 20),
+          const Radius.circular(5),
+        ),
+        Paint()..color = i.isEven ? PokoPalette.rose_400 : Colors.white,
+      );
+    }
+    // 热气丝缕
+    for (var i = 0; i < 2; i++) {
+      final sx = 148.0 + i * 24.0;
+      final steam = Path()
+        ..moveTo(sx, 78)
+        ..quadraticBezierTo(sx - 8, 60, sx + 4, 44)
+        ..quadraticBezierTo(sx + 10, 32, sx, 22);
+      canvas.drawPath(
+        steam,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0
+          ..strokeCap = StrokeCap.round
+          ..color = Colors.white.withValues(alpha: 0.72),
+      );
+    }
+    // 太阳光球
     canvas.drawCircle(
-      Offset(size.width * 0.80, size.height * 0.36),
+      Offset(size.width * 0.56, 36),
       18,
-      Paint()
-        ..color = (routeId == 'starry_pier' || routeId == 'cloud_observatory'
-                ? PokoPalette.yellow_200
-                : Colors.white)
-            .withValues(alpha: 0.78),
+      Paint()..color = Colors.white.withValues(alpha: 0.78),
     );
-    // 远山剪影
-    final hill = Path()
-      ..moveTo(0, size.height)
-      ..lineTo(0, size.height * 0.68)
-      ..quadraticBezierTo(
-        size.width * 0.25,
-        size.height * 0.42,
-        size.width * 0.56,
-        size.height * 0.72,
-      )
-      ..quadraticBezierTo(
-        size.width * 0.82,
-        size.height * 0.52,
-        size.width,
-        size.height * 0.70,
-      )
-      ..lineTo(size.width, size.height)
-      ..close();
-    canvas.drawPath(
-      hill,
-      Paint()
-        ..color = (routeId == 'cloud_observatory'
-                ? PokoPalette.night_deep
-                : PokoPalette.amber_700)
-            .withValues(alpha: 0.22),
-    );
-    // 主题邮戳 emoji
-    final glyph = ImmersionModel.routeById(routeId).emoji;
+    // 窗台小可颂
     final tp = TextPainter(
-      text: TextSpan(text: glyph, style: const TextStyle(fontSize: 34)),
+      text: const TextSpan(text: '🥐', style: TextStyle(fontSize: 34)),
       textDirection: TextDirection.ltr,
     )..layout();
-    tp.paint(canvas, Offset(18, (size.height - tp.height) / 2));
+    tp.paint(canvas, Offset(46, size.height - 52));
+  }
+
+  void _paintSakuraAlley(Canvas canvas, Size size, Rect rect) {
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [PokoPalette.rose_100, PokoPalette.pink_200],
+        ).createShader(rect),
+    );
+    // 青瓦屋檐剪影
+    final roof = Path()
+      ..moveTo(0, size.height)
+      ..lineTo(0, size.height * 0.62)
+      ..lineTo(size.width * 0.34, size.height * 0.48)
+      ..lineTo(size.width * 0.56, size.height * 0.72)
+      ..lineTo(size.width, size.height * 0.60)
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(roof, Paint()..color = PokoPalette.slate_700.withValues(alpha: 0.25));
+    // 樱花枝条
+    final branch = Path()
+      ..moveTo(-6, 16)
+      ..quadraticBezierTo(size.width * 0.30, 38, size.width * 0.58, 12);
+    canvas.drawPath(
+      branch,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.5
+        ..strokeCap = StrokeCap.round
+        ..color = PokoPalette.amber_900.withValues(alpha: 0.48),
+    );
+    // 枝头樱花簇与飘落花瓣
+    const blossoms = <Offset>[
+      Offset(28, 22),
+      Offset(62, 30),
+      Offset(96, 26),
+      Offset(128, 20),
+      Offset(162, 46),
+      Offset(204, 68),
+      Offset(84, 72),
+    ];
+    for (var i = 0; i < blossoms.length; i++) {
+      canvas.drawCircle(
+        blossoms[i],
+        i < 4 ? 9.0 : 4.5,
+        Paint()..color = i.isEven ? PokoPalette.pink_300 : Colors.white.withValues(alpha: 0.88),
+      );
+      if (i < 4) {
+        canvas.drawCircle(
+          blossoms[i],
+          3.2,
+          Paint()..color = PokoPalette.rose_400.withValues(alpha: 0.75),
+        );
+      }
+    }
+  }
+
+  void _paintStarryPier(Canvas canvas, Size size, Rect rect) {
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [PokoPalette.indigo_700, PokoPalette.sky_400],
+        ).createShader(rect),
+    );
+    // 海平线与波光
+    final seaTop = size.height * 0.58;
+    canvas.drawRect(
+      Rect.fromLTWH(0, seaTop, size.width, size.height - seaTop),
+      Paint()..color = PokoPalette.sky_700.withValues(alpha: 0.55),
+    );
+    // 明月与倒影
+    final moonX = size.width * 0.52;
+    canvas.drawCircle(
+      Offset(moonX, 30),
+      15,
+      Paint()..color = PokoPalette.yellow_200.withValues(alpha: 0.92),
+    );
+    for (var i = 0; i < 4; i++) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(moonX, seaTop + 9 + i * 9.0),
+            width: 38.0 - i * 6.0,
+            height: 3.0,
+          ),
+          const Radius.circular(2),
+        ),
+        Paint()..color = PokoPalette.yellow_100.withValues(alpha: 0.65 - i * 0.1),
+      );
+    }
+    // 栈桥栏杆剪影
+    canvas.drawLine(
+      Offset(0, size.height - 16),
+      Offset(size.width * 0.42, size.height - 28),
+      Paint()
+        ..color = PokoPalette.night_deep.withValues(alpha: 0.65)
+        ..strokeWidth = 3.5,
+    );
+    for (var i = 0; i < 4; i++) {
+      final px = 18.0 + i * 28.0;
+      canvas.drawLine(
+        Offset(px, size.height),
+        Offset(px, size.height - 22 - i * 2.0),
+        Paint()
+          ..color = PokoPalette.night_deep.withValues(alpha: 0.65)
+          ..strokeWidth = 3.0,
+      );
+    }
+  }
+
+  void _paintObservatory(Canvas canvas, Size size, Rect rect) {
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [PokoPalette.night_deep, PokoPalette.indigo_shadow, PokoPalette.violet_800],
+        ).createShader(rect),
+    );
+    // 星座连线
+    const stars = <Offset>[
+      Offset(28, 28),
+      Offset(62, 18),
+      Offset(98, 36),
+      Offset(132, 22),
+      Offset(172, 42),
+    ];
+    for (var i = 0; i < stars.length - 1; i++) {
+      canvas.drawLine(
+        stars[i],
+        stars[i + 1],
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.32)
+          ..strokeWidth = 1.0,
+      );
+    }
+    for (final s in stars) {
+      canvas.drawCircle(s, 2.8, Paint()..color = PokoPalette.yellow_200);
+    }
+    // 斜向流星
+    canvas.drawLine(
+      Offset(size.width * 0.56, 12),
+      Offset(size.width * 0.40, 38),
+      Paint()
+        ..color = PokoPalette.yellow_100.withValues(alpha: 0.78)
+        ..strokeWidth = 2.0
+        ..strokeCap = StrokeCap.round,
+    );
+    // 天文台圆顶剪影
+    final hill = Path()
+      ..moveTo(0, size.height)
+      ..quadraticBezierTo(size.width * 0.3, size.height * 0.56, size.width * 0.62, size.height)
+      ..close();
+    canvas.drawPath(hill, Paint()..color = PokoPalette.night_canvas.withValues(alpha: 0.85));
+    canvas.drawCircle(
+      Offset(size.width * 0.28, size.height - 22),
+      22,
+      Paint()..color = PokoPalette.indigo_600.withValues(alpha: 0.65),
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.28, size.height - 44),
+      Offset(size.width * 0.35, size.height - 24),
+      Paint()
+        ..color = PokoPalette.amber_200.withValues(alpha: 0.6)
+        ..strokeWidth = 3.0,
+    );
+  }
+
+  void _paintStampCorner(Canvas canvas, Size size) {
+    final stampRect = Rect.fromLTWH(size.width - 52, 10, 40, 46);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(stampRect, const Radius.circular(4)),
+      Paint()..color = PokoPalette.cream.withValues(alpha: 0.92),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(stampRect.deflate(3), const Radius.circular(2)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0
+        ..color = PokoPalette.amber_400,
+    );
+    final glyph = ImmersionModel.routeById(routeId).emoji;
+    final tp = TextPainter(
+      text: TextSpan(text: glyph, style: const TextStyle(fontSize: PokoFont.display)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(
+      canvas,
+      Offset(stampRect.center.dx - tp.width / 2, stampRect.center.dy - tp.height / 2),
+    );
+    // 圆形邮戳
+    final postmarkCenter = Offset(size.width - 62, 42);
+    canvas.drawCircle(
+      postmarkCenter,
+      14,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1
+        ..color = PokoPalette.rose_500.withValues(alpha: 0.45),
+    );
+    canvas.drawCircle(
+      postmarkCenter,
+      10,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.7
+        ..color = PokoPalette.rose_500.withValues(alpha: 0.35),
+    );
   }
 
   @override

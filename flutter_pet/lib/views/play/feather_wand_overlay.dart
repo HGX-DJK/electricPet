@@ -47,6 +47,13 @@ class _WandSpark {
   });
 }
 
+class _PounceRing {
+  Offset pos;
+  double progress;
+  Color color;
+  _PounceRing({required this.pos, required this.progress, required this.color});
+}
+
 class _FeatherWandOverlayState extends State<FeatherWandOverlay>
     with SingleTickerProviderStateMixin {
   static const int _kSegments = 4;
@@ -58,6 +65,7 @@ class _FeatherWandOverlayState extends State<FeatherWandOverlay>
   late List<Offset> _nodes;
   late List<Offset> _vels;
   final List<_WandSpark> _sparks = <_WandSpark>[];
+  final List<_PounceRing> _rings = <_PounceRing>[];
   final math.Random _rng = math.Random();
 
   bool _isDragging = false;
@@ -145,6 +153,12 @@ class _FeatherWandOverlayState extends State<FeatherWandOverlay>
         _sparks.removeAt(i);
       }
     }
+    for (var i = _rings.length - 1; i >= 0; i--) {
+      _rings[i].progress += dt * 2.6;
+      if (_rings[i].progress >= 1.0) {
+        _rings.removeAt(i);
+      }
+    }
 
     widget.onWandFeatherMove(tip, _isDragging);
 
@@ -173,6 +187,13 @@ class _FeatherWandOverlayState extends State<FeatherWandOverlay>
           ),
         );
       }
+      _rings.add(
+        _PounceRing(
+          pos: tip,
+          progress: 0.0,
+          color: _combo >= 4 ? PokoPalette.amber_400 : PokoPalette.pink_400,
+        ),
+      );
       widget.onPounce(tip, _combo);
     }
 
@@ -213,6 +234,7 @@ class _FeatherWandOverlayState extends State<FeatherWandOverlay>
               painter: _FeatherWandPainter(
                 nodes: _nodes,
                 sparks: _sparks,
+                rings: _rings,
                 isNight: widget.isNight,
               ),
               child: const SizedBox.expand(),
@@ -266,7 +288,13 @@ class _FeatherWandOverlayState extends State<FeatherWandOverlay>
                               borderRadius: BorderRadius.circular(PokoRadius.pill),
                             ),
                             child: Text(
-                              '🔥 x$_combo',
+                              _combo >= 8
+                                  ? '🔥 x$_combo 空中猫影'
+                                  : _combo >= 5
+                                      ? '🔥 x$_combo 飞扑狂热'
+                                      : _combo >= 3
+                                          ? '🔥 x$_combo 渐入佳境'
+                                          : '🔥 x$_combo',
                               style: TextStyle(
                                 fontSize: PokoFont.tiny,
                                 fontWeight: FontWeight.bold,
@@ -348,17 +376,31 @@ class _FeatherWandOverlayState extends State<FeatherWandOverlay>
 class _FeatherWandPainter extends CustomPainter {
   final List<Offset> nodes;
   final List<_WandSpark> sparks;
+  final List<_PounceRing> rings;
   final bool isNight;
 
   const _FeatherWandPainter({
     required this.nodes,
     required this.sparks,
+    required this.rings,
     required this.isNight,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     if (nodes.length < 2) return;
+
+    // 0. 扑中扩散冲击波环
+    for (final r in rings) {
+      canvas.drawCircle(
+        r.pos,
+        12 + r.progress * 44,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.0 * (1.0 - r.progress)
+          ..color = r.color.withValues(alpha: (1.0 - r.progress).clamp(0.0, 1.0)),
+      );
+    }
 
     // 1. 闪粉拖尾与命中火花
     for (final s in sparks) {

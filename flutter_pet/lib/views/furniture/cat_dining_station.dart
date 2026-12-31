@@ -10,6 +10,7 @@ import '../../widgets/bouncy_touch_feedback.dart';
 class CatDiningStation extends StatelessWidget {
   final bool isNight;
   final bool isHungry;
+  final bool isFull;
   final bool showFoodTray;
   final bool isWaterRippling;
   final bool isDrinking;
@@ -26,6 +27,7 @@ class CatDiningStation extends StatelessWidget {
     this.blended = false,
     required this.isNight,
     required this.isHungry,
+    this.isFull = false,
     required this.showFoodTray,
     required this.isWaterRippling,
     this.isDrinking = false,
@@ -35,207 +37,214 @@ class CatDiningStation extends StatelessWidget {
     required this.onCanSummonTap,
   });
 
-  /// 横排托盘尺寸与三件物品中心（相对托盘左上角）。
+  /// 横排落地餐垫尺寸与三件物品中心（相对餐垫左上角）。
   ///
   /// [RoomLayout] 用它们换算猫的站位与互动落点，改这里时两边一起改。
-  static const Size blendedTraySize = Size(126, 48);
-  static const Offset blendedFoodCenter = Offset(23, 24);
-  static const Offset blendedWaterCenter = Offset(63, 24);
-  static const Offset blendedCanCenter = Offset(103, 24);
+  static const Size blendedTraySize = Size(148, 56);
+  static const Offset blendedFoodCenter = Offset(27, 26);
+  static const Offset blendedWaterCenter = Offset(74, 26);
+  static const Offset blendedCanCenter = Offset(121, 26);
 
   @override
   Widget build(BuildContext context) {
     return blended ? _buildBlendedTray() : _buildCardedPanel();
   }
 
-  // ---------------------------------------------------------------- 横排矮托盘
+  // ---------------------------------------------------------------- 落地融合餐垫
 
   Widget _buildBlendedTray() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-      // 轻透暖亚麻餐垫：贴合手绘木地板色调，低存在感不抢猫咪视线。
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: isNight
-              ? [
-                  PokoPalette.night_surface_alt.withValues(alpha: 0.86),
-                  PokoPalette.night_surface.withValues(alpha: 0.82),
-                ]
-              : [
-                  PokoPalette.cream.withValues(alpha: 0.86),
-                  PokoPalette.amber_100.withValues(alpha: 0.82),
-                ],
-        ),
-        borderRadius: BorderRadius.circular(PokoRadius.lg),
-        border: Border.all(
-          color: isNight
-              ? PokoPalette.night_border.withValues(alpha: 0.85)
-              : PokoPalette.amber_200.withValues(alpha: 0.9),
-          width: 0.9,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: (isNight ? PokoPalette.ink : PokoPalette.amber_900)
-                .withValues(alpha: isNight ? 0.28 : 0.12),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+    return SizedBox(
+      width: blendedTraySize.width,
+      height: blendedTraySize.height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
         children: [
-          _buildFlatItem(
-            key: const ValueKey('cat_food_bowl'),
-            active: showFoodTray || isHungry,
-            accent: PokoPalette.rose_500,
-            onTap: onFoodBowlTap,
-            onDoubleTap: onFoodBowlDoubleTap,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Column(
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: _DiningPlacematPainter(isNight: isNight),
+              ),
+            ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _buildFlatItem(
+                key: const ValueKey('cat_food_bowl'),
+                active: showFoodTray || isHungry,
+                accent: PokoPalette.rose_500,
+                onTap: onFoodBowlTap,
+                onDoubleTap: onFoodBowlDoubleTap,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 36,
+                          height: 23,
+                          child: CustomPaint(
+                            painter: _FoodBowlPainter(
+                              isNight: isNight,
+                              isHungry: isHungry,
+                              isFull: isFull,
+                              isActive: showFoodTray,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 1.5),
+                        _buildLabelPill(
+                          text: showFoodTray ? '投喂中' : '食碗',
+                          active: showFoodTray,
+                          activeColor: isNight ? PokoPalette.rose_300 : PokoPalette.rose_700,
+                        ),
+                      ],
+                    ),
+                    if (isHungry)
+                      Positioned(
+                        top: -11,
+                        left: -10,
+                        right: -10,
+                        child: IgnorePointer(
+                          child: Center(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [PokoPalette.red_500, PokoPalette.orange_500],
+                                ),
+                                borderRadius: BorderRadius.circular(PokoRadius.xs),
+                              ),
+                              child: const Text(
+                                '求投喂',
+                                style: TextStyle(
+                                  fontSize: PokoFont.nano,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 2),
+              _buildFlatItem(
+                key: const ValueKey('cat_water_bowl'),
+                active: isWaterRippling || isDrinking,
+                accent: PokoPalette.sky_600,
+                onTap: onWaterBowlTap,
+                child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     SizedBox(
-                      width: 30,
-                      height: 19,
-                      child: CustomPaint(
-                        painter: _FoodBowlPainter(
-                          isNight: isNight,
-                          isHungry: isHungry,
-                          isActive: showFoodTray,
-                        ),
+                      width: 36,
+                      height: 23,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          CustomPaint(
+                            size: const Size(36, 23),
+                            painter: _WaterDishPainter(
+                              isNight: isNight,
+                              active: isWaterRippling || isDrinking,
+                            ),
+                          ),
+                          if (isWaterRippling || isDrinking)
+                            Positioned(
+                              top: 3,
+                              child: _WaterRippleEffect(isNight: isNight),
+                            ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 1.5),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        showFoodTray ? '投喂中' : '食碗',
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontSize: PokoFont.microSm,
-                          fontWeight: FontWeight.bold,
-                          color: showFoodTray
-                              ? (isNight ? PokoPalette.rose_300 : PokoPalette.rose_700)
-                              : (isNight ? PokoPalette.amber_100 : PokoPalette.amber_900),
-                        ),
-                      ),
+                    _buildLabelPill(
+                      text: isDrinking ? '舔水中' : (isWaterRippling ? '波光粼粼' : '水碗'),
+                      active: isWaterRippling || isDrinking,
+                      activeColor: isNight ? PokoPalette.sky_200 : PokoPalette.sky_800,
                     ),
                   ],
                 ),
-                if (isHungry)
-                  Positioned(
-                    top: -17,
-                    left: -10,
-                    right: -10,
-                    child: IgnorePointer(
-                      child: Center(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [PokoPalette.red_500, PokoPalette.orange_500],
-                            ),
-                            borderRadius: BorderRadius.circular(PokoRadius.xs),
-                          ),
-                          child: const Text(
-                            '求投喂 🥣',
-                            style: TextStyle(
-                              fontSize: PokoFont.nano,
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 2),
-          _buildFlatItem(
-            key: const ValueKey('cat_water_bowl'),
-            active: isWaterRippling || isDrinking,
-            accent: PokoPalette.sky_600,
-            onTap: onWaterBowlTap,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildWaterBowlGraphic(
-                  active: isWaterRippling || isDrinking,
-                  compact: true,
-                ),
-                const SizedBox(height: 1.5),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    isDrinking ? '舔水中' : (isWaterRippling ? '波光粼粼' : '水碗'),
-                    maxLines: 1,
-                    style: TextStyle(
-                      // ⚠️ 只能用 microSm(9)：这一格只有 37px 宽，
-                      // 「波光粼粼」四个字在 tiny(10) 下会换成两行、把托盘撑爆。
-                      fontSize: PokoFont.microSm,
-                      fontWeight: FontWeight.bold,
-                      color: (isWaterRippling || isDrinking)
-                          ? (isNight ? PokoPalette.sky_200 : PokoPalette.sky_800)
-                          : (isNight ? PokoPalette.amber_100 : PokoPalette.amber_900),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 2),
-          _buildFlatItem(
-            key: const ValueKey('can_summon_button'),
-            active: false,
-            accent: PokoPalette.amber_500,
-            onTap: onCanSummonTap,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
+              ),
+              const SizedBox(width: 2),
+              _buildFlatItem(
+                key: const ValueKey('can_summon_button'),
+                active: false,
+                accent: PokoPalette.amber_500,
+                onTap: onCanSummonTap,
+                child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     SizedBox(
-                      width: 17,
-                      height: 18,
-                      child: CustomPaint(
-                        painter: _CatCanPainter(isNight: isNight),
+                      height: 23,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          SizedBox(
+                            width: 19,
+                            height: 20,
+                            child: CustomPaint(
+                              painter: _CatCanPainter(isNight: isNight),
+                            ),
+                          ),
+                          const SizedBox(width: 1.5),
+                          const Text('🔔', style: TextStyle(fontSize: PokoFont.caption)),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 1.5),
-                    const Text('🔔', style: TextStyle(fontSize: PokoFont.caption)),
+                    const SizedBox(height: 1.5),
+                    _buildLabelPill(
+                      text: '敲罐',
+                      active: false,
+                      activeColor: PokoPalette.amber_700,
+                    ),
                   ],
                 ),
-                const SizedBox(height: 1.5),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '敲罐',
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: PokoFont.microSm,
-                      fontWeight: FontWeight.bold,
-                      color: isNight ? PokoPalette.amber_100 : PokoPalette.amber_900,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  /// 托盘上的一格：平时只有实物，互动时才亮起一圈柔光。
+  Widget _buildLabelPill({
+    required String text,
+    required bool active,
+    required Color activeColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
+      decoration: BoxDecoration(
+        color: (isNight ? PokoPalette.night_surface : PokoPalette.cream)
+            .withValues(alpha: 0.86),
+        borderRadius: BorderRadius.circular(PokoRadius.pill),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          text,
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: PokoFont.microSm,
+            fontWeight: FontWeight.bold,
+            color: active
+                ? activeColor
+                : (isNight ? PokoPalette.amber_100 : PokoPalette.amber_900),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 餐垫上的一格：平时只有实物，互动时才亮起一圈柔光。
   Widget _buildFlatItem({
     required Key key,
     required bool active,
@@ -250,12 +259,11 @@ class CatDiningStation extends StatelessWidget {
       onTap: onTap,
       onDoubleTap: onDoubleTap,
       child: SizedBox(
-        width: 37,
-        height: 40,
+        width: 44,
+        height: 48,
         child: Center(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 1.5, vertical: 1.5),
-            // 互动高亮：柔光圆底，不再用"描边方块"（方块在餐垫上像按钮）
             decoration: BoxDecoration(
               color: active ? accent.withValues(alpha: 0.16) : Colors.transparent,
               borderRadius: BorderRadius.circular(PokoRadius.pill),
@@ -672,15 +680,152 @@ class _RipplePainter extends CustomPainter {
       oldDelegate.progress != progress;
 }
 
-/// 精致手绘迷你陶瓷猫粮碗（替代生硬 emoji 组合）
+/// 接地感手绘暖亚麻餐垫（融入插画木地板，告别漂浮白底卡片感）。
+class _DiningPlacematPainter extends CustomPainter {
+  final bool isNight;
+  const _DiningPlacematPainter({required this.isNight});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // 接触投影
+    final shadowRect = Rect.fromLTWH(3, 5, size.width - 6, size.height - 6);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(shadowRect, const Radius.circular(PokoRadius.lg)),
+      Paint()..color = Colors.black.withValues(alpha: isNight ? 0.30 : 0.13),
+    );
+    // 半透暖木亚麻底垫
+    final matRect = Rect.fromLTWH(1, 2, size.width - 2, size.height - 5);
+    final matRRect = RRect.fromRectAndRadius(matRect, const Radius.circular(PokoRadius.lg));
+    canvas.drawRRect(
+      matRRect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: isNight
+              ? [
+                  PokoPalette.night_surface_alt.withValues(alpha: 0.72),
+                  PokoPalette.night_surface.withValues(alpha: 0.68),
+                ]
+              : [
+                  PokoPalette.amber_100.withValues(alpha: 0.62),
+                  PokoPalette.orange_100.withValues(alpha: 0.56),
+                ],
+        ).createShader(matRect),
+    );
+    // 柔和轮廓描边
+    canvas.drawRRect(
+      matRRect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = isNight
+            ? PokoPalette.amber_400.withValues(alpha: 0.28)
+            : PokoPalette.amber_800.withValues(alpha: 0.30),
+    );
+    // 内圈针脚线
+    canvas.drawRRect(
+      matRRect.deflate(3.5),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.7
+        ..color = isNight
+            ? PokoPalette.amber_200.withValues(alpha: 0.16)
+            : PokoPalette.amber_700.withValues(alpha: 0.20),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _DiningPlacematPainter old) => old.isNight != isNight;
+}
+
+/// 精致手绘陶瓷小水碗（替代平面蓝色方块）。
+class _WaterDishPainter extends CustomPainter {
+  final bool isNight;
+  final bool active;
+
+  const _WaterDishPainter({required this.isNight, required this.active});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(w / 2, h - 2.2), width: w * 0.86, height: 4.5),
+      Paint()..color = Colors.black.withValues(alpha: isNight ? 0.34 : 0.14),
+    );
+
+    final bowlPath = Path()
+      ..moveTo(w * 0.08, h * 0.38)
+      ..quadraticBezierTo(w * 0.12, h * 0.90, w * 0.30, h * 0.90)
+      ..lineTo(w * 0.70, h * 0.90)
+      ..quadraticBezierTo(w * 0.88, h * 0.90, w * 0.92, h * 0.38)
+      ..close();
+    canvas.drawPath(
+      bowlPath,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: active
+              ? const [PokoPalette.sky_200, PokoPalette.sky_500]
+              : (isNight
+                  ? const [PokoPalette.slate_600, PokoPalette.slate_800]
+                  : const [PokoPalette.sky_100, PokoPalette.sky_300]),
+        ).createShader(Rect.fromLTWH(0, h * 0.35, w, h * 0.6)),
+    );
+    canvas.drawPath(
+      bowlPath,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.15
+        ..color = isNight ? PokoPalette.sky_300 : PokoPalette.amber_900.withValues(alpha: 0.72),
+    );
+
+    final rimRect = Rect.fromCenter(center: Offset(w / 2, h * 0.38), width: w * 0.84, height: h * 0.42);
+    canvas.drawOval(rimRect, Paint()..color = PokoPalette.cream);
+    canvas.drawOval(
+      rimRect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.9
+        ..color = isNight ? PokoPalette.slate_400 : PokoPalette.amber_900.withValues(alpha: 0.65),
+    );
+    // 清澈水面
+    final waterRect = rimRect.deflate(2.0);
+    canvas.drawOval(
+      waterRect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [PokoPalette.sky_300, PokoPalette.sky_500],
+        ).createShader(waterRect),
+    );
+    // 月牙反光
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(w * 0.38, h * 0.34), width: 7.5, height: 2.8),
+      Paint()..color = Colors.white.withValues(alpha: 0.78),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _WaterDishPainter old) =>
+      old.isNight != isNight || old.active != active;
+}
+
+/// 精致手绘迷你陶瓷猫粮碗（动态粮量 + 绘本描边）
 class _FoodBowlPainter extends CustomPainter {
   final bool isNight;
   final bool isHungry;
+  final bool isFull;
   final bool isActive;
 
   const _FoodBowlPainter({
     required this.isNight,
     required this.isHungry,
+    this.isFull = false,
     required this.isActive,
   });
 
@@ -695,12 +840,12 @@ class _FoodBowlPainter extends CustomPainter {
       Paint()..color = Colors.black.withValues(alpha: isNight ? 0.35 : 0.14),
     );
 
-    // 碗身（暖杏/珊瑚陶瓷）
+    // 碗身（暖杏/珊瑚陶瓷 + 暖棕绘本描边）
     final bowlPath = Path()
-      ..moveTo(w * 0.08, h * 0.42)
+      ..moveTo(w * 0.08, h * 0.40)
       ..quadraticBezierTo(w * 0.12, h * 0.90, w * 0.30, h * 0.90)
       ..lineTo(w * 0.70, h * 0.90)
-      ..quadraticBezierTo(w * 0.88, h * 0.90, w * 0.92, h * 0.42)
+      ..quadraticBezierTo(w * 0.88, h * 0.90, w * 0.92, h * 0.40)
       ..close();
     final bowlColors = isActive || isHungry
         ? const [PokoPalette.rose_300, PokoPalette.rose_500]
@@ -720,14 +865,14 @@ class _FoodBowlPainter extends CustomPainter {
       bowlPath,
       Paint()
         ..color = isActive || isHungry
-            ? PokoPalette.rose_600.withValues(alpha: 0.7)
-            : (isNight ? PokoPalette.slate_500 : PokoPalette.amber_600.withValues(alpha: 0.65))
+            ? PokoPalette.rose_700.withValues(alpha: 0.78)
+            : (isNight ? PokoPalette.slate_400 : PokoPalette.amber_900.withValues(alpha: 0.72))
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.9,
+        ..strokeWidth = 1.15,
     );
 
     // 碗沿椭圆高光
-    final rimRect = Rect.fromCenter(center: Offset(w / 2, h * 0.42), width: w * 0.84, height: h * 0.40);
+    final rimRect = Rect.fromCenter(center: Offset(w / 2, h * 0.40), width: w * 0.84, height: h * 0.42);
     canvas.drawOval(
       rimRect,
       Paint()..color = isNight ? PokoPalette.slate_700 : PokoPalette.cream,
@@ -737,15 +882,29 @@ class _FoodBowlPainter extends CustomPainter {
       Paint()..color = isNight ? PokoPalette.amber_900 : PokoPalette.amber_200,
     );
 
-    // 猫粮小颗粒堆（暖琥珀 + 深棕）
-    final kibbleCoords = <Offset>[
-      Offset(w * 0.32, h * 0.40),
-      Offset(w * 0.44, h * 0.31),
-      Offset(w * 0.56, h * 0.31),
-      Offset(w * 0.68, h * 0.40),
-      Offset(w * 0.42, h * 0.43),
-      Offset(w * 0.54, h * 0.42),
-    ];
+    // 动态猫粮小颗粒（饿了只剩 2 颗；正常中等；饱/投喂中堆满！）
+    final kibbleCoords = isHungry
+        ? <Offset>[
+            Offset(w * 0.40, h * 0.42),
+            Offset(w * 0.58, h * 0.40),
+          ]
+        : (isFull || isActive
+            ? <Offset>[
+                Offset(w * 0.30, h * 0.39),
+                Offset(w * 0.42, h * 0.28),
+                Offset(w * 0.56, h * 0.26),
+                Offset(w * 0.69, h * 0.38),
+                Offset(w * 0.38, h * 0.42),
+                Offset(w * 0.50, h * 0.35),
+                Offset(w * 0.60, h * 0.42),
+              ]
+            : <Offset>[
+                Offset(w * 0.33, h * 0.40),
+                Offset(w * 0.45, h * 0.32),
+                Offset(w * 0.57, h * 0.32),
+                Offset(w * 0.67, h * 0.40),
+                Offset(w * 0.46, h * 0.42),
+              ]);
     for (var i = 0; i < kibbleCoords.length; i++) {
       canvas.drawCircle(
         kibbleCoords[i],
@@ -761,15 +920,18 @@ class _FoodBowlPainter extends CustomPainter {
 
     // 碗前小肉垫徽章
     canvas.drawCircle(
-      Offset(w / 2, h * 0.72),
-      1.6,
-      Paint()..color = Colors.white.withValues(alpha: isNight ? 0.45 : 0.75),
+      Offset(w / 2, h * 0.70),
+      1.7,
+      Paint()..color = Colors.white.withValues(alpha: isNight ? 0.45 : 0.78),
     );
   }
 
   @override
   bool shouldRepaint(covariant _FoodBowlPainter old) =>
-      old.isNight != isNight || old.isHungry != isHungry || old.isActive != isActive;
+      old.isNight != isNight ||
+      old.isHungry != isHungry ||
+      old.isFull != isFull ||
+      old.isActive != isActive;
 }
 
 /// 精致手绘迷你猫罐头（搭配 🔔 召唤铃铛）

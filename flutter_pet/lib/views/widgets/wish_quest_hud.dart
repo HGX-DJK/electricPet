@@ -5,7 +5,10 @@ import '../../theme/poko_theme.dart';
 import '../../widgets/bouncy_touch_feedback.dart';
 
 /// 主画布轻浮心愿与探险状态条（独立监听 [ImmersionModel]，不拖累整树重建）。
-class WishQuestHud extends StatelessWidget {
+///
+/// 当有可领取奖励或探险归来/新明信片时，呼吸外光晕轻柔提醒；
+/// 空闲时自动停表，零额外帧开销。
+class WishQuestHud extends StatefulWidget {
   final ImmersionModel immersion;
   final bool isNight;
   final bool focusTimerVisible;
@@ -24,21 +27,72 @@ class WishQuestHud extends StatelessWidget {
   });
 
   @override
+  State<WishQuestHud> createState() => _WishQuestHudState();
+}
+
+class _WishQuestHudState extends State<WishQuestHud>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    );
+    widget.immersion.addListener(_syncPulse);
+    _syncPulse();
+  }
+
+  @override
+  void didUpdateWidget(covariant WishQuestHud oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.immersion != widget.immersion) {
+      oldWidget.immersion.removeListener(_syncPulse);
+      widget.immersion.addListener(_syncPulse);
+      _syncPulse();
+    }
+  }
+
+  void _syncPulse() {
+    final shouldPulse = widget.immersion.hasAnyDailyReward ||
+        widget.immersion.isExpeditionArrived ||
+        widget.immersion.unreadPostcards > 0;
+    if (shouldPulse && !_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    } else if (!shouldPulse && _pulse.isAnimating) {
+      _pulse.stop();
+      _pulse.value = 0.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.immersion.removeListener(_syncPulse);
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final isNight = widget.isNight;
     final t = context.poko(isNight);
     return Positioned(
-      top: focusTimerVisible ? 112 : 76,
+      top: widget.focusTimerVisible ? 112 : 76,
       left: 14,
       right: 58,
       child: AnimatedBuilder(
-        animation: immersion,
+        animation: Listenable.merge(<Listenable>[widget.immersion, _pulse]),
         builder: (context, _) {
-          final wish = immersion.activeWish;
-          final hasReward = immersion.hasAnyDailyReward;
-          final expActive = immersion.isExpeditionActive;
-          final expArrived = immersion.isExpeditionArrived;
-          final hasUnread = immersion.unreadPostcards > 0;
+          final im = widget.immersion;
+          final wish = im.activeWish;
+          final hasReward = im.hasAnyDailyReward;
+          final expActive = im.isExpeditionActive;
+          final expArrived = im.isExpeditionArrived;
+          final hasUnread = im.unreadPostcards > 0;
           final showExpAlert = expArrived || hasUnread;
+          final glow = _pulse.value;
 
           return Row(
             children: [
@@ -58,9 +112,20 @@ class WishQuestHud extends StatelessWidget {
                               : PokoPalette.amber_200.withValues(alpha: 0.88)),
                       width: hasReward ? 1.2 : 0.9,
                     ),
-                    boxShadow: PokoShadow.soft(
-                      isNight ? PokoTokens.night.shadow : PokoPalette.amber_900,
-                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: (hasReward
+                                ? PokoPalette.amber_400
+                                : (isNight
+                                    ? PokoTokens.night.shadow
+                                    : PokoPalette.amber_900))
+                            .withValues(
+                          alpha: hasReward ? 0.22 + glow * 0.24 : 0.10,
+                        ),
+                        blurRadius: hasReward ? 10 + glow * 6 : 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -69,48 +134,54 @@ class WishQuestHud extends StatelessWidget {
                         child: BouncyTouchFeedback(
                           key: const ValueKey('wish_hud_pill'),
                           scaleDown: 0.95,
-                          onTap: () => onWishTap(wish),
+                          onTap: () => widget.onWishTap(wish),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 6,
                               vertical: 3,
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  wish.emoji,
-                                  style: const TextStyle(fontSize: PokoFont.small),
-                                ),
-                                const SizedBox(width: 4),
-                                Flexible(
-                                  child: Text(
-                                    wish.prompt,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: PokoFont.tiny,
-                                      fontWeight: FontWeight.w600,
-                                      color: isNight
-                                          ? PokoPalette.slate_100
-                                          : PokoPalette.amber_900,
-                                    ),
-                                  ),
-                                ),
-                                if (wish.target > 1) ...[
-                                  const SizedBox(width: 4),
+                            child: AnimatedSwitcher(
+                              duration: PokoDuration.normal,
+                              switchInCurve: PokoCurves.standard,
+                              switchOutCurve: PokoCurves.exit,
+                              child: Row(
+                                key: ValueKey('${wish.id}_${wish.progress}'),
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
                                   Text(
-                                    '${wish.progress}/${wish.target}',
-                                    style: TextStyle(
-                                      fontSize: PokoFont.nano,
-                                      fontWeight: FontWeight.bold,
-                                      color: isNight
-                                          ? PokoPalette.amber_300
-                                          : PokoPalette.amber_600,
+                                    wish.emoji,
+                                    style: const TextStyle(fontSize: PokoFont.small),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      wish.prompt,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: PokoFont.tiny,
+                                        fontWeight: FontWeight.w600,
+                                        color: isNight
+                                            ? PokoPalette.slate_100
+                                            : PokoPalette.amber_900,
+                                      ),
                                     ),
                                   ),
+                                  if (wish.target > 1) ...[
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '${wish.progress}/${wish.target}',
+                                      style: TextStyle(
+                                        fontSize: PokoFont.nano,
+                                        fontWeight: FontWeight.bold,
+                                        color: isNight
+                                            ? PokoPalette.amber_300
+                                            : PokoPalette.amber_600,
+                                      ),
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         ),
@@ -118,7 +189,7 @@ class WishQuestHud extends StatelessWidget {
                       BouncyTouchFeedback(
                         key: const ValueKey('daily_quest_hud_btn'),
                         scaleDown: 0.9,
-                        onTap: onOpenQuests,
+                        onTap: widget.onOpenQuests,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
@@ -133,7 +204,7 @@ class WishQuestHud extends StatelessWidget {
                             borderRadius: BorderRadius.circular(PokoRadius.pill),
                           ),
                           child: Text(
-                            hasReward ? '🎁领奖' : '📋${immersion.completedQuestCount}/3',
+                            hasReward ? '🎁领奖' : '📋${im.completedQuestCount}/3',
                             style: TextStyle(
                               fontSize: PokoFont.nano,
                               fontWeight: FontWeight.bold,
@@ -155,7 +226,7 @@ class WishQuestHud extends StatelessWidget {
               BouncyTouchFeedback(
                 key: const ValueKey('expedition_hud_btn'),
                 scaleDown: 0.93,
-                onTap: onOpenExpedition,
+                onTap: widget.onOpenExpedition,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                   decoration: BoxDecoration(
@@ -174,11 +245,20 @@ class WishQuestHud extends StatelessWidget {
                                   : PokoPalette.amber_200.withValues(alpha: 0.88)),
                       width: 0.9,
                     ),
-                    boxShadow: PokoShadow.soft(
-                      showExpAlert
-                          ? PokoPalette.pink_500
-                          : (isNight ? PokoTokens.night.shadow : PokoPalette.amber_900),
-                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: (showExpAlert
+                                ? PokoPalette.pink_500
+                                : (isNight
+                                    ? PokoTokens.night.shadow
+                                    : PokoPalette.amber_900))
+                            .withValues(
+                          alpha: showExpAlert ? 0.28 + glow * 0.28 : 0.10,
+                        ),
+                        blurRadius: showExpAlert ? 10 + glow * 6 : 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -194,7 +274,7 @@ class WishQuestHud extends StatelessWidget {
                             : hasUnread
                                 ? '新信'
                                 : expActive
-                                    ? immersion.expeditionRemainingText
+                                    ? im.expeditionRemainingText
                                     : '探险',
                         style: TextStyle(
                           fontSize: PokoFont.tiny,
