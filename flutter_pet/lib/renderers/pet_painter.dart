@@ -3444,50 +3444,254 @@ class PetPainter extends CustomPainter {
     }
     if (headDeco == null || headDeco == 'none') return;
 
+    final inkColor = _storybookInkColor(model.skinId);
+    final inkOutline = Paint()
+      ..color = inkColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+
     if (headDeco == 'band_sport') {
-      // 🏃 元气运动发带 (Athletic Headband)
-      final bandCenter = Offset(headCenter.dx, headCenter.dy - 26);
-      final bandRect = Rect.fromCenter(center: bandCenter, width: 64, height: 13);
+      // 🏃 元气运动发带 (贴合波可圆穹额头的弧面织布发带 + 描边徽章 + 双层飘带)
+      final cx = headCenter.dx;
+      final cy = headCenter.dy;
 
-      // 发带主体活力橙红
-      final bandPaint = Paint()..color = const Color(0xFFEF4444);
-      canvas.drawRRect(RRect.fromRectAndRadius(bandRect, const Radius.circular(5)), bandPaint);
+      final bandPath = Path()
+        ..moveTo(cx - 45, cy - 30)
+        ..quadraticBezierTo(cx, cy - 37, cx + 45, cy - 30)
+        ..quadraticBezierTo(cx + 49, cy - 24, cx + 48, cy - 18)
+        ..quadraticBezierTo(cx, cy - 24, cx - 48, cy - 18)
+        ..quadraticBezierTo(cx - 49, cy - 24, cx - 45, cy - 30)
+        ..close();
 
-      // 上下双白运动纹
+      // 额头接触软阴影（让发带贴合在毛发上，而不是漂浮的红条）
+      canvas.drawPath(
+        bandPath.shift(const Offset(0, 3.0)),
+        Paint()..color = Colors.black.withValues(alpha: 0.14),
+      );
+
+      // 3D 圆柱织布横向渐变（左右微暗、中央受光）
+      final bandBounds = Rect.fromLTWH(cx - 50, cy - 38, 100, 22);
+      canvas.drawPath(
+        bandPath,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [
+              Color(0xFFC81E1E),
+              Color(0xFFEF4444),
+              Color(0xFFF87171),
+              Color(0xFFEF4444),
+              Color(0xFFC81E1E),
+            ],
+            stops: [0.0, 0.22, 0.5, 0.78, 1.0],
+          ).createShader(bandBounds),
+      );
+
+      // 裁切至发带内部绘制弧面高光、双奶油白运动滚边与两侧布褶
+      canvas.save();
+      canvas.clipPath(bandPath);
+      canvas.drawPath(
+        Path()
+          ..moveTo(cx - 46, cy - 31)
+          ..quadraticBezierTo(cx, cy - 38, cx + 46, cy - 31)
+          ..lineTo(cx + 46, cy - 26)
+          ..quadraticBezierTo(cx, cy - 33, cx - 46, cy - 26)
+          ..close(),
+        Paint()..color = Colors.white.withValues(alpha: 0.24),
+      );
       final stripePaint = Paint()
-        ..color = Colors.white
+        ..color = const Color(0xFFFFFBEB)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6;
-      canvas.drawLine(Offset(bandCenter.dx - 28, bandCenter.dy - 3), Offset(bandCenter.dx + 28, bandCenter.dy - 3), stripePaint);
-      canvas.drawLine(Offset(bandCenter.dx - 28, bandCenter.dy + 3), Offset(bandCenter.dx + 28, bandCenter.dy + 3), stripePaint);
+        ..strokeWidth = 1.7
+        ..strokeCap = StrokeCap.round;
+      canvas.drawPath(
+        Path()
+          ..moveTo(cx - 47, cy - 27.5)
+          ..quadraticBezierTo(cx, cy - 34.5, cx + 47, cy - 27.5),
+        stripePaint,
+      );
+      canvas.drawPath(
+        Path()
+          ..moveTo(cx - 48, cy - 21.0)
+          ..quadraticBezierTo(cx, cy - 27.5, cx + 48, cy - 21.0),
+        stripePaint,
+      );
+      // 两侧织布轻微拉伸褶痕
+      final creasePaint = Paint()
+        ..color = const Color(0xFF991B1B).withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..strokeCap = StrokeCap.round;
+      canvas.drawPath(
+        Path()
+          ..moveTo(cx - 35, cy - 29)
+          ..quadraticBezierTo(cx - 37, cy - 24, cx - 35, cy - 20),
+        creasePaint,
+      );
+      canvas.drawPath(
+        Path()
+          ..moveTo(cx + 35, cy - 29)
+          ..quadraticBezierTo(cx + 37, cy - 24, cx + 35, cy - 20),
+        creasePaint,
+      );
+      canvas.restore();
 
-      // 中央金色极速闪电 ⚡
-      final boltPaint = Paint()..color = const Color(0xFFFBBF24);
+      // 发带主轮廓描边
+      canvas.drawPath(bandPath, inkOutline);
+
+      // 中央立体圆形闪电徽章
+      final badgeCenter = Offset(cx, cy - 27.5);
+      canvas.drawCircle(
+        badgeCenter + const Offset(0, 1.5),
+        7.6,
+        Paint()..color = Colors.black.withValues(alpha: 0.16),
+      );
+      canvas.drawCircle(
+        badgeCenter,
+        7.2,
+        Paint()
+          ..shader = const RadialGradient(
+            center: Alignment(-0.3, -0.35),
+            colors: [Color(0xFFFFFBEB), Color(0xFFFDE68A)],
+          ).createShader(Rect.fromCircle(center: badgeCenter, radius: 7.2)),
+      );
+      canvas.drawCircle(
+        badgeCenter,
+        7.2,
+        Paint()
+          ..color = const Color(0xFFD97706)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+      canvas.drawCircle(
+        badgeCenter,
+        7.8,
+        Paint()
+          ..color = inkColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
+      );
       final boltPath = Path()
-        ..moveTo(bandCenter.dx + 1, bandCenter.dy - 5)
-        ..lineTo(bandCenter.dx - 4, bandCenter.dy)
-        ..lineTo(bandCenter.dx - 1, bandCenter.dy)
-        ..lineTo(bandCenter.dx - 2, bandCenter.dy + 5)
-        ..lineTo(bandCenter.dx + 4, bandCenter.dy - 1)
-        ..lineTo(bandCenter.dx + 1, bandCenter.dy - 1)
+        ..moveTo(badgeCenter.dx + 1.0, badgeCenter.dy - 4.8)
+        ..lineTo(badgeCenter.dx - 3.6, badgeCenter.dy + 0.3)
+        ..lineTo(badgeCenter.dx - 0.5, badgeCenter.dy + 0.3)
+        ..lineTo(badgeCenter.dx - 1.6, badgeCenter.dy + 4.8)
+        ..lineTo(badgeCenter.dx + 3.6, badgeCenter.dy - 0.8)
+        ..lineTo(badgeCenter.dx + 0.6, badgeCenter.dy - 0.8)
         ..close();
-      canvas.drawPath(boltPath, boltPaint);
+      canvas.drawPath(boltPath, Paint()..color = const Color(0xFFF59E0B));
+      canvas.drawPath(
+        boltPath,
+        Paint()
+          ..color = const Color(0xFF92400E)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0
+          ..strokeJoin = StrokeJoin.round,
+      );
 
-      // 左侧发带系带随风飘扬
-      final flutter = math.sin(animTime * 6.0) * 2.5;
-      final knotPaint = Paint()..color = const Color(0xFFDC2626);
-      canvas.drawCircle(Offset(bandCenter.dx - 29, bandCenter.dy), 3.2, knotPaint);
-      final ribbonTail = Path()
-        ..moveTo(bandCenter.dx - 29, bandCenter.dy)
-        ..quadraticBezierTo(bandCenter.dx - 36, bandCenter.dy + 4 + flutter, bandCenter.dx - 40, bandCenter.dy + 12 + flutter)
-        ..lineTo(bandCenter.dx - 36, bandCenter.dy + 12 + flutter)
+      // 左侧太阳穴立体绳结与双层随风飘带
+      final knotCenter = Offset(cx - 47, cy - 23);
+      final flutter = math.sin(animTime * 5.0) * 3.0;
+      final tailOutline = Paint()
+        ..color = inkColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.7
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round;
+      final tailPaint = Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [Color(0xFFEF4444), Color(0xFFDC2626), Color(0xFFB91C1C)],
+        ).createShader(Rect.fromLTWH(knotCenter.dx - 24, knotCenter.dy - 6, 26, 32));
+
+      // 较长下层飘带
+      final longTail = Path()
+        ..moveTo(knotCenter.dx - 1, knotCenter.dy + 1)
+        ..quadraticBezierTo(
+          knotCenter.dx - 12,
+          knotCenter.dy + 8 + flutter * 0.6,
+          knotCenter.dx - 18,
+          knotCenter.dy + 22 + flutter,
+        )
+        ..lineTo(knotCenter.dx - 11, knotCenter.dy + 20 + flutter * 0.8)
+        ..quadraticBezierTo(
+          knotCenter.dx - 6,
+          knotCenter.dy + 11 + flutter * 0.4,
+          knotCenter.dx + 2,
+          knotCenter.dy + 3,
+        )
         ..close();
-      canvas.drawPath(ribbonTail, knotPaint);
+      canvas.drawPath(longTail, tailPaint);
+      canvas.drawPath(
+        Path()
+          ..moveTo(knotCenter.dx - 2, knotCenter.dy + 4)
+          ..quadraticBezierTo(
+            knotCenter.dx - 9,
+            knotCenter.dy + 11 + flutter * 0.5,
+            knotCenter.dx - 14.5,
+            knotCenter.dy + 20 + flutter * 0.9,
+          ),
+        Paint()
+          ..color = const Color(0xFFFFFBEB).withValues(alpha: 0.72)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawPath(longTail, tailOutline);
 
+      // 较短上层俏皮飘带
+      final shortTail = Path()
+        ..moveTo(knotCenter.dx - 2, knotCenter.dy - 1)
+        ..quadraticBezierTo(
+          knotCenter.dx - 14,
+          knotCenter.dy - 2 + flutter * 0.7,
+          knotCenter.dx - 22,
+          knotCenter.dy + 7 + flutter * 1.1,
+        )
+        ..lineTo(knotCenter.dx - 16, knotCenter.dy + 10 + flutter * 0.9)
+        ..quadraticBezierTo(
+          knotCenter.dx - 9,
+          knotCenter.dy + 4 + flutter * 0.5,
+          knotCenter.dx,
+          knotCenter.dy + 2,
+        )
+        ..close();
+      canvas.drawPath(shortTail, tailPaint);
+      canvas.drawPath(shortTail, tailOutline);
+
+      // 圆润打结绳结
+      final knotRect = Rect.fromCenter(center: knotCenter, width: 11, height: 9.5);
+      canvas.drawOval(
+        knotRect,
+        Paint()
+          ..shader = const RadialGradient(
+            center: Alignment(-0.3, -0.3),
+            colors: [Color(0xFFF87171), Color(0xFFDC2626)],
+          ).createShader(knotRect),
+      );
+      canvas.drawCircle(
+        knotCenter + const Offset(-1.8, -1.6),
+        1.5,
+        Paint()..color = Colors.white.withValues(alpha: 0.55),
+      );
+      canvas.drawOval(
+        knotRect,
+        Paint()
+          ..color = inkColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8,
+      );
     } else if (headDeco == 'gold_crown_sparkle') {
-      // 👑 专属·璀璨星辉皇冠 (羁绊4阶专属装扮：五峰纯金大王冠 + 红蓝星钻 + 环绕微光星尘)
-      final crownCenter = Offset(headCenter.dx, headCenter.dy - 48);
-      final goldPaint = Paint()..color = const Color(0xFFFBBF24);
+      // 👑 专属·璀璨星辉皇冠 (羁绊4阶专属装扮：立体金属渐变 + 接触阴影 + 描边宝石)
+      final crownCenter = Offset(headCenter.dx, headCenter.dy - 46);
+      canvas.drawOval(
+        Rect.fromCenter(center: crownCenter + const Offset(0, 2), width: 46, height: 9),
+        Paint()..color = Colors.black.withValues(alpha: 0.14),
+      );
       final crownBase = Path()
         ..moveTo(crownCenter.dx - 24, crownCenter.dy)
         ..lineTo(crownCenter.dx - 26, crownCenter.dy - 22)
@@ -3497,30 +3701,55 @@ class PetPainter extends CustomPainter {
         ..lineTo(crownCenter.dx + 26, crownCenter.dy - 22)
         ..lineTo(crownCenter.dx + 24, crownCenter.dy)
         ..close();
-      canvas.drawPath(crownBase, goldPaint);
+      canvas.drawPath(
+        crownBase,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [Color(0xFFD97706), Color(0xFFFDE68A), Color(0xFFF59E0B), Color(0xFFB45309)],
+          ).createShader(Rect.fromCenter(center: crownCenter + const Offset(0, -14), width: 52, height: 30)),
+      );
+      canvas.drawPath(crownBase, inkOutline);
 
-      final rimPaint = Paint()
-        ..color = const Color(0xFFD97706)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0;
-      canvas.drawPath(crownBase, rimPaint);
+      // 底部镶金饰边
+      final bandRRect = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(crownCenter.dx, crownCenter.dy - 2), width: 48, height: 6),
+        const Radius.circular(3),
+      );
+      canvas.drawRRect(bandRRect, Paint()..color = const Color(0xFFF59E0B));
+      canvas.drawRRect(bandRRect, inkOutline);
 
-      // 顶峰三颗闪耀红钻
-      canvas.drawCircle(Offset(crownCenter.dx, crownCenter.dy - 28), 3.6, Paint()..color = const Color(0xFFEF4444));
-      canvas.drawCircle(Offset(crownCenter.dx - 26, crownCenter.dy - 22), 2.8, Paint()..color = const Color(0xFF3B82F6));
-      canvas.drawCircle(Offset(crownCenter.dx + 26, crownCenter.dy - 22), 2.8, Paint()..color = const Color(0xFF3B82F6));
+      // 顶峰三颗闪耀宝石（带描边与白点高光）
+      for (final jewel in [
+        (Offset(crownCenter.dx, crownCenter.dy - 28), 3.8, const Color(0xFFEF4444)),
+        (Offset(crownCenter.dx - 26, crownCenter.dy - 22), 3.0, const Color(0xFF3B82F6)),
+        (Offset(crownCenter.dx + 26, crownCenter.dy - 22), 3.0, const Color(0xFF3B82F6)),
+      ]) {
+        canvas.drawCircle(jewel.$1, jewel.$2, Paint()..color = jewel.$3);
+        canvas.drawCircle(jewel.$1 + const Offset(-0.9, -0.9), jewel.$2 * 0.34, Paint()..color = Colors.white.withValues(alpha: 0.85));
+        canvas.drawCircle(
+          jewel.$1,
+          jewel.$2,
+          Paint()
+            ..color = inkColor
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.4,
+        );
+      }
 
       // 皇冠环绕微光星尘
       final starAngle = animTime * 3.5;
       final starX = crownCenter.dx + math.cos(starAngle) * 28.0;
       final starY = crownCenter.dy - 16.0 + math.sin(starAngle) * 7.0;
-      canvas.drawCircle(Offset(starX, starY), 2.2, Paint()..color = Colors.white);
+      canvas.drawCircle(Offset(starX, starY), 2.4, Paint()..color = Colors.white);
     } else if (headDeco == 'crown') {
       // 👑 璀璨金冠
-      final crownCenter = Offset(headCenter.dx, headCenter.dy - 46);
-      final goldPaint = Paint()
-        ..color = const Color(0xFFF59E0B)
-        ..style = PaintingStyle.fill;
+      final crownCenter = Offset(headCenter.dx, headCenter.dy - 45);
+      canvas.drawOval(
+        Rect.fromCenter(center: crownCenter + const Offset(0, 2), width: 42, height: 8),
+        Paint()..color = Colors.black.withValues(alpha: 0.14),
+      );
       final crownBase = Path()
         ..moveTo(crownCenter.dx - 22, crownCenter.dy)
         ..lineTo(crownCenter.dx - 24, crownCenter.dy - 18)
@@ -3530,38 +3759,58 @@ class PetPainter extends CustomPainter {
         ..lineTo(crownCenter.dx + 24, crownCenter.dy - 18)
         ..lineTo(crownCenter.dx + 22, crownCenter.dy)
         ..close();
-      canvas.drawPath(crownBase, goldPaint);
-
-      final rimPaint = Paint()
-        ..color = const Color(0xFFD97706)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0;
-      canvas.drawPath(crownBase, rimPaint);
-
-      // 皇冠底圈饰带
-      final bandPaint = Paint()..color = const Color(0xFFB45309);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset(crownCenter.dx, crownCenter.dy - 1), width: 44, height: 5),
-          const Radius.circular(2.5),
-        ),
-        bandPaint,
+      canvas.drawPath(
+        crownBase,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [Color(0xFFD97706), Color(0xFFFCD34D), Color(0xFFF59E0B), Color(0xFFB45309)],
+          ).createShader(Rect.fromCenter(center: crownCenter + const Offset(0, -12), width: 48, height: 24)),
       );
+      canvas.drawPath(crownBase, inkOutline);
 
-      // 三颗宝石 (中红，左绿，右蓝)
-      canvas.drawCircle(Offset(crownCenter.dx, crownCenter.dy - 23), 3.2, Paint()..color = const Color(0xFFEF4444));
-      canvas.drawCircle(Offset(crownCenter.dx - 23, crownCenter.dy - 17), 2.5, Paint()..color = const Color(0xFF10B981));
-      canvas.drawCircle(Offset(crownCenter.dx + 23, crownCenter.dy - 17), 2.5, Paint()..color = const Color(0xFF0284C7));
+      final bandRRect = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(crownCenter.dx, crownCenter.dy - 1), width: 44, height: 5.5),
+        const Radius.circular(2.7),
+      );
+      canvas.drawRRect(bandRRect, Paint()..color = const Color(0xFFB45309));
+      canvas.drawRRect(bandRRect, inkOutline);
+
+      for (final jewel in [
+        (Offset(crownCenter.dx, crownCenter.dy - 23), 3.3, const Color(0xFFEF4444)),
+        (Offset(crownCenter.dx - 23, crownCenter.dy - 17), 2.7, const Color(0xFF10B981)),
+        (Offset(crownCenter.dx + 23, crownCenter.dy - 17), 2.7, const Color(0xFF0284C7)),
+      ]) {
+        canvas.drawCircle(jewel.$1, jewel.$2, Paint()..color = jewel.$3);
+        canvas.drawCircle(jewel.$1 + const Offset(-0.8, -0.8), jewel.$2 * 0.34, Paint()..color = Colors.white.withValues(alpha: 0.85));
+        canvas.drawCircle(
+          jewel.$1,
+          jewel.$2,
+          Paint()
+            ..color = inkColor
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.3,
+        );
+      }
     } else if (headDeco == 'wizard_hat') {
       // 🧙‍♂️ 魔法巫师帽
       final baseCenter = Offset(headCenter.dx, headCenter.dy - 44);
-      final hatPaint = Paint()..color = const Color(0xFF312E81);
-      final hatGold = Paint()..color = const Color(0xFFFBBF24);
+      final hatGrad = Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Color(0xFF1E1B4B), Color(0xFF4338CA), Color(0xFF312E81)],
+        ).createShader(Rect.fromCenter(center: baseCenter + const Offset(0, -24), width: 58, height: 64));
 
-      // 帽檐
-      canvas.drawOval(Rect.fromCenter(center: baseCenter, width: 56, height: 14), hatPaint);
+      canvas.drawOval(
+        Rect.fromCenter(center: baseCenter + const Offset(0, 3), width: 56, height: 12),
+        Paint()..color = Colors.black.withValues(alpha: 0.16),
+      );
+      final brimRect = Rect.fromCenter(center: baseCenter, width: 58, height: 14);
+      canvas.drawOval(brimRect, hatGrad);
+      canvas.drawOval(brimRect, inkOutline);
 
-      // 尖帽身
       final cone = Path()
         ..moveTo(baseCenter.dx - 18, baseCenter.dy - 2)
         ..cubicTo(
@@ -3575,25 +3824,40 @@ class PetPainter extends CustomPainter {
           baseCenter.dx + 18, baseCenter.dy - 2,
         )
         ..close();
-      canvas.drawPath(cone, hatPaint);
+      canvas.drawPath(cone, hatGrad);
+      canvas.drawPath(cone, inkOutline);
 
-      final ribbonPaint = Paint()
-        ..color = const Color(0xFFF59E0B)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.5;
-      canvas.drawLine(Offset(baseCenter.dx - 17, baseCenter.dy - 3), Offset(baseCenter.dx + 17, baseCenter.dy - 3), ribbonPaint);
-      canvas.drawCircle(Offset(baseCenter.dx + 22, baseCenter.dy - 58), 3.2, hatGold);
+      // 弧形金色帽带与星徽
+      canvas.drawPath(
+        Path()
+          ..moveTo(baseCenter.dx - 17, baseCenter.dy - 3)
+          ..quadraticBezierTo(baseCenter.dx, baseCenter.dy - 7, baseCenter.dx + 17, baseCenter.dy - 3),
+        Paint()
+          ..color = const Color(0xFFF59E0B)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.8
+          ..strokeCap = StrokeCap.round,
+      );
+      final tipCenter = Offset(baseCenter.dx + 22, baseCenter.dy - 58);
+      canvas.drawCircle(tipCenter, 3.6, Paint()..color = const Color(0xFFFBBF24));
+      canvas.drawCircle(tipCenter, 3.6, inkOutline);
     } else if (headDeco == 'straw_hat') {
       // 👒 田园草帽
       final baseCenter = Offset(headCenter.dx, headCenter.dy - 44);
-      final strawColor = Paint()..color = const Color(0xFFFDE047);
-      final strawDark = Paint()
-        ..color = const Color(0xFFCA8A04)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5;
+      canvas.drawOval(
+        Rect.fromCenter(center: baseCenter + const Offset(0, 3), width: 62, height: 14),
+        Paint()..color = Colors.black.withValues(alpha: 0.14),
+      );
+      final strawGrad = Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFEF08A), Color(0xFFFDE047), Color(0xFFEAB308)],
+        ).createShader(Rect.fromCenter(center: baseCenter + const Offset(0, -10), width: 64, height: 34));
 
-      canvas.drawOval(Rect.fromCenter(center: baseCenter, width: 62, height: 16), strawColor);
-      canvas.drawOval(Rect.fromCenter(center: baseCenter, width: 62, height: 16), strawDark);
+      final brimRect = Rect.fromCenter(center: baseCenter, width: 64, height: 16);
+      canvas.drawOval(brimRect, strawGrad);
+      canvas.drawOval(brimRect, inkOutline);
 
       final dome = Path()
         ..moveTo(baseCenter.dx - 18, baseCenter.dy)
@@ -3603,18 +3867,19 @@ class PetPainter extends CustomPainter {
           baseCenter.dx + 18, baseCenter.dy,
         )
         ..close();
-      canvas.drawPath(dome, strawColor);
-      canvas.drawPath(dome, strawDark);
+      canvas.drawPath(dome, strawGrad);
+      canvas.drawPath(dome, inkOutline);
 
-      final ribbon = Paint()..color = const Color(0xFFEF4444);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset(baseCenter.dx, baseCenter.dy - 2), width: 36, height: 4),
-          const Radius.circular(2),
-        ),
-        ribbon,
+      final ribbonRRect = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(baseCenter.dx, baseCenter.dy - 2), width: 36, height: 5),
+        const Radius.circular(2.5),
       );
-      canvas.drawLine(Offset(baseCenter.dx + 18, baseCenter.dy), Offset(baseCenter.dx + 26, baseCenter.dy + 12), ribbon..style = PaintingStyle.stroke..strokeWidth = 2.5);
+      canvas.drawRRect(ribbonRRect, Paint()..color = const Color(0xFFEF4444));
+      canvas.drawRRect(ribbonRRect, Paint()..color = inkColor..style = PaintingStyle.stroke..strokeWidth = 1.4);
+      final tail = Path()
+        ..moveTo(baseCenter.dx + 18, baseCenter.dy - 1)
+        ..quadraticBezierTo(baseCenter.dx + 24, baseCenter.dy + 4, baseCenter.dx + 26, baseCenter.dy + 12);
+      canvas.drawPath(tail, Paint()..color = const Color(0xFFEF4444)..style = PaintingStyle.stroke..strokeWidth = 3.2..strokeCap = StrokeCap.round);
     } else if (headDeco == 'sailor_cap') {
       // ⚓ 蔚蓝水手帽
       final baseCenter = Offset(headCenter.dx, headCenter.dy - 44);
