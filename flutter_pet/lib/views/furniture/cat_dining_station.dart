@@ -53,26 +53,24 @@ class CatDiningStation extends StatelessWidget {
   Widget _buildBlendedTray() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+      // 去面板感：原来是深棕渐变 + 深描边 + 黑影，在地板上像一块 UI 工具栏。
+      // 现在改成与地板同色系的**浅色餐垫**：暖奶油底 + 1px 暖描边 + 轻阴影。
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: isNight
-              ? const [Color(0xFF5A4230), Color(0xFF3F2D20)]
-              : const [Color(0xFFE9CDA6), Color(0xFFD4AE80)],
+              ? [PokoPalette.night_surface_alt, PokoPalette.night_surface]
+              : [PokoPalette.cream, PokoPalette.amber_100],
         ),
-        borderRadius: BorderRadius.circular(PokoRadius.md),
+        borderRadius: BorderRadius.circular(PokoRadius.lg),
         border: Border.all(
-          color: isNight ? PokoPalette.amber_900 : PokoPalette.amber_700,
-          width: 1.2,
+          color: isNight ? PokoPalette.night_border : PokoPalette.amber_200,
+          width: 1,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isNight ? 0.42 : 0.24),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        boxShadow: PokoShadow.soft(
+          isNight ? PokoPalette.ink : PokoPalette.amber_900,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -100,8 +98,9 @@ class CatDiningStation extends StatelessWidget {
                     const SizedBox(height: 1),
                     Text(
                       showFoodTray ? '投喂中' : '食碗',
+                      maxLines: 1,
                       style: TextStyle(
-                        fontSize: PokoFont.micro,
+                        fontSize: PokoFont.microSm,
                         fontWeight: FontWeight.bold,
                         color: showFoodTray
                             ? (isNight ? PokoPalette.rose_300 : PokoPalette.rose_700)
@@ -121,7 +120,7 @@ class CatDiningStation extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                           decoration: BoxDecoration(
                             gradient: const LinearGradient(
-                              colors: [PokoPalette.red_500, Color(0xFFF97316)],
+                              colors: [PokoPalette.red_500, PokoPalette.orange_500],
                             ),
                             borderRadius: BorderRadius.circular(PokoRadius.xs),
                           ),
@@ -153,8 +152,11 @@ class CatDiningStation extends StatelessWidget {
                 const SizedBox(height: 1),
                 Text(
                   isDrinking ? '舔水中' : (isWaterRippling ? '波光粼粼' : '水碗'),
+                  maxLines: 1,
                   style: TextStyle(
-                    fontSize: PokoFont.micro,
+                    // ⚠️ 只能用 microSm(9)：这一格只有 38px 宽，
+                    // 「波光粼粼」四个字在 tiny(10) 下会换成两行、把托盘撑爆。
+                    fontSize: PokoFont.microSm,
                     fontWeight: FontWeight.bold,
                     color: (isWaterRippling || isDrinking)
                         ? (isNight ? PokoPalette.sky_200 : PokoPalette.sky_800)
@@ -184,8 +186,9 @@ class CatDiningStation extends StatelessWidget {
                 const SizedBox(height: 1),
                 Text(
                   '敲罐',
+                  maxLines: 1,
                   style: TextStyle(
-                    fontSize: PokoFont.micro,
+                    fontSize: PokoFont.microSm,
                     fontWeight: FontWeight.bold,
                     color: isNight ? PokoPalette.amber_100 : PokoPalette.amber_900,
                   ),
@@ -218,13 +221,10 @@ class CatDiningStation extends StatelessWidget {
         child: Center(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+            // 互动高亮：柔光圆底，不再用"描边方块"（方块在餐垫上像按钮）
             decoration: BoxDecoration(
-              color: active ? accent.withValues(alpha: 0.18) : Colors.transparent,
-              borderRadius: BorderRadius.circular(PokoRadius.sm),
-              border: Border.all(
-                color: active ? accent : Colors.transparent,
-                width: 1.2,
-              ),
+              color: active ? accent.withValues(alpha: 0.16) : Colors.transparent,
+              borderRadius: BorderRadius.circular(PokoRadius.pill),
             ),
             child: child,
           ),

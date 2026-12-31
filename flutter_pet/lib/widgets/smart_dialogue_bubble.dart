@@ -27,7 +27,7 @@ class SmartDialogueBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.poko(isNight);
-    final bubbleWidth = math.min(236.0, screenSize.width - 96.0);
+    final bubbleWidth = math.min(216.0, screenSize.width - 88.0);
     // 水平居中对齐猫咪；当左侧食碗展开微气泡时，气泡自动靠右避让就餐角
     double bubbleLeft = (petX - bubbleWidth / 2).clamp(46.0, screenSize.width - bubbleWidth - 46.0);
     if (showFoodTray) {
@@ -83,21 +83,24 @@ class SmartDialogueBubble extends StatelessWidget {
                     painter: BubbleTailPainter(
                       isNight: isNight,
                       pointingUp: true,
-                      fillColor: t.surface.withValues(alpha: 0.96),
-                      borderColor: t.border,
+                      fillColor: _bubbleFill(t),
+                      borderColor: Colors.transparent,
                     ),
                   ),
                 ),
 
               // 主气泡容器 (附带文本切换弹性弹出动效)
+              //
+              // 去面板感：不再画 1px 硬描边，改成暖奶油无描边 + 单一柔和阴影，
+              // 圆角放大到 28 —— 之前白底 + 描边 + 直角感太像"弹窗卡片"，
+              // 压在插画房间中央很突兀。
               Container(
                 width: bubbleWidth,
                 padding: const EdgeInsets.symmetric(
-                    horizontal: PokoSpacing.lg, vertical: PokoSpacing.md),
+                    horizontal: PokoSpacing.md + 2, vertical: PokoSpacing.sm + 2),
                 decoration: BoxDecoration(
-                  color: t.surface.withValues(alpha: 0.96),
-                  borderRadius: BorderRadius.circular(PokoRadius.lg),
-                  border: Border.all(color: t.border, width: 1),
+                  color: _bubbleFill(t),
+                  borderRadius: BorderRadius.circular(PokoRadius.xl),
                   boxShadow: PokoShadow.card(t.shadow),
                 ),
                 child: AnimatedSwitcher(
@@ -112,16 +115,20 @@ class SmartDialogueBubble extends StatelessWidget {
                     key: ValueKey(currentDialogue),
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(isNight ? '✨' : '💬', style: const TextStyle(fontSize: PokoFont.bodyMd)),
+                      Icon(
+                        Icons.pets_rounded,
+                        size: PokoFont.bodyMd,
+                        color: isNight ? PokoPalette.indigo_300 : PokoPalette.amber_600,
+                      ),
                       const SizedBox(width: PokoSpacing.sm),
                       Expanded(
                         child: Text(
                           currentDialogue,
                           style: TextStyle(
-                            fontSize: PokoFont.body,
+                            fontSize: PokoFont.bodyMd,
                             color: t.textPrimary,
                             fontWeight: FontWeight.w500,
-                            height: 1.4,
+                            height: 1.45,
                           ),
                           // 最多 4 行：气泡高度有上限，才不会顶出屏幕顶部
                           maxLines: 4,
@@ -142,8 +149,8 @@ class SmartDialogueBubble extends StatelessWidget {
                     painter: BubbleTailPainter(
                       isNight: isNight,
                       pointingUp: false,
-                      fillColor: t.surface.withValues(alpha: 0.96),
-                      borderColor: t.border,
+                      fillColor: _bubbleFill(t),
+                      borderColor: Colors.transparent,
                     ),
                   ),
                 ),
@@ -153,6 +160,11 @@ class SmartDialogueBubble extends StatelessWidget {
       ),
     );
   }
+
+  /// 气泡底色：白天暖奶油（与插画房间同调），夜间走深色 surface。
+  Color _bubbleFill(PokoTokens t) => isNight
+      ? t.surface.withValues(alpha: 0.94)
+      : PokoPalette.cream.withValues(alpha: 0.97);
 }
 
 /// 气泡在房间 Stack 内的锚点委托。

@@ -144,20 +144,17 @@ class BottomFloatingBar extends StatelessWidget {
                   horizontal: isCompact ? 6 : (isLargeScreen ? 10 : 8),
                   vertical: isCompact ? 5.5 : (isLargeScreen ? 7 : 6),
                 ),
+                // 与顶岛同一套语言：暖奶油底 + 1px 暖描边 + 柔和阴影
                 decoration: BoxDecoration(
-                  color: t.surface.withValues(alpha: isNight ? 0.92 : 0.96),
+                  color: isNight
+                      ? t.surface.withValues(alpha: 0.92)
+                      : PokoPalette.cream.withValues(alpha: 0.96),
                   borderRadius: BorderRadius.circular(PokoRadius.pill),
                   border: Border.all(
-                    color: t.border.withValues(alpha: isNight ? 0.45 : 0.7),
+                    color: isNight ? t.border : PokoPalette.amber_200,
                     width: 1,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: isNight ? 0.28 : 0.08),
-                      blurRadius: 18,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  boxShadow: PokoShadow.soft(t.shadow),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -217,12 +214,12 @@ class _DockItem extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Container(
-          padding: EdgeInsets.all(primary ? 2 : 4),
+          padding: EdgeInsets.all(primary ? 2 : 5),
           decoration: primary
               ? null
               : BoxDecoration(
                   color: accentColor.withValues(alpha: isNight ? 0.18 : 0.12),
-                  borderRadius: BorderRadius.circular(PokoRadius.xs),
+                  shape: BoxShape.circle,
                 ),
           child: Icon(
             iconData,
