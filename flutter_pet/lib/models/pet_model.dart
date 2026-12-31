@@ -576,13 +576,6 @@ class PetModel extends ChangeNotifier {
   /// 当前阶段的体型缩放系数
   double get growthScale => growthStageInfo['scale'] as double;
 
-  /// 距离下一阶段还差几级（0 = 已到最终阶段）
-  int get levelsToNextGrowthStage {
-    final next = growthStage + 1;
-    if (next >= growthStages.length) return 0;
-    return (growthStages[next]['minLevel'] as int) - level;
-  }
-
   /// 每日才艺 / 小游戏奖励次数上限（防止无限刷）
   static const int dailyTalentRewardCap = 12;
   static const int dailyMinigameRewardCap = 10;
@@ -595,6 +588,20 @@ class PetModel extends ChangeNotifier {
   static int _todayKey() {
     final now = DateTime.now();
     return now.year * 10000 + now.month * 100 + now.day;
+  }
+
+  /// 今日小游戏剩余奖励局数。
+  ///
+  /// 跨天自动重置 —— 计数以前只在 [settleMinigame] 里重置，
+  /// 于是新的一天第一次打开面板会显示「0 / 10」，玩家以为今天的奖励已经没了。
+  int get minigameRewardsLeft {
+    final today = _todayKey();
+    if (minigameRewardDay != today) {
+      minigameRewardDay = today;
+      minigameRewardsToday = 0;
+    }
+    final left = dailyMinigameRewardCap - minigameRewardsToday;
+    return left < 0 ? 0 : left;
   }
 
   /// 才艺点播奖励：玩家亲手点播才给，每日封顶后只播动画不再给数值。
@@ -624,12 +631,7 @@ class PetModel extends ChangeNotifier {
   /// 小游戏结算（猜拳 / 骰子）。result: 'win' | 'draw' | 'lose'。
   /// 每日奖励封顶后仍然能玩，但不再发奖。
   Map<String, num> settleMinigame(String result) {
-    final today = _todayKey();
-    if (minigameRewardDay != today) {
-      minigameRewardDay = today;
-      minigameRewardsToday = 0;
-    }
-    final rewarded = minigameRewardsToday < dailyMinigameRewardCap;
+    final rewarded = minigameRewardsLeft > 0;
     if (rewarded) minigameRewardsToday++;
 
     var coinsGain = 0;
@@ -656,6 +658,9 @@ class PetModel extends ChangeNotifier {
       moodGain = 0.0;
     }
 
+    // 诚实回显：返回**实际**心情差值，而不是标称增量。
+    // 封顶或心情已满时两者不一样，面板却会照着标称值告诉玩家「心情 +6」。
+    final moodBefore = mood;
     coins += coinsGain;
     mood = (mood + moodGain).clamp(0.0, 100.0);
     if (expGain > 0) {
@@ -667,7 +672,7 @@ class PetModel extends ChangeNotifier {
     return {
       'coins': coinsGain,
       'exp': expGain,
-      'mood': moodGain,
+      'mood': mood - moodBefore,
       'rewarded': rewarded ? 1 : 0,
     };
   }
@@ -1078,6 +1083,20 @@ class PetModel extends ChangeNotifier {
     if (isGachaItem(habitat) && !unlockedItems.contains(habitat)) {
       unlockedItems.add(habitat);
     }
+  }
+
+  /// 以合法途径签发一件奖池物品（羁绊里程碑等）。返回是否新签发。
+  ///
+  /// 羁绊弹窗此前直接 setDecoration 戴上 UR 皇冠：弹窗能绕过衣橱的锁，
+  /// 读档时 [_grandfatherEquippedItems] 又把它永久补签成「抽到过」，
+  /// 扭蛋还会按重复件退款 —— 等于白送。先签发再穿戴就没有这个洞。
+  bool grantItemIfGacha(String id) {
+    if (!isGachaItem(id)) return false;
+    if (unlockedItems.contains(id)) return false;
+    unlockedItems.add(id);
+    notifyListeners();
+    saveToDisk();
+    return true;
   }
 
   /// 赛博盲盒抽卡系统 (单抽 / 十连保底 SSR/UR)

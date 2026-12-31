@@ -1445,6 +1445,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _motionTick.dispose();
     _tiltNotifier.dispose();
     _beckonTimer?.cancel();
+    _throwGlideTimer?.cancel();
     for (final timer in _oneShotTimers) {
       timer.cancel();
     }
@@ -2126,6 +2127,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                         child: ElevatedButton.icon(
                           onPressed: () {
                             Navigator.pop(ctx);
+                            // 羁绊 4 阶是这件 UR 奖池物品的合法获取途径：先签发再穿戴，
+                            // 否则弹窗能绕过衣橱的锁、读档时又会被补签成「抽到过」。
+                            widget.petModel.grantItemIfGacha('gold_crown_sparkle');
                             setState(() {
                               final cur = widget.petModel.decorations['head'];
                               widget.petModel.setDecoration('head', cur == 'gold_crown_sparkle' ? 'none' : 'gold_crown_sparkle');
@@ -2466,6 +2470,16 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
   /// 抛掷惯性滑行：按松手速度继续移动并衰减，落地后回到待机。
   ///
   /// 位置更新走 [_motionTick] 局部刷新，不触发整树重建。
+  /// 收口抛掷滑行：任何新动作 / 行走 / 入睡都要先停掉它，
+  /// 否则滑行会继续改 _petX/_petY，把刚播的动作拖走（dispose 也要取消，避免泄漏）。
+  void _cancelThrowGlide() {
+    _throwGlideTimer?.cancel();
+    _throwGlideTimer = null;
+    if (mounted && !_isDragging && _state == 'DANGLING') {
+      setState(() => _state = 'IDLE');
+    }
+  }
+
   void _startThrowGlide(double vx, double vy, Size screenSize) {
     _throwGlideTimer?.cancel();
     var curVx = vx * 16.0;
@@ -2477,8 +2491,11 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         return;
       }
       ticks++;
+      // 上下边界与拖拽保持一致（minSafeY = 130），否则滑行会把猫塞到顶岛下面。
+      final maxGlideY =
+          math.max(190.0, screenSize.height - _lastVerticalInset - 140.0);
       _petX = (_petX + curVx).clamp(35.0, screenSize.width - 35.0);
-      _petY = (_petY + curVy).clamp(90.0, screenSize.height - 110.0);
+      _petY = (_petY + curVy).clamp(130.0, maxGlideY);
       if (curVx.abs() > 0.5) _facingLeft = curVx < 0;
       _motionTick.value++;
       curVx *= 0.90;
@@ -2497,6 +2514,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
   }
 
   void _playAction(String actionId, {bool playerTriggered = false}) {
+    _cancelThrowGlide();
     _idleSeconds = 0;
     _stopRoaming();
     if (actionId == 'PLAY_YARN') {
@@ -2564,18 +2582,6 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
     _showDialogueBubble(msg, duration: const Duration(seconds: 5));
     _spawnParticles(Offset(_petX, _petY - 40), emoji: actionEmojis[actionId], count: 1);
 
-    // 才艺接数值：只有玩家亲手点播才给奖励（自主待机动作不给），每日封顶
-    if (playerTriggered) {
-      final reward = widget.petModel.rewardTalentPlay();
-      final capped = (reward['capped'] ?? 0) != 0;
-      final expGain = (reward['exp'] ?? 0).toInt();
-      _spawnTextParticle(
-        Offset(_petX - 30, _petY - 62),
-        capped ? '今日才艺奖励已满' : '+$expGain 经验',
-        capped ? PokoPalette.slate_500 : PokoPalette.amber_500,
-      );
-    }
-
     _actionTimer?.cancel();
     _actionTimer = Timer(const Duration(milliseconds: 5200), () {
       if (mounted && _state == actionId) {
@@ -2587,6 +2593,20 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
         });
       }
     });
+
+    // 才艺接数值：只有玩家亲手点播才给奖励（自主待机动作不给），每日封顶。
+    // ⚠️ 必须放在动作计时器**之后**：奖励里的 addExp 可能触发升级 / 蜕变仪式，
+    // 那些回调会重入 _playAction 并覆盖 _actionTimer —— 放在前面会把仪式的收尾计时器取消掉。
+    if (playerTriggered) {
+      final reward = widget.petModel.rewardTalentPlay();
+      final capped = (reward['capped'] ?? 0) != 0;
+      final expGain = (reward['exp'] ?? 0).toInt();
+      _spawnTextParticle(
+        Offset(_petX - 30, _petY - 62),
+        capped ? '今日才艺奖励已满' : '+$expGain 经验',
+        capped ? PokoPalette.slate_500 : PokoPalette.amber_500,
+      );
+    }
   }
 
   /// 自主生活与房间 2.5D 深度漫步系统 (Autonomous Living & 2.5D Roaming)
@@ -2781,6 +2801,7 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
   /// 启动 2.5D 小碎步全向漫步巡视（路线 1 实景固定机位下直接在暖绒地毯原地切换对应互动，告别横移漂浮感）
   void _startWalkingTo(double targetX, double targetY, String targetName, String msg) {
     if (!mounted) return;
+    _cancelThrowGlide();
     // 此前睡着 / 被拎着时点家具是**静默失败**，玩家点了没有任何反应
     if (_isDragging) {
       _showDialogueBubble('波可正被拎在手里呢，先把它放下来吧~ 🐾');
@@ -4158,11 +4179,21 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
   }
 
   /// 维度一：部位差异化触感与猫咪打呼噜反应
-  void _handleBodyPartTouch(Offset localPos, Size screenSize) {
+  void _handleBodyPartTouch(Offset rawLocalPos, Size screenSize) {
     _cancelBackgroundGestureTimers();
     _idleSeconds = 0;
     _isRoaming = false;
     _targetWalkX = null;
+
+    // 成长体型放大后（幼崽 0.88 ~ 究极 1.2），画面按盒心放大，但命中判定仍在
+    // 200x200 的原始坐标系里 —— 不还原的话点耳朵会判成点脸。以盒心 (100,100) 为原点换算。
+    final growth = widget.petModel.growthScale;
+    final localPos = growth == 1.0
+        ? rawLocalPos
+        : Offset(
+            100.0 + (rawLocalPos.dx - 100.0) / growth,
+            100.0 + (rawLocalPos.dy - 100.0) / growth,
+          );
 
     // 方向六：触碰睡眠中的猫咪，触发正宗猫式伸展唤醒仪式
     if (widget.petModel.isSleeping || _state == 'DOZE_OFF') {
@@ -4472,9 +4503,11 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
 
   /// 这次按下是否落在「前景可交互物」上（宠物本体 / 家具 / 毛线球 / 窝垫）。
   bool _isForegroundHit(Offset globalPos, Size screenSize) {
-    // 宠物本体：200x200 的命中盒
-    if ((globalPos.dx - _petX).abs() <= 100.0 &&
-        (globalPos.dy - _petY).abs() <= 100.0) {
+    // 宠物本体：命中盒随成长体型缩放（幼崽 0.88 → 究极 1.2），
+    // 否则究极期最外圈 20px 点不到、幼崽期空白区却能触发部位触摸。
+    final half = 100.0 * widget.petModel.growthScale;
+    if ((globalPos.dx - _petX).abs() <= half &&
+        (globalPos.dy - _petY).abs() <= half) {
       return true;
     }
     final layout = _roomLayout(screenSize);
@@ -4650,9 +4683,19 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
       },
       child: Scaffold(
       body: Listener(
-        onPointerDown: (event) => _onBackgroundPointerDown(event.position, screenSize),
-        onPointerHover: (event) => _onPointerHoverOrMove(event.position),
-        onPointerMove: (event) => _onPointerHoverOrMove(event.position),
+        // ⚠️ Listener 在 SafeArea 外面，event.position 是全屏坐标，
+        // 而 _petX/_petY 与房间锚点都在 SafeArea 内的 Stack 里 —— 有顶部刘海时
+        // 命中盒整体上移，长按猫会误判成背景手势。统一换算到 SafeArea 局部坐标。
+        onPointerDown: (event) => _onBackgroundPointerDown(
+          event.localPosition - Offset(0, MediaQuery.paddingOf(context).top),
+          screenSize,
+        ),
+        onPointerHover: (event) => _onPointerHoverOrMove(
+          event.localPosition - Offset(0, MediaQuery.paddingOf(context).top),
+        ),
+        onPointerMove: (event) => _onPointerHoverOrMove(
+          event.localPosition - Offset(0, MediaQuery.paddingOf(context).top),
+        ),
         onPointerUp: (_) => _onPointerUpOrExit(),
         child: AnimatedContainer(
           duration: PokoDuration.grand,
@@ -5200,6 +5243,43 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                           return;
                         }
 
+                        // 拖放于暖绒圆垫中心时，直接触发幸福踩奶特技
+                        if ((_petX - nestX).abs() < 42.0 && (_petY - nestY).abs() < 42.0) {
+                          _onBedTap(nestX, nestY);
+                          return;
+                        }
+
+                        // 落点交互：把猫拖到食碗 / 水碗 / 罐头上，直接触发对应行为。
+                        //
+                        // ⚠️ 必须排在「贴边探头」之前：插画房食碗离左边缘只有 40px，
+                        // 先判贴边的话，把猫放到食碗上永远只会探头偷看。
+                        // 也必须取**最近**的那一个：食碗与水碗中心只隔 47px，
+                        // 两个判定半径都给 70px 的话，水碗落点永远被食碗分支抢走。
+                        final dropLayout = _roomLayout(screenSize);
+                        final dropPos = Offset(_petX, _petY);
+                        final foodDist = (dropPos - dropLayout.foodSpot).distance;
+                        final waterDist = (dropPos - dropLayout.waterSpot).distance;
+                        final canDist = (dropPos - dropLayout.canSpot).distance;
+                        final postCenter = _postCenter(screenSize);
+                        final postDist = (dropPos - postCenter).distance;
+                        final nearest = math.min(math.min(foodDist, waterDist), canDist);
+
+                        if (nearest < 40.0 && nearest <= postDist) {
+                          if (nearest == waterDist) {
+                            _startDrinkingWater(nestY);
+                          } else if (nearest == canDist) {
+                            _onCanSummonTap(nestX, nestY);
+                          } else {
+                            _popFishFromBowl(nestX, nestY);
+                            _showDialogueBubble('把小猫放到食碗边~ 弹一条小鲜鱼出来！🐟🥣');
+                          }
+                          return;
+                        }
+                        if (postDist < 55.0) {
+                          _onScratcherTap(false);
+                          return;
+                        }
+
                         // 贴边探头偷看判定 (靠屏幕边缘 < 50px 自动贴边)
                         if (_petX < 55) {
                           _state = 'PEEK_LEFT';
@@ -5210,31 +5290,6 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                           _state = 'PEEK_RIGHT';
                           _petX = screenSize.width - 35;
                           _showDialogueBubble('探头偷看~ 报告主人，屏幕右侧安全！🐾');
-                          return;
-                        }
-
-                        // 拖放于暖绒圆垫中心时，直接触发幸福踩奶特技
-                        if ((_petX - nestX).abs() < 42.0 && (_petY - nestY).abs() < 42.0) {
-                          _onBedTap(nestX, nestY);
-                          return;
-                        }
-
-                        // 落点交互：把猫拖到食碗 / 水碗上，直接触发对应行为
-                        // （此前只有窝垫一个落点，拖到家具上没有任何反应）
-                        final dropLayout = _roomLayout(screenSize);
-                        final dropPos = Offset(_petX, _petY);
-                        if ((dropPos - dropLayout.foodSpot).distance < 70.0) {
-                          _popFishFromBowl(nestX, nestY);
-                          _showDialogueBubble('把小猫放到食碗边~ 弹一条小鲜鱼出来！🐟🥣');
-                          return;
-                        }
-                        if ((dropPos - dropLayout.waterSpot).distance < 70.0) {
-                          _startDrinkingWater(nestY);
-                          return;
-                        }
-                        final postCenter = _postCenter(screenSize);
-                        if ((dropPos - postCenter).distance < 70.0) {
-                          _onScratcherTap(false);
                           return;
                         }
 
@@ -5294,7 +5349,9 @@ class _PetScreenState extends State<PetScreen> with TickerProviderStateMixin, Wi
                                       isPurring: _isPurring,
                                       isNight: isNight,
                                       lookOffset: lookTarget,
-                                      userScale: _userScale * widget.petModel.growthScale,
+                                      // 外层 Transform.scale 已经乘过成长体型了，
+                                      // 这里再乘一次会变成 growth²（究极期 1.44 倍）。
+                                      userScale: _userScale,
                                       depthScale: depthScale,
                                       // 照片皮肤跟着昼夜与天气调色，不再永远"贴纸白"
                                       weatherDim: realWeather?.condition.lightDim ?? 0.0,

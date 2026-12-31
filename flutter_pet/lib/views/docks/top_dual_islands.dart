@@ -463,7 +463,11 @@ class TopDualIslands extends StatelessWidget {
       ),
       child: AnimatedBuilder(
         animation: petModel,
-        builder: (context, _) => Row(
+        builder: (context, _) => LayoutBuilder(
+          builder: (context, constraints) {
+            // 窄屏（< 190px）下把百分比藏起来，只留图标 + 进度条，避免数字被截成省略号
+            final showPercent = constraints.maxWidth >= 190.0;
+            return Row(
           mainAxisSize: MainAxisSize.max,
           children: [
             Expanded(
@@ -474,6 +478,7 @@ class TopDualIslands extends StatelessWidget {
                 color: PokoPalette.amber_500,
                 textColor:
                     isNight ? PokoPalette.amber_300 : PokoPalette.amber_700,
+                showPercent: showPercent,
               ),
             ),
             _capsuleDivider(t),
@@ -485,6 +490,7 @@ class TopDualIslands extends StatelessWidget {
                 color: PokoPalette.pink_400,
                 textColor:
                     isNight ? PokoPalette.emerald_400 : PokoPalette.emerald_700,
+                showPercent: showPercent,
               ),
             ),
             _capsuleDivider(t),
@@ -495,6 +501,7 @@ class TopDualIslands extends StatelessWidget {
                 value: petModel.cleanliness,
                 color: PokoPalette.sky_400,
                 textColor: isNight ? PokoPalette.sky_300 : PokoPalette.sky_700,
+                showPercent: showPercent,
               ),
             ),
             _capsuleDivider(t),
@@ -506,9 +513,12 @@ class TopDualIslands extends StatelessWidget {
                 color: PokoPalette.violet_400,
                 textColor:
                     isNight ? PokoPalette.violet_300 : PokoPalette.violet_700,
+                showPercent: showPercent,
               ),
             ),
           ],
+            );
+          },
         ),
       ),
     );
@@ -653,12 +663,16 @@ class _StatCell extends StatefulWidget {
   final Color color;
   final Color textColor;
 
+  /// 窄屏下隐藏百分比数字，只留图标 + 进度条
+  final bool showPercent;
+
   const _StatCell({
     required this.icon,
     required this.label,
     required this.value,
     required this.color,
     required this.textColor,
+    this.showPercent = true,
   });
 
   @override
@@ -676,15 +690,22 @@ class _StatCellState extends State<_StatCell> with SingleTickerProviderStateMixi
 
   bool get _isLow => widget.value < lowThreshold;
 
+  /// 上一次的进度比例 —— 进度条要从**旧值**滑到新值。
+  double _prevRatio = 0.0;
+
+  double get _ratio => (widget.value / 100).clamp(0.0, 1.0);
+
   @override
   void initState() {
     super.initState();
+    _prevRatio = _ratio;
     _syncPulse();
   }
 
   @override
   void didUpdateWidget(covariant _StatCell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _prevRatio = (oldWidget.value / 100).clamp(0.0, 1.0);
     _syncPulse();
   }
 
@@ -705,7 +726,7 @@ class _StatCellState extends State<_StatCell> with SingleTickerProviderStateMixi
 
   @override
   Widget build(BuildContext context) {
-    final ratio = (widget.value / 100).clamp(0.0, 1.0);
+    final ratio = _ratio;
     return AnimatedBuilder(
       animation: _pulse,
       builder: (context, _) {
@@ -725,10 +746,11 @@ class _StatCellState extends State<_StatCell> with SingleTickerProviderStateMixi
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(widget.icon, size: PokoFont.tiny, color: barColor),
-                  const SizedBox(width: 2),
-                  Flexible(
-                    child: Text(
-                      '${widget.value.toInt()}%',
+                  if (widget.showPercent) const SizedBox(width: 2),
+                  if (widget.showPercent)
+                    Flexible(
+                      child: Text(
+                        '${widget.value.toInt()}%',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -749,8 +771,10 @@ class _StatCellState extends State<_StatCell> with SingleTickerProviderStateMixi
                   child: Stack(
                     children: [
                       Container(color: widget.color.withValues(alpha: 0.18)),
+                      // ⚠️ 以前是 Tween(begin: ratio, end: ratio) —— 起止相同，
+                      // 等于没有动画，数值变化时进度条是硬跳的。
                       TweenAnimationBuilder<double>(
-                        tween: Tween<double>(begin: ratio, end: ratio),
+                        tween: Tween<double>(begin: _prevRatio, end: ratio),
                         duration: PokoDuration.base,
                         builder: (context, animated, _) => FractionallySizedBox(
                           widthFactor: animated.clamp(0.0, 1.0),

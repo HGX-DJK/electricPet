@@ -41,10 +41,7 @@ class _MinigameDialogState extends State<MinigameDialog> {
   int _playerDie = 0;
   int _petDie = 0;
 
-  int get _remainingRewards {
-    final left = PetModel.dailyMinigameRewardCap - widget.model.minigameRewardsToday;
-    return left < 0 ? 0 : left;
-  }
+  int get _remainingRewards => widget.model.minigameRewardsLeft;
 
   void _playRps(String pick) {
     final rnd = math.Random();
