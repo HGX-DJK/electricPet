@@ -182,13 +182,26 @@ class _MinigameDialogState extends State<MinigameDialog> {
             ),
             const SizedBox(height: PokoSpacing.md),
 
-            // 玩法切换
-            Row(
-              children: [
-                Expanded(child: _tabPill('rps', '✊ 猜拳', t)),
-                const SizedBox(width: PokoSpacing.sm),
-                Expanded(child: _tabPill('dice', '🎲 掷骰子', t)),
-              ],
+            // 玩法切换（统一暖色分段托盘）
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: widget.isNight ? t.surfaceAlt : PokoPalette.amber_50,
+                borderRadius: BorderRadius.circular(PokoRadius.pill),
+                border: Border.all(
+                  color: widget.isNight
+                      ? t.border
+                      : PokoPalette.amber_200.withValues(alpha: 0.78),
+                  width: 0.9,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(child: _tabPill('rps', '✊ 猜拳', t)),
+                  const SizedBox(width: PokoSpacing.xs),
+                  Expanded(child: _tabPill('dice', '🎲 掷骰子', t)),
+                ],
+              ),
             ),
             const SizedBox(height: PokoSpacing.md),
 
@@ -196,36 +209,50 @@ class _MinigameDialogState extends State<MinigameDialog> {
 
             if (_result != null) ...[
               const SizedBox(height: PokoSpacing.md),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(PokoSpacing.sm),
-                decoration: BoxDecoration(
-                  color: t.surfaceAlt,
-                  borderRadius: BorderRadius.circular(PokoRadius.md),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _resultText,
-                      style: TextStyle(
-                        fontSize: PokoFont.body,
-                        fontWeight: FontWeight.bold,
-                        color: t.textPrimary,
+              Builder(
+                builder: (context) {
+                  final accent = _result == 'win'
+                      ? PokoPalette.emerald_500
+                      : (_result == 'draw' ? PokoPalette.amber_500 : PokoPalette.rose_500);
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: PokoSpacing.md,
+                      vertical: PokoSpacing.sm,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: widget.isNight ? 0.18 : 0.10),
+                      borderRadius: BorderRadius.circular(PokoRadius.md),
+                      border: Border.all(
+                        color: accent.withValues(alpha: 0.45),
+                        width: 1.0,
                       ),
                     ),
-                    if (_rewardText.isNotEmpty) ...[
-                      const SizedBox(height: PokoSpacing.xxs),
-                      Text(
-                        _rewardText,
-                        style: TextStyle(
-                          fontSize: PokoFont.caption,
-                          color: t.textSecondary,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _resultText,
+                          style: TextStyle(
+                            fontSize: PokoFont.body,
+                            fontWeight: FontWeight.bold,
+                            color: t.textPrimary,
+                          ),
                         ),
-                      ),
-                    ],
-                  ],
-                ),
+                        if (_rewardText.isNotEmpty) ...[
+                          const SizedBox(height: PokoSpacing.xxs),
+                          Text(
+                            _rewardText,
+                            style: TextStyle(
+                              fontSize: PokoFont.caption,
+                              color: t.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
               ),
             ],
           ],
@@ -241,10 +268,22 @@ class _MinigameDialogState extends State<MinigameDialog> {
       onTap: () => setState(() => _tab = id),
       child: AnimatedContainer(
         duration: PokoDuration.base,
-        padding: const EdgeInsets.symmetric(vertical: PokoSpacing.xs),
+        padding: const EdgeInsets.symmetric(vertical: PokoSpacing.xs + 1),
         decoration: BoxDecoration(
-          color: selected ? PokoPalette.violet_500 : t.surfaceAlt,
+          gradient: selected
+              ? const LinearGradient(colors: PokoPalette.brandGradient)
+              : null,
+          color: selected ? null : Colors.transparent,
           borderRadius: BorderRadius.circular(PokoRadius.pill),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: PokoPalette.indigo_500.withValues(alpha: 0.24),
+                    blurRadius: 6,
+                    offset: const Offset(0, 1.5),
+                  ),
+                ]
+              : null,
         ),
         child: Center(
           child: Text(
@@ -252,7 +291,9 @@ class _MinigameDialogState extends State<MinigameDialog> {
             style: TextStyle(
               fontSize: PokoFont.small,
               fontWeight: FontWeight.bold,
-              color: selected ? Colors.white : t.textPrimary,
+              color: selected
+                  ? Colors.white
+                  : (widget.isNight ? t.textSecondary : PokoPalette.amber_900),
             ),
           ),
         ),
@@ -260,19 +301,99 @@ class _MinigameDialogState extends State<MinigameDialog> {
     );
   }
 
+  /// 对决擂台卡片：左右双圆章 + 中间渐变 VS 徽标
+  Widget _buildArena(String playerEmoji, String petEmoji, PokoTokens t) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: PokoSpacing.lg,
+        vertical: PokoSpacing.md,
+      ),
+      decoration: BoxDecoration(
+        color: widget.isNight
+            ? t.surfaceAlt.withValues(alpha: 0.72)
+            : PokoPalette.amber_50.withValues(alpha: 0.8),
+        borderRadius: BorderRadius.circular(PokoRadius.lg),
+        border: Border.all(
+          color: widget.isNight
+              ? t.border
+              : PokoPalette.amber_200.withValues(alpha: 0.85),
+          width: 1.0,
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          _contender('你', playerEmoji, t),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: PokoPalette.brandGradient),
+              borderRadius: BorderRadius.circular(PokoRadius.pill),
+              boxShadow: [
+                BoxShadow(
+                  color: PokoPalette.indigo_500.withValues(alpha: 0.28),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: const Text(
+              'VS',
+              style: TextStyle(
+                fontSize: PokoFont.caption,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+                letterSpacing: 0.8,
+              ),
+            ),
+          ),
+          _contender('波可', petEmoji, t),
+        ],
+      ),
+    );
+  }
+
+  Widget _contender(String label, String display, PokoTokens t) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 56,
+          height: 56,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: widget.isNight ? t.surface : Colors.white,
+            border: Border.all(
+              color: widget.isNight ? t.borderStrong : PokoPalette.amber_200,
+              width: 1.2,
+            ),
+            boxShadow: PokoShadow.soft(
+              widget.isNight ? t.shadow : PokoPalette.amber_900,
+            ),
+          ),
+          child: Text(display, style: const TextStyle(fontSize: PokoFont.huge)),
+        ),
+        const SizedBox(height: PokoSpacing.xs),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: PokoFont.caption,
+            fontWeight: FontWeight.w700,
+            color: t.textSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildRps(PokoTokens t) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text('你 ${_iconFor(_playerPick)}', style: const TextStyle(fontSize: PokoFont.headline)),
-            const SizedBox(width: PokoSpacing.lg),
-            Text('波可 ${_iconFor(_petPick)}', style: const TextStyle(fontSize: PokoFont.headline)),
-          ],
-        ),
-        const SizedBox(height: PokoSpacing.sm),
+        _buildArena(_iconFor(_playerPick), _iconFor(_petPick), t),
+        const SizedBox(height: PokoSpacing.md),
         Row(
           children: [
             for (final choice in _rpsChoices) ...[
@@ -281,12 +402,18 @@ class _MinigameDialogState extends State<MinigameDialog> {
                   scaleDown: 0.94,
                   onTap: () => _playRps(choice['id']!),
                   child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: PokoSpacing.xxs),
-                    padding: const EdgeInsets.symmetric(vertical: PokoSpacing.sm),
+                    margin: const EdgeInsets.symmetric(horizontal: PokoSpacing.xs),
+                    padding: const EdgeInsets.symmetric(vertical: PokoSpacing.sm + 2),
                     decoration: BoxDecoration(
-                      color: t.surfaceAlt,
+                      color: widget.isNight ? t.surfaceAlt : Colors.white,
                       borderRadius: BorderRadius.circular(PokoRadius.md),
-                      border: Border.all(color: t.border, width: 1.0),
+                      border: Border.all(
+                        color: widget.isNight ? t.border : PokoPalette.amber_200,
+                        width: 1.0,
+                      ),
+                      boxShadow: PokoShadow.soft(
+                        widget.isNight ? t.shadow : PokoPalette.amber_900,
+                      ),
                     ),
                     child: Column(
                       children: [
@@ -296,7 +423,7 @@ class _MinigameDialogState extends State<MinigameDialog> {
                           choice['name']!,
                           style: TextStyle(
                             fontSize: PokoFont.caption,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w700,
                             color: t.textPrimary,
                           ),
                         ),
@@ -316,27 +443,27 @@ class _MinigameDialogState extends State<MinigameDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text('你 ${_playerDie == 0 ? '🎲' : _playerDie}', style: const TextStyle(fontSize: PokoFont.headline)),
-            const SizedBox(width: PokoSpacing.lg),
-            Text('波可 ${_petDie == 0 ? '🎲' : _petDie}', style: const TextStyle(fontSize: PokoFont.headline)),
-          ],
+        _buildArena(
+          _playerDie == 0 ? '🎲' : '$_playerDie',
+          _petDie == 0 ? '🎲' : '$_petDie',
+          t,
         ),
-        const SizedBox(height: PokoSpacing.sm),
+        const SizedBox(height: PokoSpacing.md),
         SizedBox(
           width: double.infinity,
           child: BouncyTouchFeedback(
             scaleDown: 0.96,
             onTap: _rollDice,
             child: Container(
-              padding: const EdgeInsets.symmetric(vertical: PokoSpacing.sm),
+              padding: const EdgeInsets.symmetric(vertical: PokoSpacing.md),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [PokoPalette.violet_500, PokoPalette.indigo_500],
-                ),
+                gradient: const LinearGradient(colors: PokoPalette.brandGradient),
                 borderRadius: BorderRadius.circular(PokoRadius.pill),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.25),
+                  width: 1.0,
+                ),
+                boxShadow: PokoShadow.card(PokoPalette.indigo_500),
               ),
               child: const Center(
                 child: Text(

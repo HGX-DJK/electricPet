@@ -529,9 +529,23 @@ class PokoSheetShell extends StatelessWidget {
         maxHeight: media.size.height * maxHeightFactor,
       ),
       decoration: BoxDecoration(
-        // 夜间底色统一走 token（此前写死 0xFF1E1B4B，与 night.surface 0xFF1E1A3C 不一致）
-        color: t.surface,
+        // 统一暖奶油 / 夜间绒紫渐变，让所有底部弹层与主界面插画房无缝呼应
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: t.isNight
+              ? [t.surface, PokoPalette.night_deep]
+              : const [PokoPalette.cream, PokoPalette.glow_soft],
+        ),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(PokoRadius.xl)),
+        border: Border(
+          top: BorderSide(
+            color: t.isNight
+                ? PokoPalette.violet_600.withValues(alpha: 0.35)
+                : PokoPalette.amber_200.withValues(alpha: 0.75),
+            width: 1.0,
+          ),
+        ),
         boxShadow: PokoShadow.layer(t.shadow),
       ),
       child: SafeArea(
@@ -545,7 +559,7 @@ class PokoSheetShell extends StatelessWidget {
               width: 38,
               height: 4,
               decoration: BoxDecoration(
-                color: t.isNight ? const Color(0xFF3B356D) : const Color(0xFFE2D3F7),
+                color: t.isNight ? PokoPalette.night_border : PokoPalette.amber_200,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),

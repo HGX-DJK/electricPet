@@ -1116,12 +1116,21 @@ class _AiVoiceChatDialogState extends State<AiVoiceChatDialog> with SingleTicker
                 gradient: LinearGradient(
                   colors: _isRecording
                       ? const [PokoPalette.rose_500, PokoPalette.rose_600]
-                      : const [PokoPalette.violet_500, PokoPalette.indigo_500],
+                      : PokoPalette.brandGradient,
                 ),
                 borderRadius: BorderRadius.circular(PokoRadius.pill),
-                boxShadow: PokoShadow.card(
-                  _isRecording ? PokoPalette.rose_500 : PokoPalette.indigo_500,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.25),
+                  width: 1.0,
                 ),
+                boxShadow: [
+                  BoxShadow(
+                    color: (_isRecording ? PokoPalette.rose_500 : PokoPalette.indigo_500)
+                        .withValues(alpha: _isRecording ? 0.42 : 0.26),
+                    blurRadius: _isRecording ? 18 : 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -1406,19 +1415,98 @@ class _AiVoiceChatDialogState extends State<AiVoiceChatDialog> with SingleTicker
           Expanded(
             child: history.isEmpty
                 ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text('🐾', style: TextStyle(fontSize: 40)),
-                        const SizedBox(height: PokoSpacing.sm),
-                        Text(
-                          '对波可说句话吧~ 可以聊心事、也可以喊开饭或玩耍哦！',
-                          style: TextStyle(
-                            fontSize: PokoFont.body,
-                            color: t.textMuted,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: PokoSpacing.xl,
+                        vertical: PokoSpacing.lg,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 60,
+                            height: 60,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: PokoPalette.brandGradient,
+                              ),
+                              boxShadow: PokoShadow.card(PokoPalette.violet_400),
+                            ),
+                            child: const Text('🐱', style: TextStyle(fontSize: PokoFont.huge)),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: PokoSpacing.md),
+                          Text(
+                            '波可正在竖起耳朵听呢~',
+                            style: TextStyle(
+                              fontSize: PokoFont.bodyLg,
+                              fontWeight: FontWeight.bold,
+                              color: t.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: PokoSpacing.xs),
+                          Text(
+                            '点一句直接开聊，或按住下方麦克风说话',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: PokoFont.small,
+                              color: t.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: PokoSpacing.lg),
+                          Wrap(
+                            spacing: PokoSpacing.sm,
+                            runSpacing: PokoSpacing.sm,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              for (final starter in const <(String, String)>[
+                                ('🐟 喂波可吃小鱼干', '波可，给你准备了香酥小鱼干，快来吃呀！'),
+                                ('🌀 表演超级大回旋', '波可，来表演一个超级无敌大回旋跳舞吧！'),
+                                ('🐾 累了求摸摸安慰', '波可，今天有点累，求摸摸头安慰一下~'),
+                                ('🐱 听猫猫悄悄话', '波可，讲个猫猫悄悄话哄我开心好不好？'),
+                              ])
+                                BouncyTouchFeedback(
+                                  scaleDown: 0.94,
+                                  onTap: () => _sendMessage(starter.$2),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: PokoSpacing.md,
+                                      vertical: PokoSpacing.sm,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isNight
+                                          ? t.surfaceAlt
+                                          : Colors.white.withValues(alpha: 0.94),
+                                      borderRadius: BorderRadius.circular(PokoRadius.pill),
+                                      border: Border.all(
+                                        color: isNight
+                                            ? PokoPalette.violet_500.withValues(alpha: 0.45)
+                                            : PokoPalette.amber_200,
+                                        width: 1.0,
+                                      ),
+                                      boxShadow: PokoShadow.soft(
+                                        isNight ? t.shadow : PokoPalette.amber_900,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      starter.$1,
+                                      style: TextStyle(
+                                        fontSize: PokoFont.small,
+                                        fontWeight: FontWeight.w600,
+                                        color: isNight
+                                            ? PokoPalette.slate_200
+                                            : PokoPalette.amber_900,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   )
                 : ListView.builder(
@@ -1452,17 +1540,35 @@ class _AiVoiceChatDialogState extends State<AiVoiceChatDialog> with SingleTicker
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: PokoSpacing.md, vertical: PokoSpacing.sm),
                                 decoration: BoxDecoration(
-                                  color: isUser ? PokoPalette.indigo_500 : t.surface,
+                                  gradient: isUser
+                                      ? const LinearGradient(
+                                          colors: PokoPalette.brandGradient,
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        )
+                                      : null,
+                                  color: isUser
+                                      ? null
+                                      : (isNight ? t.surface : Colors.white),
                                   borderRadius: BorderRadius.only(
                                     topLeft: const Radius.circular(PokoRadius.md),
                                     topRight: const Radius.circular(PokoRadius.md),
                                     bottomLeft: Radius.circular(isUser ? PokoRadius.md : PokoRadius.xs),
                                     bottomRight: Radius.circular(isUser ? PokoRadius.xs : PokoRadius.md),
                                   ),
-                                  border: Border.all(
-                                    color: isUser ? PokoPalette.indigo_600 : t.border,
+                                  border: isUser
+                                      ? null
+                                      : Border.all(
+                                          color: isNight
+                                              ? t.border
+                                              : PokoPalette.amber_200.withValues(alpha: 0.78),
+                                          width: 1.0,
+                                        ),
+                                  boxShadow: PokoShadow.soft(
+                                    isUser
+                                        ? PokoPalette.indigo_500
+                                        : (isNight ? t.shadow : PokoPalette.amber_900),
                                   ),
-                                  boxShadow: PokoShadow.soft(t.shadow),
                                 ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1585,10 +1691,14 @@ class _AiVoiceChatDialogState extends State<AiVoiceChatDialog> with SingleTicker
           // 4. 底部输入区: 💭 心声 | 主输入 | 键盘/发送
           Container(
             decoration: BoxDecoration(
-              color: t.surface,
+              color: isNight
+                  ? t.surface.withValues(alpha: 0.85)
+                  : PokoPalette.cream.withValues(alpha: 0.90),
               border: Border(
                 top: BorderSide(
-                  color: t.border,
+                  color: isNight
+                      ? t.border
+                      : PokoPalette.amber_200.withValues(alpha: 0.7),
                   width: 1.0,
                 ),
               ),

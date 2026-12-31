@@ -89,29 +89,39 @@ class PokoBackpackDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.poko(isNight);
     return Container(
       decoration: BoxDecoration(
-        color: isNight
-            ? const Color(0xFF161334).withValues(alpha: 0.96)
-            : Colors.white.withValues(alpha: 0.98),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: isNight
+              ? [
+                  t.surface.withValues(alpha: 0.97),
+                  PokoPalette.night_deep.withValues(alpha: 0.97),
+                ]
+              : [
+                  PokoPalette.cream.withValues(alpha: 0.98),
+                  PokoPalette.glow_soft.withValues(alpha: 0.96),
+                ],
+        ),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(PokoRadius.xl)),
         border: Border.all(
           color: isNight
-              ? PokoPalette.indigo_700.withValues(alpha: 0.5)
-              : PokoPalette.slate_200,
-          width: 1.5,
+              ? PokoPalette.violet_600.withValues(alpha: 0.42)
+              : PokoPalette.amber_200,
+          width: 1.0,
         ),
         boxShadow: [
           BoxShadow(
-            color: isNight
-                ? const Color(0xFF09071A).withValues(alpha: 0.7)
-                : PokoPalette.indigo_500.withValues(alpha: 0.12),
+            color: (isNight ? PokoTokens.night.shadow : PokoPalette.amber_900)
+                .withValues(alpha: isNight ? 0.65 : 0.14),
             blurRadius: 28,
             offset: const Offset(0, -6),
           ),
         ],
       ),
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 22),
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -123,17 +133,17 @@ class PokoBackpackDrawer extends StatelessWidget {
             // 1. 顶部拖拽把手
             Center(
               child: Container(
-                width: 40,
-                height: 4.5,
+                width: 38,
+                height: 4,
                 decoration: BoxDecoration(
                   color: isNight
-                      ? PokoPalette.slate_600.withValues(alpha: 0.8)
-                      : PokoPalette.slate_300,
-                  borderRadius: BorderRadius.circular(3),
+                      ? PokoPalette.night_border
+                      : PokoPalette.amber_200,
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
 
             // 2. 标题栏与实时健康状态小胶囊 + 资产看板
             //
@@ -240,75 +250,108 @@ class PokoBackpackDrawer extends StatelessWidget {
             ),
             const SizedBox(height: 10),
 
-            // 2.1 资产与桌面端联动胶囊行 (右对齐)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                // 3. 实时能量币资产看板胶囊
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-                  decoration: BoxDecoration(
-                    color: isNight ? const Color(0xFF2E2452) : PokoPalette.amber_50,
-                    borderRadius: BorderRadius.circular(PokoRadius.sm),
-                    border: Border.all(
-                      color: PokoPalette.amber_500.withValues(alpha: 0.5),
-                      width: 1.0,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('🪙', style: TextStyle(fontSize: PokoFont.small)),
-                      const SizedBox(width: 3.5),
-                      Text(
-                        '${model.coins}',
-                        style: TextStyle(
-                          fontSize: PokoFont.caption,
-                          fontWeight: FontWeight.bold,
-                          color: isNight ? PokoPalette.amber_200 : PokoPalette.amber_700,
-                        ),
-                      ),
-                    ],
-                  ),
+            // 2.1 均衡资产与桌面悬浮快捷条
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: isNight
+                    ? t.surfaceAlt.withValues(alpha: 0.72)
+                    : PokoPalette.amber_50.withValues(alpha: 0.82),
+                borderRadius: BorderRadius.circular(PokoRadius.md),
+                border: Border.all(
+                  color: isNight
+                      ? PokoPalette.night_border.withValues(alpha: 0.75)
+                      : PokoPalette.amber_200.withValues(alpha: 0.75),
+                  width: 0.9,
                 ),
-                const SizedBox(width: 8),
-                // 4. 全局桌面悬浮宠快捷开关
-                BouncyTouchFeedback(
-                  scaleDown: 0.94,
-        onTap: () {
-                    Navigator.of(context).pop();
-                    onToggleFloating();
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: isNight ? PokoPalette.night_canvas : PokoPalette.indigo_50,
-                      borderRadius: BorderRadius.circular(PokoRadius.sm),
+                      color: isNight ? const Color(0xFF2E2452) : Colors.white,
+                      borderRadius: BorderRadius.circular(PokoRadius.pill),
                       border: Border.all(
-                        color: PokoPalette.indigo_500.withValues(alpha: 0.6),
-                        width: 1.0,
+                        color: PokoPalette.amber_400.withValues(alpha: 0.55),
+                        width: 0.9,
                       ),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text('📱', style: TextStyle(fontSize: PokoFont.small)),
-                        SizedBox(width: 3.5),
+                        const Text('🪙', style: TextStyle(fontSize: PokoFont.small)),
+                        const SizedBox(width: 3.5),
                         Text(
-                          '桌面悬浮',
+                          '${model.coins}',
                           style: TextStyle(
                             fontSize: PokoFont.caption,
                             fontWeight: FontWeight.bold,
-                            color: PokoPalette.indigo_500,
+                            color: isNight ? PokoPalette.amber_200 : PokoPalette.amber_800,
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: isNight
+                          ? PokoPalette.violet_800.withValues(alpha: 0.4)
+                          : PokoPalette.violet_100.withValues(alpha: 0.75),
+                      borderRadius: BorderRadius.circular(PokoRadius.pill),
+                    ),
+                    child: Text(
+                      'Lv.${model.level}',
+                      style: TextStyle(
+                        fontSize: PokoFont.tiny,
+                        fontWeight: FontWeight.w700,
+                        color: isNight ? PokoPalette.violet_200 : PokoPalette.violet_700,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  BouncyTouchFeedback(
+                    scaleDown: 0.94,
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      onToggleFloating();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(colors: PokoPalette.brandGradient),
+                        borderRadius: BorderRadius.circular(PokoRadius.pill),
+                        boxShadow: [
+                          BoxShadow(
+                            color: PokoPalette.indigo_500.withValues(alpha: isNight ? 0.35 : 0.22),
+                            blurRadius: 6,
+                            offset: const Offset(0, 1.5),
+                          ),
+                        ],
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('📱', style: TextStyle(fontSize: PokoFont.tiny)),
+                          SizedBox(width: 3),
+                          Text(
+                            '桌面悬浮',
+                            style: TextStyle(
+                              fontSize: PokoFont.tiny,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
             // 2.2 环境开关（原先是顶部右岛那排微晶按钮，收进抽屉给主界面减负）
             // 放在宫格**之前**：抽屉一打开就能看到，不用往下翻。
@@ -470,17 +513,17 @@ class PokoBackpackDrawer extends StatelessWidget {
             // 3.1 陪伴与成长工具栏（专注计时 / 陪伴统计 / 照顾提醒）
             if (onFocusTap != null || onStatsTap != null || onReminderTap != null) ...[
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                 decoration: BoxDecoration(
                   color: isNight
-                      ? PokoPalette.night_canvas.withValues(alpha: 0.8)
-                      : PokoPalette.slate_50,
+                      ? PokoPalette.night_canvas.withValues(alpha: 0.78)
+                      : PokoPalette.amber_50.withValues(alpha: 0.65),
                   borderRadius: BorderRadius.circular(PokoRadius.md),
                   border: Border.all(
                     color: isNight
                         ? PokoPalette.indigo_700.withValues(alpha: 0.4)
-                        : PokoPalette.slate_200,
-                    width: 1.2,
+                        : PokoPalette.amber_200.withValues(alpha: 0.72),
+                    width: 1.0,
                   ),
                 ),
                 child: Column(
@@ -566,17 +609,17 @@ class PokoBackpackDrawer extends StatelessWidget {
 
             // 4. 档案安全与防丢继承快捷工具栏 (Heritage & Backup Bar)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               decoration: BoxDecoration(
                 color: isNight
-                    ? PokoPalette.night_canvas.withValues(alpha: 0.8)
-                    : PokoPalette.slate_50,
+                    ? PokoPalette.night_canvas.withValues(alpha: 0.78)
+                    : PokoPalette.amber_50.withValues(alpha: 0.65),
                 borderRadius: BorderRadius.circular(PokoRadius.md),
                 border: Border.all(
                   color: isNight
                       ? PokoPalette.indigo_700.withValues(alpha: 0.4)
-                      : PokoPalette.slate_200,
-                  width: 1.2,
+                      : PokoPalette.amber_200.withValues(alpha: 0.72),
+                  width: 1.0,
                 ),
               ),
               child: Column(
@@ -683,23 +726,26 @@ class _BackupActionChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return BouncyTouchFeedback(
+      scaleDown: 0.94,
       onTap: onTap,
-      borderRadius: BorderRadius.circular(PokoRadius.sm),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
         decoration: BoxDecoration(
-          color: isNight ? const Color(0xFF2E2A66) : Colors.white,
+          color: isNight ? const Color(0xFF2E2A66) : Colors.white.withValues(alpha: 0.92),
           borderRadius: BorderRadius.circular(PokoRadius.sm),
           border: Border.all(
-            color: isNight ? PokoPalette.indigo_700.withValues(alpha: 0.5) : PokoPalette.slate_300,
-            width: 1.0,
+            color: isNight
+                ? PokoPalette.indigo_700.withValues(alpha: 0.48)
+                : PokoPalette.amber_200.withValues(alpha: 0.78),
+            width: 0.9,
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: isNight ? 0.2 : 0.04),
-              blurRadius: 3,
-              offset: const Offset(0, 1),
+              color: (isNight ? Colors.black : PokoPalette.amber_900)
+                  .withValues(alpha: isNight ? 0.22 : 0.05),
+              blurRadius: 4,
+              offset: const Offset(0, 1.5),
             ),
           ],
         ),
@@ -713,7 +759,7 @@ class _BackupActionChip extends StatelessWidget {
               style: TextStyle(
                 fontSize: PokoFont.tiny,
                 fontWeight: FontWeight.w600,
-                color: isNight ? Colors.white : PokoPalette.slate_700,
+                color: isNight ? Colors.white : PokoPalette.amber_900,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -763,24 +809,21 @@ class _BackpackCardState extends State<_BackpackCard> {
         widget.onTap();
       },
       child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
           decoration: BoxDecoration(
             color: widget.isNight
-                ? const Color(0xFF221D46)
-                : PokoPalette.slate_50,
+                ? PokoTokens.night.surfaceAlt.withValues(alpha: 0.85)
+                : Colors.white.withValues(alpha: 0.92),
             borderRadius: BorderRadius.circular(PokoRadius.md),
             border: Border.all(
-              color: widget.isNight
-                  ? widget.accentColor.withValues(alpha: 0.35)
-                  : PokoPalette.slate_200,
-              width: 1.2,
+              color: widget.accentColor.withValues(alpha: widget.isNight ? 0.38 : 0.24),
+              width: 1.0,
             ),
             boxShadow: [
               BoxShadow(
-                color: widget.isNight
-                    ? Colors.black.withValues(alpha: 0.2)
-                    : Colors.black.withValues(alpha: 0.02),
-                blurRadius: 6,
+                color: (widget.isNight ? Colors.black : widget.accentColor)
+                    .withValues(alpha: widget.isNight ? 0.22 : 0.08),
+                blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
             ],
@@ -788,10 +831,17 @@ class _BackpackCardState extends State<_BackpackCard> {
           child: Row(
             children: [
               Container(
-                width: 38,
-                height: 38,
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
-                  color: widget.accentColor.withValues(alpha: widget.isNight ? 0.22 : 0.12),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      widget.accentColor.withValues(alpha: widget.isNight ? 0.18 : 0.09),
+                      widget.accentColor.withValues(alpha: widget.isNight ? 0.32 : 0.22),
+                    ],
+                  ),
                   borderRadius: BorderRadius.circular(PokoRadius.sm),
                 ),
                 alignment: Alignment.center,
@@ -824,8 +874,8 @@ class _BackpackCardState extends State<_BackpackCard> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1.5),
                             decoration: BoxDecoration(
-                              color: (widget.badgeColor ?? widget.accentColor).withValues(alpha: widget.isNight ? 0.25 : 0.12),
-                              borderRadius: BorderRadius.circular(PokoRadius.xs),
+                              color: (widget.badgeColor ?? widget.accentColor).withValues(alpha: widget.isNight ? 0.25 : 0.14),
+                              borderRadius: BorderRadius.circular(PokoRadius.pill),
                             ),
                             child: Text(
                               widget.badgeText!,
@@ -919,17 +969,17 @@ class _EnvSwitchPanelState extends State<_EnvSwitchPanel> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: widget.isNight
-            ? PokoPalette.night_canvas.withValues(alpha: 0.8)
-            : PokoPalette.slate_50,
+            ? PokoPalette.night_canvas.withValues(alpha: 0.78)
+            : PokoPalette.amber_50.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(PokoRadius.md),
         border: Border.all(
           color: widget.isNight
               ? PokoPalette.indigo_700.withValues(alpha: 0.4)
-              : PokoPalette.slate_200,
-          width: 1.2,
+              : PokoPalette.amber_200.withValues(alpha: 0.75),
+          width: 1.0,
         ),
       ),
       child: Column(
@@ -1099,16 +1149,26 @@ class _EnvChip extends StatelessWidget {
       scaleDown: 0.94,
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
         decoration: BoxDecoration(
           color: active
-              ? accent.withValues(alpha: isNight ? 0.24 : 0.14)
-              : (isNight ? const Color(0xFF2E2A66) : Colors.white),
+              ? accent.withValues(alpha: isNight ? 0.26 : 0.14)
+              : (isNight ? const Color(0xFF2E2A66) : Colors.white.withValues(alpha: 0.92)),
           borderRadius: BorderRadius.circular(PokoRadius.sm),
           border: Border.all(
-            color: active ? accent.withValues(alpha: 0.55) : t.border,
-            width: 1,
+            color: active
+                ? accent.withValues(alpha: 0.58)
+                : (isNight ? t.border : PokoPalette.amber_200.withValues(alpha: 0.65)),
+            width: 0.9,
           ),
+          boxShadow: [
+            BoxShadow(
+              color: (isNight ? Colors.black : (active ? accent : PokoPalette.amber_900))
+                  .withValues(alpha: isNight ? 0.18 : 0.05),
+              blurRadius: 4,
+              offset: const Offset(0, 1),
+            ),
+          ],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,

@@ -34,9 +34,9 @@ class LiveFeedingDock extends StatelessWidget {
 
     return Positioned(
       key: const ValueKey('drag_to_feed_tray'),
-      bottom: 14,
-      left: 14,
-      right: 14,
+      bottom: 12,
+      left: 10,
+      right: 10,
       child: TweenAnimationBuilder<double>(
         duration: PokoDuration.settle,
         curve: PokoCurves.standard,
@@ -51,20 +51,31 @@ class LiveFeedingDock extends StatelessWidget {
           );
         },
         child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
           decoration: BoxDecoration(
-            color: isNight
-                ? const Color(0xFF161334).withValues(alpha: 0.96)
-                : Colors.white.withValues(alpha: 0.98),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: isNight
+                  ? [
+                      PokoTokens.night.surface.withValues(alpha: 0.96),
+                      PokoPalette.night_deep.withValues(alpha: 0.96),
+                    ]
+                  : [
+                      PokoPalette.cream.withValues(alpha: 0.97),
+                      PokoPalette.glow_soft.withValues(alpha: 0.95),
+                    ],
+            ),
             borderRadius: BorderRadius.circular(PokoRadius.xl),
             border: Border.all(
-              color: isNight ? PokoPalette.rose_400.withValues(alpha: 0.45) : PokoPalette.rose_300,
-              width: 1.5,
+              color: isNight ? PokoPalette.rose_400.withValues(alpha: 0.42) : PokoPalette.rose_200,
+              width: 1.0,
             ),
             boxShadow: [
               BoxShadow(
-                color: PokoPalette.rose_500.withValues(alpha: isNight ? 0.28 : 0.12),
-                blurRadius: 18,
+                color: (isNight ? PokoTokens.night.shadow : PokoPalette.rose_500)
+                    .withValues(alpha: isNight ? 0.50 : 0.12),
+                blurRadius: 22,
                 offset: const Offset(0, 6),
               ),
             ],
@@ -73,6 +84,17 @@ class LiveFeedingDock extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Center(
+                child: Container(
+                  width: 34,
+                  height: 3.5,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: BoxDecoration(
+                    color: isNight ? PokoPalette.night_border : PokoPalette.rose_200,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
               // 顶栏：实时饱腹度指示 + 状态胶囊 + 完成收起按钮
               Row(
                 children: [
@@ -176,7 +198,7 @@ class LiveFeedingDock extends StatelessWidget {
               const SizedBox(height: 10),
               // 全品类横向滚动美食卡片 (轻触直投飞喂，上滑向上拖拽至猫嘴)
               SizedBox(
-                height: 86,
+                height: 92,
                 child: ListView.builder(
                   scrollDirection: Axis.horizontal,
                   physics: const BouncingScrollPhysics(),
@@ -211,7 +233,7 @@ class LiveFeedingDock extends StatelessWidget {
                     }
 
                     return Container(
-                      width: 78,
+                      width: 82,
                       margin: const EdgeInsets.only(right: 8),
                       child: PokoPressScale(
                         scaleDown: 0.92,
@@ -225,21 +247,21 @@ class LiveFeedingDock extends StatelessWidget {
                           duration: PokoDuration.base,
                           opacity: isFull ? 0.72 : 1.0,
                           child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                            padding: const EdgeInsets.fromLTRB(5, 7, 5, 6),
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
                                 begin: Alignment.topCenter,
                                 end: Alignment.bottomCenter,
                                 colors: isNight
                                     ? [const Color(0xFF2E2652), PokoPalette.night_surface]
-                                    : [const Color(0xFFFFF5F5), const Color(0xFFFFECEF)],
+                                    : [Colors.white, PokoPalette.rose_50],
                               ),
                               borderRadius: BorderRadius.circular(PokoRadius.md),
                               border: Border.all(
                                 color: isFull
                                     ? PokoPalette.emerald_500.withValues(alpha: 0.5)
-                                    : PokoPalette.rose_300.withValues(alpha: 0.6),
-                                width: 1.2,
+                                    : PokoPalette.rose_200.withValues(alpha: 0.85),
+                                width: 1.0,
                               ),
                               boxShadow: [
                                 BoxShadow(
@@ -254,29 +276,30 @@ class LiveFeedingDock extends StatelessWidget {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Container(
-                                  width: 32,
-                                  height: 32,
+                                  width: 36,
+                                  height: 36,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     color: isNight ? const Color(0xFF3F356B) : Colors.white,
                                     boxShadow: [
                                       BoxShadow(
-                                        color: PokoPalette.rose_400.withValues(alpha: 0.18),
-                                        blurRadius: 4,
+                                        color: PokoPalette.rose_400.withValues(alpha: 0.16),
+                                        blurRadius: 5,
                                       ),
                                     ],
                                   ),
                                   child: Center(
-                                    child: Text(icon, style: const TextStyle(fontSize: PokoFont.subtitle)),
+                                    child: Text(icon, style: const TextStyle(fontSize: PokoFont.headline)),
                                   ),
                                 ),
-                                const SizedBox(height: 3),
+                                const SizedBox(height: 5),
                                 Text(
                                   name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: PokoFont.tiny,
+                                    height: 1.2,
                                     fontWeight: FontWeight.bold,
                                     color: isNight ? Colors.white : PokoPalette.slate_800,
                                   ),
@@ -286,6 +309,7 @@ class LiveFeedingDock extends StatelessWidget {
                                   pBadge,
                                   style: TextStyle(
                                     fontSize: PokoFont.micro,
+                                    height: 1.15,
                                     fontWeight: FontWeight.w700,
                                     color: pColor,
                                   ),

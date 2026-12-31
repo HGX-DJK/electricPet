@@ -26,13 +26,13 @@ class LiveActionDock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = isNight
-        ? const Color(0xFF14122C).withValues(alpha: 0.96)
-        : Colors.white.withValues(alpha: 0.98);
+    final t = context.poko(isNight);
     final borderColor = isNight
-        ? PokoPalette.amber_500.withValues(alpha: 0.55)
+        ? PokoPalette.amber_500.withValues(alpha: 0.45)
         : PokoPalette.amber_200;
-    final cardBg = isNight ? const Color(0xFF231B45) : PokoPalette.amber_50;
+    final cardBg = isNight
+        ? t.surfaceAlt.withValues(alpha: 0.85)
+        : Colors.white.withValues(alpha: 0.88);
 
     final isActing = actions.any((act) => act['id'] == currentState);
     final currentAct = isActing
@@ -46,8 +46,8 @@ class LiveActionDock extends StatelessWidget {
     return Positioned(
       key: const ValueKey('live_action_dock'),
       bottom: 12,
-      left: 12,
-      right: 12,
+      left: 10,
+      right: 10,
       child: TweenAnimationBuilder<double>(
         duration: PokoDuration.settle,
         curve: PokoCurves.standard,
@@ -62,17 +62,28 @@ class LiveActionDock extends StatelessWidget {
           );
         },
         child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
         decoration: BoxDecoration(
-          color: bgColor,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: isNight
+                ? [
+                    t.surface.withValues(alpha: 0.96),
+                    PokoPalette.night_deep.withValues(alpha: 0.96),
+                  ]
+                : [
+                    PokoPalette.cream.withValues(alpha: 0.97),
+                    PokoPalette.glow_soft.withValues(alpha: 0.95),
+                  ],
+          ),
           borderRadius: BorderRadius.circular(PokoRadius.xl),
-          border: Border.all(color: borderColor, width: 1.5),
+          border: Border.all(color: borderColor, width: 1.0),
           boxShadow: [
             BoxShadow(
-              color: isNight
-                  ? const Color(0xFF0F0C24).withValues(alpha: 0.65)
-                  : PokoPalette.amber_500.withValues(alpha: 0.14),
-              blurRadius: 20,
+              color: (isNight ? PokoTokens.night.shadow : PokoPalette.amber_900)
+                  .withValues(alpha: isNight ? 0.55 : 0.14),
+              blurRadius: 22,
               offset: const Offset(0, 6),
             ),
           ],
@@ -81,6 +92,17 @@ class LiveActionDock extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Center(
+              child: Container(
+                width: 34,
+                height: 3.5,
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  color: isNight ? PokoPalette.night_border : PokoPalette.amber_200,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
             // 顶层栏：动态表演状态指示 + 完成退出按钮
             Row(
               children: [
@@ -138,13 +160,17 @@ class LiveActionDock extends StatelessWidget {
                     scaleDown: 0.94,
                     onTap: onMinigameTap,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      padding: const EdgeInsets.symmetric(horizontal: 9.5, vertical: 5),
                       decoration: BoxDecoration(
-                        color: cardBg,
-                        borderRadius: BorderRadius.circular(PokoRadius.md),
+                        color: isNight
+                            ? PokoPalette.violet_800.withValues(alpha: 0.45)
+                            : PokoPalette.violet_50,
+                        borderRadius: BorderRadius.circular(PokoRadius.pill),
                         border: Border.all(
-                          color: PokoPalette.violet_500.withValues(alpha: 0.45),
-                          width: 1.0,
+                          color: isNight
+                              ? PokoPalette.violet_500.withValues(alpha: 0.45)
+                              : PokoPalette.violet_200,
+                          width: 0.9,
                         ),
                       ),
                       child: Row(
@@ -172,15 +198,15 @@ class LiveActionDock extends StatelessWidget {
                   scaleDown: 0.96,
         onTap: onClose,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                    padding: const EdgeInsets.symmetric(horizontal: 10.5, vertical: 5),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [PokoPalette.amber_500, PokoPalette.amber_600],
+                        colors: [PokoPalette.amber_400, PokoPalette.amber_600],
                       ),
-                      borderRadius: BorderRadius.circular(PokoRadius.md),
+                      borderRadius: BorderRadius.circular(PokoRadius.pill),
                       boxShadow: [
                         BoxShadow(
-                          color: PokoPalette.amber_500.withValues(alpha: 0.35),
+                          color: PokoPalette.amber_500.withValues(alpha: 0.30),
                           blurRadius: 6,
                           offset: const Offset(0, 2),
                         ),
@@ -209,7 +235,7 @@ class LiveActionDock extends StatelessWidget {
 
             // 水平滑动卡片展示列表
             SizedBox(
-              height: 72,
+              height: 84,
               child: ListView.builder(
                 scrollDirection: Axis.horizontal,
                 physics: const BouncingScrollPhysics(),
@@ -226,61 +252,100 @@ class LiveActionDock extends StatelessWidget {
                     },
                     child: AnimatedContainer(
                       duration: PokoDuration.base,
-                      width: 78,
+                      width: 82,
                       margin: const EdgeInsets.only(right: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                      padding: const EdgeInsets.fromLTRB(5, 7, 5, 6),
                       decoration: BoxDecoration(
-                        color: isCurrent
-                            ? (isNight ? const Color(0xFF581C87) : PokoPalette.amber_100)
-                            : cardBg,
+                        gradient: isCurrent
+                            ? LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: isNight
+                                    ? const [PokoPalette.indigo_shadow, PokoPalette.night_surface_alt]
+                                    : const [Colors.white, PokoPalette.amber_100],
+                              )
+                            : null,
+                        color: isCurrent ? null : cardBg,
                         borderRadius: BorderRadius.circular(PokoRadius.md),
                         border: Border.all(
                           color: isCurrent
                               ? PokoPalette.amber_500
-                              : (isNight ? PokoPalette.indigo_700.withValues(alpha: 0.35) : PokoPalette.amber_200.withValues(alpha: 0.7)),
-                          width: isCurrent ? 2.2 : 1.0,
+                              : (isNight ? PokoPalette.indigo_700.withValues(alpha: 0.35) : PokoPalette.amber_200.withValues(alpha: 0.72)),
+                          width: isCurrent ? 1.8 : 1.0,
                         ),
                         boxShadow: isCurrent
                             ? [
                                 BoxShadow(
-                                  color: PokoPalette.amber_500.withValues(alpha: 0.35),
+                                  color: PokoPalette.amber_500.withValues(alpha: 0.25),
                                   blurRadius: 8,
                                   offset: const Offset(0, 2),
                                 ),
                               ]
-                            : null,
+                            : [
+                                BoxShadow(
+                                  color: (isNight ? Colors.black : PokoPalette.amber_900)
+                                      .withValues(alpha: isNight ? 0.16 : 0.04),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 1),
+                                ),
+                              ],
                       ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      child: Stack(
+                        clipBehavior: Clip.none,
                         children: [
-                          Stack(
-                            alignment: Alignment.topRight,
-                            children: [
-                              Text(act['icon']!, style: const TextStyle(fontSize: PokoFont.displayMd)),
-                              if (isCurrent)
+                          Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
                                 Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: const BoxDecoration(
-                                    color: PokoPalette.red_500,
+                                  width: 36,
+                                  height: 36,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
                                     shape: BoxShape.circle,
+                                    color: isCurrent
+                                        ? PokoPalette.amber_200.withValues(alpha: isNight ? 0.3 : 0.7)
+                                        : (isNight
+                                            ? Colors.white.withValues(alpha: 0.08)
+                                            : PokoPalette.amber_50),
+                                  ),
+                                  child: Text(
+                                    act['icon']!,
+                                    style: const TextStyle(fontSize: PokoFont.headline),
                                   ),
                                 ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            act['name']!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: PokoFont.tiny,
-                              fontWeight: isCurrent ? FontWeight.bold : FontWeight.w600,
-                              color: isCurrent
-                                  ? (isNight ? PokoPalette.amber_200 : PokoPalette.orange_800)
-                                  : (isNight ? PokoPalette.slate_200 : PokoPalette.slate_700),
+                                const SizedBox(height: 5),
+                                Text(
+                                  act['name']!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: PokoFont.tiny,
+                                    height: 1.2,
+                                    fontWeight: isCurrent ? FontWeight.bold : FontWeight.w600,
+                                    color: isCurrent
+                                        ? (isNight ? PokoPalette.amber_200 : PokoPalette.orange_800)
+                                        : (isNight ? PokoPalette.slate_200 : PokoPalette.slate_700),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
+                          if (isCurrent)
+                            Positioned(
+                              top: -1,
+                              right: 0,
+                              child: Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: PokoPalette.red_500,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: Colors.white, width: 1.2),
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ),
